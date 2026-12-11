@@ -1,0 +1,36 @@
+# Experiments
+
+An experiment file names a dataset slice and the model and method pairs to run on it:
+
+```toml
+name = "smoke"                    # the output folder: runs/experiments/<name>/
+dataset = "_toy"
+
+[select]                          # optional: split, keys or limit
+split = "test"
+limit = 50
+
+[[pairs]]
+name = "toy-greedy"               # default: <model>__<explainer>
+model = "_template"
+run = "runs/models/_template/toy" # the trained model, relative to cf-study/, or "{pr_risk_main}/..."
+explainer = "_template"
+params = { max_edits = 3, seed = 1 }      # for the method
+options = {}                      # for the model
+# coupling = "in-process"         # overrides the method's own coupling
+```
+
+```bash
+python -m cfstudy run experiments/<file>.toml --dry-run       # what would run
+python -m cfstudy run experiments/<file>.toml                 # run every pair
+python -m cfstudy run experiments/<file>.toml --pair <name>   # one pair
+python -m cfstudy summary runs/experiments/<name>
+```
+
+A `{name}` in `run` is filled from `[paths]` in `local.toml`, for runs kept outside this repository.
+A pair that is interrupted continues where it stopped. `--force` deletes a pair's records and starts
+it again.
+
+| File | What it runs |
+|---|---|
+| [smoke.toml](smoke.toml) | the toy model with the toy method, in both couplings |

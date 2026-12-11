@@ -1,0 +1,9 @@
+{
+  "title": "Counterfactual methods for the comparative study",
+  "footer": "Counterfactual methods for the comparative study",
+  "author": "PR risk prediction FYP team",
+  "subject": "What each counterfactual method in the Stage 3 comparison changes, how it searches and what it needs",
+  "keywords": "counterfactual explanations, graph neural networks, vulnerability detection, Big-Vul, comparative study",
+  "output": "../CF_Methods_Report.pdf",
+  "cover": true
+}

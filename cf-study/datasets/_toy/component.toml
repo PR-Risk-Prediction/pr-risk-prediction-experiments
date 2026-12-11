@@ -1,0 +1,5 @@
+# A dataset component. It names the instances file every model and method in a pair reads.
+description = "30 made-up changes with five metrics, for the templates and the tests"
+
+[dataset]
+instances = "datasets/_toy/instances.jsonl"     # relative to cf-study/. Real datasets write to data/<name>/

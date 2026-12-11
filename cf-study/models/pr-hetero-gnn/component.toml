@@ -1,0 +1,8 @@
+description = "Our PR-level heterogeneous GNN (PR_Risk_Main, version 6 graphs with method and ast nodes)"
+
+[env]
+manager = "external"    # PR_Risk_Main's own environment (CUDA PyTorch and PyG). Name its interpreter in local.toml
+
+[model]
+api = "api.py"
+views = ["graph"]

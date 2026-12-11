@@ -1,0 +1,35 @@
+# Machine settings. Copy this file to local.toml (git ignores it) and edit the copy.
+# Relative paths are read from the repository root. Forward slashes work on Windows too.
+
+[paths]
+# The PR_Risk_Main checkout. models/pr-hetero-gnn and datasets/prism-kafka read code and data from it.
+pr_risk_main = "../PR_Risk_Main"
+# Where component environments are created. Point it at a bigger drive if this one is short of space.
+envs = ".envs"
+
+[tools]
+# conda, mamba or micromamba, by name on PATH or as a full path. Only needed for manager = "conda".
+conda = "conda"
+
+# Interpreters for manager = "venv", by version. The interpreter that runs cfstudy is used when its
+# version matches, so only the other versions need a line.
+[python]
+# "3.8" = "C:/Python38/python.exe"
+# "3.12" = "/usr/bin/python3.12"
+
+# JDK homes for components whose [env] says java = "<major version>".
+[java]
+# "11" = "C:/Users/<you>/.sdkman/candidates/java/11.0.25-tem"
+# "21" = "C:/Program Files/Eclipse Adoptium/jdk-21.0.7.6-hotspot"
+
+# Variables given to every component process, for example a model cache on another drive.
+# Keep secrets out of this file: set them in your shell instead, and components inherit them.
+[env_vars]
+# HF_HOME = "D:/hf-cache"
+
+# Settings for one component, by its folder. A component with manager = "external" needs its
+# interpreter here. env_vars adds variables for this component only.
+[components."models/pr-hetero-gnn"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"     # Linux: "../PR_Risk_Main/.venv/bin/python"
+# manager = "venv"     # use a different manager for this component on this machine
+# env_vars = { CUDA_VISIBLE_DEVICES = "0" }

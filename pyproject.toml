@@ -1,25 +1,22 @@
-[project]
-name = "pr-risk-active-learning"
-version = "0.1.0"
-description = "Explainable Pull Request risk prediction using active learning."
-readme = "README.md"
-requires-python = ">=3.10"
-authors = [{ name = "<YOUR_TEAM_NAME>" }]
-license = { text = "MIT" }
-
-[tool.black]
-line-length = 100
-target-version = ["py310", "py311"]
+# Settings for the repository's checks only. Nothing here is installed as a package.
 
 [tool.ruff]
-line-length = 100
-target-version = "py310"
-src = ["src", "tests", "scripts"]
+line-length = 120
+target-version = "py311"
+# The report kit and report sources are copied from PR_Risk_Main and kept as they were written.
+extend-exclude = [".envs", "tools/report_kit", "cf-study/docs/methods-report/src"]
+src = ["cf-study", "cf-study/tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# These run inside component environments that may be as old as Python 3.7, so no newer idioms.
+"cf-study/cfstudy/protocol.py" = ["UP", "B905"]
+"cf-study/models/_template/*" = ["UP", "B905"]
+"cf-study/explainers/_template/*" = ["UP", "B905"]
 
 [tool.pytest.ini_options]
 addopts = "-q"
-testpaths = ["tests"]
-pythonpath = ["src"]
+testpaths = ["cf-study/tests"]
+pythonpath = ["cf-study"]

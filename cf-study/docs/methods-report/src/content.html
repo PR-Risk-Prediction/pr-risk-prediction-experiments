@@ -1,0 +1,610 @@
+<!--
+  Counterfactual methods report for the Stage 3 comparative study. Written for the team, before the plan.
+  Rules: no em or en dashes; explain every term; bind each heading to what follows it with a keep div.
+  Paper diagrams come from paper_figs.py and are credited in their captions.
+-->
+
+<!-- ================================================================ COVER -->
+<section class="cover">
+  <div class="cover-bar"></div>
+  <div class="kicker">Final year project &middot; Predicting pull request risks with explanations</div>
+  <h1>Counterfactual methods<br>for the comparative study</h1>
+  <p class="subtitle">What each method changes, how it searches and what it needs, shown on one running example</p>
+  <div class="meta">
+    <div><b>Type</b> Methods guide<span class="gap"></span><b>Date</b> 6 December 2026<span class="gap"></span><span class="pill">For the team</span></div>
+    <div><b>For</b> the FYP team, before we plan the Stage 3 comparative study</div>
+    <div><b>Based on</b> the method papers in the references, read in full, and the CFExplainer code (commit eb0961e, June 2025)</div>
+  </div>
+
+  <div class="glance">
+    <div class="cl">At a glance</div>
+    <div class="cols">
+      <div>
+        <h4>The question</h4>
+        <p>Which counterfactual methods will the comparative study run, and what does each one change, search and need?</p>
+        <h4>The answer</h4>
+        <p>Eleven methods in <b>three families</b>, plus the real fix as the answer key. Code-edit methods change the source and rebuild the graph, so they work with any graph. Graph-edit methods change edges directly. Two methods were built for typed graphs.</p>
+      </div>
+      <div>
+        <h4>What follows</h4>
+        <ol>
+          <li><b>Shared terms</b> and one running example.</li>
+          <li><b>One entry per method,</b> with its steps from its paper.</li>
+          <li><b>How the methods are scored.</b></li>
+          <li><b>What was left out,</b> and why.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <div class="toc">
+    <div class="cl" style="color:#697584">Contents</div>
+    <ol>
+      <li><a href="#s1"><span class="n">1</span>Shared terms</a></li>
+      <li><a href="#s2"><span class="n">2</span>The running example</a></li>
+      <li><a href="#s3"><span class="n">3</span>The methods at a glance</a></li>
+      <li><a href="#s4"><span class="n">4</span>Graph-edit methods</a></li>
+      <li><a href="#s5"><span class="n">5</span>Code-edit methods</a></li>
+      <li><a href="#s6"><span class="n">6</span>Methods built for typed graphs</a></li>
+      <li><a href="#s7"><span class="n">7</span>How the methods are scored</a></li>
+      <li><a href="#s8"><span class="n">8</span>The answer key: the real fix</a></li>
+      <li><a href="#s9"><span class="n">9</span>Methods left out, and why</a></li>
+      <li><a href="#s10"><span class="n">10</span>Summary</a></li>
+      <li><a href="#refs"><span class="n"></span>References</a></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================================================================ 1 -->
+<section class="sec">
+  <div class="keep"><h2 id="s1"><span class="n">1</span>Shared terms</h2>
+  <p class="lead">The papers use different words for the same ideas. These are the words this report uses. Figure 1 shows why a counterfactual must stay close to real data, and Figure 2 shows one next to a factual explanation.</p>
+
+  <table class="t compact">
+    <thead><tr><th style="width:24%">Term</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Detector</td><td>The trained graph neural network (GNN) that labels a C function as vulnerable or not. It is frozen while we explain it.</td></tr>
+      <tr><td class="k">Counterfactual explanation</td><td>A small change to the input that makes the detector change its prediction. The change is the explanation: had this been different, the function would not be flagged.</td></tr>
+      <tr><td class="k">Factual explanation</td><td>Highlights the part of the input that supports the prediction, as GNNExplainer does. Nothing has to flip.</td></tr>
+      <tr><td class="k">Code graph</td><td>The graph Joern builds from a function. In our setting each node is one source line. Edges are <b>control dependence</b> (a line runs only depending on another) and <b>data dependence</b> (a value set on one line is used on another).</td></tr>
+      <tr><td class="k">Typed graph</td><td>A graph whose edges, and sometimes nodes, carry types that the model treats differently. Also called heterogeneous. An untyped graph has one kind of edge.</td></tr>
+      <tr><td class="k">Code edit, graph edit</td><td>Change the source code and rebuild the graph, or change the graph's edges directly.</td></tr>
+      <tr><td class="k">Validity</td><td>The change really flips the prediction.</td></tr>
+      <tr><td class="k">Minimality</td><td>No part of the change could be dropped and still flip the prediction.</td></tr>
+      <tr><td class="k">Plausibility</td><td>The changed input looks like real data: the code parses, or the graph resembles real graphs.</td></tr>
+      <tr><td class="k">Black-box, white-box</td><td>Needs only the detector's predictions, or also its gradients or internal embeddings.</td></tr>
+      <tr><td class="k">Oracle call</td><td>One query to the detector. Counting calls measures what a method costs.</td></tr>
+      <tr><td class="k">Generator, minimiser</td><td>Finds a first valid counterfactual, or shrinks one that already exists.</td></tr>
+      <tr><td class="k">Mask</td><td>A learned weight per edge. A low weight means "remove this edge".</td></tr>
+      <tr><td class="k">Answer key</td><td>The lines the real fix changed. It tells us whether an explanation points at the bug.</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure>
+    <div class="frame"><!--FIG:cito_fig1--></div>
+    <figcaption><b>Figure 1.</b> The two colours are two classes, and data gets less typical away from the centre. A change that pulls the input away from the training data flips the prediction but not the true label: it shows a lack of robustness. A change that stays close to the data and changes the true label is a counterfactual explanation. Reproduced from Cito et al. [7], Figure 1.</figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><!--FIG:chu_fig1--></div>
+    <figcaption><b>Figure 2.</b> Two ways to explain why a detector flags a real vulnerability (CVE-2016-10190). A factual explanation (middle right) picks the subgraph that supports the prediction. A what-if analysis (bottom right) removes edges and checks whether the prediction flips, which is the counterfactual idea. Reproduced from Chu et al. [1], Figure 1.</figcaption>
+  </figure>
+</section>
+
+<!-- ================================================================ 2 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s2"><span class="n">2</span>The running example</h2>
+  <p class="lead">One small function runs through the whole report, so every method can be shown on the same input. We made it up for this report. It is not from Big-Vul.</p>
+  <figure>
+    <div class="frame"><pre style="margin:0;font-family:Consolas,'Cascadia Mono',monospace;font-size:8.8pt;line-height:1.55;color:#2b3440">1  int copy_name(char *dst, int n, const char *src) {
+2      int len = strlen(src);
+<span style="background:#e9f5ef;display:block">3      if (len &gt; n)              /* the real fix: if (len &gt;= n) */</span>4          return -1;
+5      memcpy(dst, src, len + 1);
+6      return len;
+7  }</pre></div>
+    <figcaption><b>Figure 3.</b> The running example, copy_name. The highlighted line is the one the real fix changes.</figcaption>
+  </figure></div>
+
+  <p>The function copies the text <code>src</code> into <code>dst</code>, which has room for <code>n</code> bytes. When the text is exactly <code>n</code> characters long, <code>len</code> equals <code>n</code>, so the check on line 3 passes. Line 5 then copies <code>n&nbsp;+&nbsp;1</code> bytes, the text plus its closing zero byte, into <code>n</code> bytes of space. That <b>one-byte overflow</b> is the bug. The real fix changes line 3 to <code>if&nbsp;(len&nbsp;&gt;=&nbsp;n)</code>, so the answer key for this example is line 3.</p>
+
+  <div class="callout">
+    <div class="cl">What every method is asked</div>
+    <p>The detector says copy_name is vulnerable. Each method looks for a small change that makes it say <b>not vulnerable</b>. A good explanation should also point at line 3.</p>
+  </div>
+
+  <figure>
+    <div class="frame"><!--FIG:example--></div>
+    <figcaption><b>Figure 4.</b> The statement graph of the running example, drawn by hand in the shape a Joern pipeline like Chu et al.'s builds. Line 1 and its edges are left out. <span class="how"><b>How to read it:</b> solid arrows are control dependence: lines 4 to 6 run or not depending on the check on line 3. Dashed arrows are data dependence: <code>len</code>, set on line 2, is used on lines 3, 5 and 6. Chu et al.'s detectors see both as one kind of edge. A typed detector keeps them apart.</span></figcaption>
+  </figure>
+</section>
+
+<!-- ================================================================ 3 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s3"><span class="n">3</span>The methods at a glance</h2>
+  <p class="lead">The methods differ mainly in what they change. That decides whether they need typed-graph support, whether their output is real code, and how they can be scored.</p>
+  <figure>
+    <div class="frame"><!--FIG:families--></div>
+    <figcaption><b>Figure 5.</b> Where each family of methods acts. <span class="how"><b>How to read it:</b> code-edit methods change the source and let Joern rebuild the graph. Graph-edit and typed methods change the graph itself. DCE replaces the graph with a real one from the dataset. The real fix is not a method: it is the answer key the explanations are scored against.</span></figcaption>
+  </figure></div>
+
+  <div class="keep"><div class="label">All methods in one table</div>
+  <table class="t compact">
+    <thead><tr><th style="width:17%">Method</th><th style="width:13%">Family</th><th>What it changes</th><th style="width:19%">What it needs</th><th style="width:16%">Code</th><th style="width:13%">Typed graphs</th></tr></thead>
+    <tbody>
+      <tr><td class="k">CFExplainer</td><td>Graph edit, mask</td><td>Deletes edges</td><td>Gradients</td><td>Yes</td><td>Needs a small change</td></tr>
+      <tr><td class="k">CF&sup2;</td><td>Graph edit, mask</td><td>Masks edges and node features</td><td>Gradients</td><td>Linked, not checked</td><td>Needs a small change</td></tr>
+      <tr><td class="k">OBS and OFS</td><td>Graph edit, search</td><td>Adds and removes edges</td><td>Predictions</td><td>Yes</td><td>Works</td></tr>
+      <tr><td class="k">DCE</td><td>Graph edit, dataset</td><td>Swaps in a real graph</td><td>Predictions, a distance</td><td>Yes, in GRETEL</td><td>Works</td></tr>
+      <tr><td class="k">Random search</td><td>Graph edit, search</td><td>Up to two removals and two additions</td><td>Predictions</td><td>Easy to write</td><td>Works</td></tr>
+      <tr><td class="k">LBS</td><td>Graph edit, minimiser</td><td>Shrinks another method's edit</td><td>Predictions</td><td>Yes, in GRETEL</td><td>Works</td></tr>
+      <tr><td class="k">Random mutations</td><td>Code edit</td><td>Operators, literals, statements</td><td>Predictions, a parser</td><td>Ours, for Java</td><td>Works</td></tr>
+      <tr><td class="k">Masked-model edits</td><td>Code edit</td><td>Tokens</td><td>Predictions, a language model</td><td>To reimplement</td><td>Works</td></tr>
+      <tr><td class="k">LLM rewrite</td><td>Code edit</td><td>Any small code change</td><td>Predictions, an LLM</td><td>Adapted from VISION</td><td>Works</td></tr>
+      <tr><td class="k">RACE</td><td>Typed</td><td>Deletes edge types, then edges</td><td>Forward passes, gradients for ordering</td><td>Anonymous link, not checked</td><td>Built for it</td></tr>
+      <tr><td class="k" style="white-space:nowrap">CF-HGExplainer</td><td>Typed</td><td>Learns edge weights</td><td>Its own classifier, embeddings, training</td><td>None found</td><td>Built for it</td></tr>
+      <tr class="green"><td class="k">Real fix</td><td>Reference</td><td>The true edit</td><td>The dataset</td><td>In Big-Vul and PrimeVul</td><td>Not applicable</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="callout grey">
+    <div class="cl">How each method entry reads</div>
+    <p>Sections 4 to 6 give every method the same shape. A short summary comes first, then a table of what it <b>changes</b>, what it <b>needs</b>, its <b>output</b>, whether <b>code</b> exists, how it handles <b>typed graphs</b> and <b>our role</b> for it. Then come its steps from its paper under <b>How it works</b>, and what it would do <b>in the running example</b>.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 4 -->
+<section class="sec">
+  <div class="keep"><h2 id="s4"><span class="n">4</span>Graph-edit methods</h2>
+  <p class="lead">These methods change the code graph directly. The mask methods only delete edges. OBS, OFS and the random search can also add edges, which matters because a missing link can explain a prediction too.</p>
+  <figure>
+    <div class="frame"><!--FIG:villia_fig1--></div>
+    <figcaption><b>Figure 6.</b> (a) A prediction on a drug interaction network: do drugs A and B interact? (b) A subgraph explanation picks important edges that already exist. (c) A supergraph explanation adds an edge, here between A and C. Reproduced from Villia et al. [5], Figure 1.</figcaption>
+  </figure></div>
+
+  <div class="callout">
+    <div class="cl">How a graph edit becomes lines</div>
+    <p>Every edge joins two lines, so a deleted or added edge points at both of them. This is how Chu et al. compare a graph explanation with the answer key: the explanation's lines are the lines its edges touch [1].</p>
+  </div>
+
+  <!-- 4.1 -->
+  <div class="keep"><h3><span class="n">4.1</span>CFExplainer</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Chu et al., <a href="https://doi.org/10.1145/3650212.3652136">Graph Neural Networks for Vulnerability Detection: A Counterfactual Explanation</a>, ISSTA 2024 [1].</p>
+  <p>Learns which edges of the code graph to delete so that the detector changes its mind. It was built for GNN vulnerability detectors on Big-Vul, our planned dataset [1].</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Deletes edges of the code graph.</td></tr>
+      <tr><td class="k">Needs</td><td>Gradients through the frozen detector. The paper calls this black-box because the detector's weights never change.</td></tr>
+      <tr><td class="k">Output</td><td>The <i>k</i> edges whose removal should flip the prediction (<i>k</i> = 8 by default), and optionally several alternative edge sets.</td></tr>
+      <tr><td class="k">Code</td><td>Yes, Apache-2.0, with the data preparation, four detectors and six factual baselines.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Needs one mask per edge type, a small change.</td></tr>
+      <tr><td class="k">Our role</td><td>The anchor. We reproduce Chu et al.'s numbers first, so every other method is compared on a trusted setup.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>Start a mask.</b> Give every edge of the code graph a random real-valued weight.</li>
+    <li><b>Perturb the graph.</b> Squash the weights to between 0 and 1 and multiply them into the adjacency matrix, which gives a softly perturbed copy of the graph.</li>
+    <li><b>Score both graphs.</b> Run the frozen detector on the original and the copy. A prediction loss pushes the copy away from the original prediction. A distance loss, the binary cross-entropy between the two adjacency matrices, keeps the change small. A weight &alpha; balances the two.</li>
+    <li><b>Train the mask.</b> Optimise the weights with Adam, separately for each function. The paper used 800 epochs at a learning rate of 0.05.</li>
+    <li><b>Read the explanation.</b> Take the <i>k</i> edges with the lowest weights. Removing them should flip the prediction.</li>
+    <li><b>Optionally, find alternatives.</b> Search the combinations inside those <i>k</i> edges for other sets whose removal also flips the prediction.</li>
+  </ol></div>
+  <p><b>In the running example:</b> the mask might drop the data edge from line 2 to line 5 and the control edge from line 3 to line 5. The explanation then touches lines 2, 3 and 5, which includes the fixed line.</p>
+  <figure>
+    <div class="frame"><!--FIG:chu_fig2--></div>
+    <figcaption><b>Figure 7.</b> CFExplainer. (a) The source code. (b) The code graph and its perturbed copy, made by multiplying the adjacency matrix by the learned mask, with a distance loss between the two. (c) The frozen GNN scores both. (d) A prediction loss on the two scores. Together the two losses train the mask. Reproduced from Chu et al. [1], Figure 2.</figcaption>
+  </figure>
+
+  <!-- 4.2 -->
+  <div class="keep"><h3><span class="n">4.2</span>CF&sup2;</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Tan et al., <a href="https://doi.org/10.1145/3485447.3511948">Learning and Evaluating Graph Neural Network Explanations based on Counterfactual and Factual Reasoning</a>, WWW 2022 [2].</p>
+  <p>Learns an explanation that is both <b>sufficient</b>, because keeping only it keeps the prediction, and <b>necessary</b>, because removing it changes the prediction [2].</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Masks edges and node features.</td></tr>
+      <tr><td class="k">Needs</td><td>The detector's output probabilities on masked graphs, optimised through the frozen model.</td></tr>
+      <tr><td class="k">Output</td><td>The edges and features whose mask is above 0.5. Removing them should flip the prediction.</td></tr>
+      <tr><td class="k">Code</td><td>Linked in the paper (github.com/chrisjtan/gnn_cff), not yet checked.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>One mask per edge type. RACE already built such a typed version, which it calls CF2-hetero [9].</td></tr>
+      <tr><td class="k">Our role</td><td>A second mask method that balances the factual and the counterfactual view. Its paper also defines the necessity and sufficiency scores we use in Section 7.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>Learn two masks.</b> An edge mask and a node-feature mask, both real-valued.</li>
+    <li><b>Factual check.</b> On the graph the masks keep, the original prediction should win by a margin. This is a hinge loss with margin 0.5.</li>
+    <li><b>Counterfactual check.</b> On the graph with the masked part removed, the original prediction should lose by a margin.</li>
+    <li><b>Combine.</b> Minimise the L1 size of both masks plus &lambda; times (&alpha; times the factual loss plus (1 minus &alpha;) times the counterfactual loss). &alpha; trades sufficiency against necessity, and &lambda; trades size against strength.</li>
+    <li><b>Read the explanation.</b> Keep the mask entries above 0.5.</li>
+  </ol></div>
+  <p><b>In the running example:</b> CF&sup2; looks for a small set of edges, for example around lines 2, 3 and 5, that alone keeps the prediction "vulnerable" and whose removal flips it.</p>
+
+  <!-- 4.3 -->
+  <div class="keep"><h3><span class="n">4.3</span>OBS and OFS (Oblivious Backward and Forward Search)</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Abrate and Bonchi, <a href="https://doi.org/10.1145/3447548.3467154">Counterfactual Graphs for Explainable Classification of Brain Networks</a>, KDD 2021 [3].</p>
+  <p>A two-phase search that only queries the detector. The forward phase, <b>OFS</b> (Oblivious Forward Search), moves away from the input until the prediction flips. The backward phase, <b>OBS</b> (Oblivious Backward Search), walks back, undoing edits that were not needed. <b>Oblivious</b> means the search sees only the input graph and the detector, with no dataset [3].</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Adds and removes edges.</td></tr>
+      <tr><td class="k">Needs</td><td>Only the detector's predictions. The data-driven versions, DFS and DBS (Data-driven Forward and Backward Search), also use a dataset to pick likely edges. They need every graph to share the same nodes, which code graphs do not, so we use the oblivious ones.</td></tr>
+      <tr><td class="k">Output</td><td>A counterfactual graph close to the input. The edges that differ are the explanation.</td></tr>
+      <tr><td class="k">Code</td><td>Yes, from the authors, and OBS is also in GRETEL.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Works once each edit carries a type, such as "add a data edge".</td></tr>
+      <tr><td class="k">Our role</td><td>The black-box search method. OBS is also the standard baseline that LBS is measured against.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>Forward.</b> From the input graph, change <i>k</i> edges at a time. For each, flip a fair coin to add or remove, then pick the edge at random. Stop when the prediction flips.</li>
+    <li><b>Backward.</b> Take the edges that now differ from the input and undo <i>k</i> of them at random.</li>
+    <li><b>Adjust the step.</b> If the result is still a counterfactual, keep it and try a larger <i>k</i>. If not, reject it and try a smaller <i>k</i>.</li>
+    <li><b>Finish one by one.</b> At <i>k</i> = 1, test each remaining edit once. Stop when all are tested or the call budget runs out. The paper used 2,000 calls per phase and <i>k</i> = 5.</li>
+  </ol></div>
+  <p><b>In the running example:</b> the forward phase adds and removes random edges until the detector says "not vulnerable". The backward phase undoes the ones that were not needed, perhaps leaving only "delete the control edge from line 3 to line 5".</p>
+
+  <!-- 4.4 -->
+  <div class="keep"><h3><span class="n">4.4</span>DCE (Distribution Compliant Explanation)</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Faber et al., <a href="https://arxiv.org/abs/2010.13663">Contrastive Graph Neural Network Explanation</a>, ICML 2020 workshop [19].</p>
+  <p>Returns the most similar <b>real</b> graph in the dataset that the detector labels differently. <b>Distribution compliant</b> means the explanation stays inside the data distribution, which a real graph from the dataset always does. The survey by Prado-Romero et al. describes it, and Garc&iacute;a et al. use it as a baseline [4, 6].</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Nothing in the input. It picks another real function.</td></tr>
+      <tr><td class="k">Needs</td><td>Predictions on the dataset and a distance between graphs, such as graph edit distance.</td></tr>
+      <tr><td class="k">Output</td><td>A real graph of the other class. Its differences from the input are the explanation.</td></tr>
+      <tr><td class="k">Code</td><td>Yes, in GRETEL.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Works, with a distance that counts typed edges.</td></tr>
+      <tr><td class="k">Our role</td><td>A baseline that is always realistic but often far from the input. It can also seed LBS.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>Score the dataset.</b> Run the detector on the dataset's graphs.</li>
+    <li><b>Keep the other class.</b> Keep the graphs predicted as not vulnerable.</li>
+    <li><b>Pick the nearest.</b> Return the one at the smallest distance from the input graph.</li>
+  </ol></div>
+  <p><b>In the running example:</b> DCE returns some other real function from Big-Vul whose graph looks most like copy_name's. It may differ in many lines, which is why its explanations tend to be large. How to measure the distance between code graphs of different sizes is a choice for the plan.</p>
+
+  <!-- 4.5 -->
+  <div class="keep"><h3><span class="n">4.5</span>Exhaustive random search</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Villia et al., <a href="https://arxiv.org/abs/2609.05113">A Comparative Study of Counterfactual Explainers for Graph Neural Networks Enabling Multiple Types of Graph Edits</a>, arXiv preprint 2026 [5], where it is a baseline.</p>
+  <p>Tries every combination of up to two edge removals and up to two edge additions until one flips the prediction [5].</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Adds and removes edges.</td></tr>
+      <tr><td class="k">Needs</td><td>Only the detector's predictions.</td></tr>
+      <tr><td class="k">Output</td><td>The first combination that flips the prediction.</td></tr>
+      <tr><td class="k">Code</td><td>None needed. It is simple to write.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Works with typed edits.</td></tr>
+      <tr><td class="k">Our role</td><td>A sanity baseline. A method that cannot beat brute force on small edits adds little.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>List the candidates.</b> All single removals and additions, then all pairs, up to two of each.</li>
+    <li><b>Score them.</b> Run the detector on each changed graph.</li>
+    <li><b>Stop at the first flip.</b> Return the first combination that changes the prediction.</li>
+  </ol></div>
+  <div class="callout amber">
+    <div class="cl">A caution</div>
+    <p>The number of combinations grows fast with graph size. Villia et al. saw its validity drop on real-world graphs because of timeouts, and its edits often fell far from the part that mattered [5].</p>
+  </div>
+  <p><b>In the running example:</b> deleting the data edge from line 2 to line 5 alone might already flip the prediction, so the search stops there.</p>
+
+  <!-- 4.6 -->
+  <div class="keep"><h3><span class="n">4.6</span>LBS (Local Bounded Search)</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Garc&iacute;a et al., <a href="https://doi.org/10.1007/s10994-026-07157-0">On the Minimization of Graph Counterfactual Explanations: Theory and a Local Bounded Search Algorithm</a>, Machine Learning 2026 [6].</p>
+  <p>Not a way to find a counterfactual, but a way to <b>shrink</b> one. It takes any valid counterfactual and removes, swaps or adds back edits while the result stays valid [6].</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>The edit set of another method, by removing, swapping or adding back single edits, and node attributes.</td></tr>
+      <tr><td class="k">Needs</td><td>Only the detector's predictions.</td></tr>
+      <tr><td class="k">Output</td><td>A smaller counterfactual that is still valid.</td></tr>
+      <tr><td class="k">Code</td><td>Yes, in GRETEL.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Works with typed edits.</td></tr>
+      <tr><td class="k">Our role</td><td>One shared final step for every graph-edit method, so they are compared after the same shrinking.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>Take a seed.</b> A valid counterfactual from any generator.</li>
+    <li><b>Try one move per round,</b> in this order: drop one edit, drop several at once, swap one edit for another, or add one back while staying below the best size so far.</li>
+    <li><b>Keep only valid moves.</b> A move is accepted only if the result still flips the prediction.</li>
+    <li><b>Adjust attributes.</b> After each structural edit, try up to eight ways of adjusting node attributes, cheapest first.</li>
+    <li><b>Stop</b> when the call budget is spent or no move helps.</li>
+  </ol></div>
+  <p>On the Synthie dataset, LBS cut DCE's counterfactuals from an average of 189.71 edits to 2.17, where the OBS backward search, used the same way, reached 177.51 [6].</p>
+  <figure>
+    <div class="frame"><!--FIG:garcia_fig1--></div>
+    <figcaption><b>Figure 8.</b> Generate, then minimise. A generator (red) finds any valid counterfactual across the decision boundary. A minimiser (green) walks it back towards the input while it stays valid. Reproduced from Garc&iacute;a et al. [6], Figure 1.</figcaption>
+  </figure>
+</section>
+
+<!-- ================================================================ 5 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s5"><span class="n">5</span>Code-edit methods</h2>
+  <p class="lead">These methods change the source code, rebuild the graph with Joern and score it. They work with any graph the pipeline builds, typed or not, and their output is real code a developer can read.</p>
+  <figure>
+    <div class="frame"><!--FIG:code_vs_graph--></div>
+    <figcaption><b>Figure 9.</b> The same question answered two ways on the running example. <span class="how"><b>How to read it:</b> the code edit on the left yields a real graph and points at line 3. The graph edit on the right flips the prediction too, but nothing checks that some code could produce the new graph.</span></figcaption>
+  </figure></div>
+  <div class="callout amber">
+    <div class="cl">Rebuilding costs time</div>
+    <p>Every candidate needs a parse and a Joern run before the detector can score it. Even with no graph to rebuild, Cito et al.'s method took about 30 seconds for small diffs and up to 10 minutes for very large ones [7]. The plan will need a call budget.</p>
+  </div>
+
+  <!-- 5.1 -->
+  <div class="keep"><h3><span class="n">5.1</span>Random code mutations</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> none. These are our own Stage 2 controls, listed in docs/studies/S12_RQ5_PLAN.md.</p>
+  <p>Random, small, local edits to the source code. They show what a change with no intelligence behind it achieves.</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Operators, booleans, number and string literals, or a statement replaced by an empty one.</td></tr>
+      <tr><td class="k">Needs</td><td>A parser, Joern and the detector's predictions.</td></tr>
+      <tr><td class="k">Output</td><td>An edit that flips the prediction, if one is found within the budget.</td></tr>
+      <tr><td class="k">Code</td><td>Ours. The Stage 2 replay controls were written for Java and need a C version.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Works, because the graph is rebuilt.</td></tr>
+      <tr><td class="k">Our role</td><td>The code-edit baseline. A smarter code edit should beat random ones.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>List what can change:</b> comparison, logical and arithmetic operators, boolean values, number and string literals, and whole statements.</li>
+    <li><b>Pick places at random</b> and apply one change from a fixed table: swap an operator for an alternative, invert a boolean, move a number to a boundary value, empty or fill a string, or replace a statement by an empty one.</li>
+    <li><b>Check and score.</b> The code must still parse. Rebuild the graph and score it.</li>
+    <li><b>Repeat</b> with a fixed seed until the prediction flips or the budget runs out.</li>
+  </ol></div>
+  <p>In Stage 2 these controls were matched to the size of a real fix (docs/studies/S12_RQ5_PLAN.md). Here they search until the prediction flips, which is our adaptation. <b>In the running example:</b> it might change <code>-1</code> to <code>0</code> on line 4, or <code>len&nbsp;+&nbsp;1</code> to <code>len&nbsp;+&nbsp;0</code> on line 5.</p>
+
+  <!-- 5.2 -->
+  <div class="keep"><h3><span class="n">5.2</span>Masked-model token edits</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Cito et al., <a href="https://arxiv.org/abs/2111.05711">Counterfactual Explanations for Models of Code</a>, ICSE SEIP 2022 [7].</p>
+  <p>Replaces code tokens with replacements that a masked language model finds natural, keeping the smallest set that flips the prediction. Cito et al. call it CFEX [7].</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Tokens in the code. An identifier changes the same way everywhere it appears.</td></tr>
+      <tr><td class="k">Needs</td><td>A masked language model of code, a parser and Joern, and only the detector's predictions.</td></tr>
+      <tr><td class="k">Output</td><td>One or more edited programs, fewest changed tokens first. Edits close together are preferred.</td></tr>
+      <tr><td class="k">Code</td><td>None public. We would reimplement it.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Works, because the graph is rebuilt.</td></tr>
+      <tr><td class="k">Our role</td><td>The main natural code-edit method.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>Split the code into tokens</b> and start with single tokens as candidates.</li>
+    <li><b>Ask the language model.</b> Mask a candidate's tokens and ask the model for plausible replacements.</li>
+    <li><b>Test the replacements.</b> If one changes the prediction, record it as a counterfactual.</li>
+    <li><b>Grow the search.</b> If none does, grow the most promising candidate by one more token and repeat, for a fixed number of rounds.</li>
+    <li><b>Keep edits consistent and close.</b> Change an identifier the same way everywhere, and prefer explanations whose edits sit close together.</li>
+  </ol></div>
+  <p>Cito et al.'s three users rated 25 of 30 explanations, or 83.3%, useful or very useful [7]. <b>In the running example:</b> masking <code>&gt;</code> on line 3 might yield <code>&gt;=</code>, which flips the prediction and matches the real fix. Masking the <code>1</code> on line 5 might yield another plausible token.</p>
+  <figure>
+    <div class="frame"><!--FIG:cito_listing2--></div>
+    <figcaption><b>Figure 10.</b> A code counterfactual from Cito et al. Replacing the red part with the green part makes their model stop predicting a performance regression. Reproduced from Cito et al. [7], Listing 2.</figcaption>
+  </figure>
+
+  <!-- 5.3 -->
+  <div class="keep"><h3><span class="n">5.3</span>LLM minimal rewrite</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Egea et al., <a href="https://arxiv.org/abs/2508.18933">VISION: Robust and Interpretable Code Vulnerability Detection Leveraging Counterfactual Augmentation</a>, AIES 2025 [8].</p>
+  <p>Asks a large language model (LLM) for a minimal edit that changes the code's label. VISION used this to write training data [8]. Using it to explain a detector is our adaptation.</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Any small code change the model proposes.</td></tr>
+      <tr><td class="k">Needs</td><td>An LLM (VISION used GPT-4o-mini), a parser, Joern and the detector's predictions.</td></tr>
+      <tr><td class="k">Output</td><td>An edited function, kept only if it parses and flips our detector's prediction.</td></tr>
+      <tr><td class="k">Code</td><td>VISION's code is public. The explanation loop around it would be ours.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Works, because the graph is rebuilt.</td></tr>
+      <tr><td class="k">Our role</td><td>The strongest code-edit generator. It tests whether a capable model of code finds fix-like edits.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>Build a prompt</b> from the function's source code, its label and its vulnerability type, as VISION did.</li>
+    <li><b>Ask for a minimal change</b> that removes the flaw.</li>
+    <li><b>Drop failures.</b> VISION removed generations that failed or could not be validated.</li>
+    <li><b>Check against our detector.</b> Parse the edit, rebuild the graph, and keep it only if the prediction flips.</li>
+  </ol></div>
+  <div class="callout amber">
+    <div class="cl">A caution</div>
+    <p>VISION used its counterfactuals for training, not to explain a detector, and the labels of the generated code were not formally verified [8].</p>
+  </div>
+  <p><b>In the running example:</b> a model asked to remove the off-by-one flaw would most likely return <code>if&nbsp;(len&nbsp;&gt;=&nbsp;n)</code> on line 3.</p>
+  <figure>
+    <div class="frame"><!--FIG:vision_fig3--></div>
+    <figcaption><b>Figure 11.</b> A counterfactual pair written by an LLM in VISION: a benign function (top) and a vulnerable version that passes unchecked user input (bottom). VISION used such pairs for training. We would use the same kind of edit, in the other direction, to explain a detector. Reproduced from Egea et al. [8], Figure 3.</figcaption>
+  </figure>
+</section>
+
+<!-- ================================================================ 6 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s6"><span class="n">6</span>Methods built for typed graphs</h2>
+  <p class="lead">Only these two methods were designed for heterogeneous graphs. Both need adapting to our setting, and both have code problems.</p></div>
+
+  <!-- 6.1 -->
+  <div class="keep"><h3><span class="n">6.1</span>RACE</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Yao and Zhao, <a href="https://arxiv.org/abs/2609.37650">RACE: Relation-Level Counterfactual Explanations for Heterogeneous Graph Neural Networks</a>, arXiv preprint 2026 [9].</p>
+  <p>Asks which edge types a prediction depends on, by deleting whole edge types, then narrows the answer to the edges that are needed [9].</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Deletes all edges of chosen types, then restores the ones that are not needed.</td></tr>
+      <tr><td class="k">Needs</td><td>A frozen typed model. The type search uses forward passes only. The edge step orders edges by gradient saliency.</td></tr>
+      <tr><td class="k">Output</td><td>"Delete these edge types, and within them these edges", or an explicit "no answer".</td></tr>
+      <tr><td class="k">Code</td><td>An anonymised link in the preprint, not yet checked.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Built for them.</td></tr>
+      <tr><td class="k">Our role</td><td>Typed graphs only. It was built to explain single nodes, so it needs adapting to whole-graph predictions.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>Freeze a typed model.</b> In the paper this is mainly its own relation-aware model, and it was also run on HAN, HGT and R-GCN. In our study, our typed detector takes this role.</li>
+    <li><b>Search the edge types.</b> Try every subset of edge types, smallest first, and keep the cheapest deletion that flips the prediction: fewest types, then fewest edges, then the strongest flip. With K edge types this takes about 2 to the power K forward passes.</li>
+    <li><b>Say when there is no answer.</b> If no subset flips the prediction, report that instead of naming a type, and fall back to a plain edge-level explanation.</li>
+    <li><b>Narrow to edges.</b> Inside the chosen types, delete all their edges, then restore them one at a time, most important first, while the prediction stays flipped. Repeat until nothing more can be restored.</li>
+    <li><b>Report both levels:</b> "delete these edge types, and within them these edges".</li>
+  </ol></div>
+  <p><b>In the running example:</b> with two edge types, RACE tries deleting all data edges, all control edges, or both. If deleting all data edges flips the prediction, it restores data edges one by one until only, say, the edge from line 2 to line 5 must stay deleted.</p>
+  <div class="keep"><figure>
+    <div class="frame"><!--FIG:race_fig1--></div>
+    <figcaption><b>Figure 12.</b> The RACE pipeline: train and freeze a relation-aware model (Stage 1), search every subset of edge types for the cheapest deletion that flips the prediction (Stage 2), narrow it to the needed edges (Stage 3), and report it with coverage and stability (Stage 4). Reproduced from Yao and Zhao [9], Figure 1.</figcaption>
+  </figure>
+  <div class="callout amber">
+    <div class="cl">Cautions</div>
+    <p>RACE is a 2026 preprint, not yet peer reviewed. Its main gain over CF&sup2; has p = 0.062 after the paper's own Holm correction. Its coverage was 0.17 to 0.34, so for most nodes no deletion of edge types flipped the prediction [9].</p>
+  </div></div>
+
+  <!-- 6.2 -->
+  <div class="keep"><h3><span class="n">6.2</span>CF-HGExplainer</h3>
+  <p class="note" style="margin:-1pt 0 7pt"><b>Paper:</b> Yang et al., <a href="https://doi.org/10.1145/3580305.3599289">Counterfactual Learning on Heterogeneous Graphs with Greedy Perturbation</a>, KDD 2023 [10].</p>
+  <p>Learns which typed edges matter, using the classifier's decision boundaries and greedily perturbed counterfactual graphs. It is the only method built for typed graphs that explains whole-graph predictions [10].</p>
+  <table class="t compact">
+    <tbody>
+      <tr><td class="k" style="width:20%">Changes</td><td>Learns edge weights. Training also perturbs node features and adds or removes edges.</td></tr>
+      <tr><td class="k">Needs</td><td>Its own classifier design (SAR-GCN, an edge-weighted R-GCN with attention pooling around a target node), the classifier's embeddings and gradients, and training.</td></tr>
+      <tr><td class="k">Output</td><td>The edges with weight above 0.5. Removing them should change the prediction.</td></tr>
+      <tr><td class="k">Code</td><td>None found. We have drafted an email asking the authors for it.</td></tr>
+      <tr><td class="k">Typed graphs</td><td>Built for them.</td></tr>
+      <tr><td class="k">Our role</td><td>Typed graphs only, if the authors share code, or as a clearly labelled reimplementation.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep"><div class="label">How it works</div>
+  <ol class="steps">
+    <li><b>Train SAR-GCN and freeze it.</b> R-GCN layers pass messages per edge type. Attention pooling then weights each neighbour of a target node by similarity and degree, and an MLP predicts the label.</li>
+    <li><b>Extract decision boundaries.</b> Sample linear boundaries from the classifier's graph embeddings, using the gradient of the gap between the top two class scores, and greedily pick the set that best separates each class.</li>
+    <li><b>Make counterfactual graphs.</b> Within a budget of edits, perturb the features of the target node and its neighbours, and add or remove edges at the target node. Each round keeps the best candidates: those that flip the label while staying close to the original, with no outlier features and only existing edge types.</li>
+    <li><b>Train an edge-weight network.</b> It reads node and edge-type embeddings. Its losses keep the prediction when only important edges are used, keep the input on the same side of the boundaries, push the counterfactual graphs to the other side, and push each weight towards 0 or 1.</li>
+    <li><b>Explain a new graph</b> by computing its edge weights and keeping the edges above 0.5.</li>
+  </ol></div>
+  <div class="keep"><figure>
+    <div class="frame"><!--FIG:cfhg_fig2--></div>
+    <figcaption><b>Figure 13.</b> CF-HGExplainer. (a) The edge-weight network learns from the classifier's embeddings, its decision boundaries and counterfactual graphs. (b) Counterfactual graphs come from greedy random perturbation of nodes and edges. Reproduced from Yang et al. [10], Figure 2.</figcaption>
+  </figure>
+  <div class="callout amber">
+    <div class="cl">Cautions</div>
+    <p>Six details needed to rebuild it are missing from the paper, and its two datasets were not released, so a reimplementation could not be checked against the paper's numbers. It also assumes a target node in each graph, and our code graphs have none.</p>
+  </div></div>
+  <p><b>In the running example:</b> we would first pick a stand-in target node, such as the function's entry. The method would then learn high weights for the edges that hold the prediction, for example those into line 5, and report them as the explanation.</p>
+</section>
+
+<!-- ================================================================ 7 -->
+<section class="sec">
+  <div class="keep"><h2 id="s7"><span class="n">7</span>How the methods are scored</h2>
+  <p class="lead">Every method is scored the same way, on the same frozen detectors and the same functions. These are the measures the papers use, adapted to code.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:17%">Measure</th><th style="width:25%">What it asks</th><th>How it is computed</th><th style="width:16%">From</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Validity</td><td>Did the method find a change that flips the prediction?</td><td>Share of explained functions with at least one flipping change. Also called coverage, correctness or success rate.</td><td>[5, 6, 9]</td></tr>
+      <tr><td class="k">Size</td><td>How big is the change?</td><td>Graph edits: edges added plus removed (graph edit distance). Code edits: changed tokens or statements.</td><td>[6, 7]</td></tr>
+      <tr><td class="k">Minimality</td><td>Is any part of the change unnecessary?</td><td>Over all subsets of the applied edits, the share that do not flip the prediction. Higher means fewer spare edits.</td><td>[5]</td></tr>
+      <tr><td class="k">Fidelity</td><td>How far does the change move the detector?</td><td>The drop in the probability of the original class.</td><td>[5]</td></tr>
+      <tr><td class="k">Necessity and sufficiency</td><td>Does removing the explanation flip the prediction, and does keeping only it hold the prediction?</td><td>PN: share where removing it flips. PS: share where keeping only it keeps the prediction.</td><td>[1, 2]</td></tr>
+      <tr class="green"><td class="k">Fix proximity</td><td>Does the explanation point at the bug?</td><td>Accuracy (the explanation covers a fixed line), and precision and recall of its lines against the fixed lines (Section 8).</td><td>[1]</td></tr>
+      <tr><td class="k">Plausibility</td><td>Does the result look like real code?</td><td>Code edits: the code parses. Graph edits: distance to the nearest real graph.</td><td>[7, 13]</td></tr>
+      <tr class="amber"><td class="k">Realizability</td><td>Could any real code change produce the edited graph?</td><td>Our own proposed measure. How to compute it is a question for the plan.</td><td>Ours</td></tr>
+      <tr><td class="k">Stability</td><td>Does the method give the same answer again?</td><td>Agreement of explanations across reruns and seeds.</td><td>[9, 13, 14]</td></tr>
+      <tr><td class="k">Cost</td><td>What does an explanation take?</td><td>Calls to the detector, and wall-clock time.</td><td>[5, 6]</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="callout green">
+    <div class="cl">How we will read the scores</div>
+    <ul>
+      <li><b>Validity first.</b> A method that rarely flips the prediction can look small and tidy on the few functions it does explain, so sizes are compared only on functions every method explains.</li>
+      <li><b>Size and minimality after LBS,</b> so graph-edit methods are compared after the same shrinking.</li>
+      <li><b>Fix proximity only after the detector check,</b> once we know the detector reacts to the real fix.</li>
+      <li><b>Code edits and graph edits side by side,</b> with plausibility and realizability showing what each kind of output means.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================ 8 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s8"><span class="n">8</span>The answer key: the real fix</h2>
+  <p class="lead">The real fix is not a method. It is the answer key behind fix proximity.</p>
+  <ul class="plain">
+    <li><b>Big-Vul</b> comes with the fixing commit of every vulnerable function. Chu et al. label the lines the fix removed or changed, and score explanations against them [1, 18].</li>
+    <li><b>PrimeVul</b> pairs each vulnerable function with its fixed version from the same commit, so the answer key is the difference between the two [17].</li>
+  </ul></div>
+  <p>The real fix also lets us check that the detector reacts to the fix at all, by scoring the fixed version. If the detector still says vulnerable after the real fix, no method can be expected to match the answer key. Our Stage 2 fix replay found exactly this with our own PR model: real fixes did not lower its score more than random edits did.</p>
+  <div class="callout amber">
+    <div class="cl">A caution</div>
+    <p>Faber et al. show that comparing explanations with a ground truth can mislead when the model does not use the parts the ground truth marks [16]. So fix proximity is always reported next to validity and fidelity.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 9 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s9"><span class="n">9</span>Methods left out, and why</h2>
+  <p class="lead">These came up in the literature review but are not in the comparison.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:26%">Method</th><th>Why it is left out</th></tr></thead>
+    <tbody>
+      <tr><td class="k">CF-GNNExplainer [11]</td><td>It explains single nodes. CFExplainer is the same kind of method for whole graphs, on our dataset.</td></tr>
+      <tr><td class="k">Six factual explainers</td><td>GNNExplainer, PGExplainer, SubgraphX, GNN-LRP, DeepLIFT and GradCAM are factual, not counterfactual. Chu et al. already compared CFExplainer with all six [1].</td></tr>
+      <tr><td class="k">CLEAR [12]</td><td>A graph generator that must be trained to produce whole graphs. A typed version would be a redesign.</td></tr>
+      <tr><td class="k">RSGG-CE, D4Explainer, GIST</td><td>Generators for untyped graphs. Villia et al. found D4Explainer very slow to train and GIST's edits too large to read [5]. Typed versions would be a redesign.</td></tr>
+      <tr><td class="k">MEG</td><td>Reinforcement learning built around molecules.</td></tr>
+      <tr><td class="k">GCFExplainer</td><td>Finds global rules for many graphs at once, a different question from explaining one prediction [5].</td></tr>
+      <tr><td class="k">FoX [14]</td><td>Formal reasoning for logistic regression and random forests. Its authors note that deep networks are hard to reason about this way.</td></tr>
+      <tr><td class="k">Minimal interventions, MINT [15]</td><td>Needs a known causal model of the world. We use its ideas for wording, not as a method to run.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ================================================================ 10 -->
+<section class="sec">
+  <div class="keep"><h2 id="s10"><span class="n">10</span>Summary</h2>
+  <p class="lead">The proposed method set, with the graphs each method can run on and what still has to happen before it can run.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:22%">Method</th><th style="width:16%">Family</th><th style="width:22%">Graphs it runs on</th><th>Before it can run</th></tr></thead>
+    <tbody>
+      <tr><td class="k">CFExplainer</td><td>Graph edit</td><td>Untyped and typed</td><td><span class="pill green">ready</span> reproduce Chu et al. first</td></tr>
+      <tr><td class="k">CF&sup2;</td><td>Graph edit</td><td>Untyped and typed</td><td><span class="pill amber">check code</span> the linked repository</td></tr>
+      <tr><td class="k">OBS and OFS</td><td>Graph edit</td><td>Untyped and typed</td><td><span class="pill green">ready</span> add typed edits</td></tr>
+      <tr><td class="k">DCE</td><td>Graph edit</td><td>Untyped and typed</td><td><span class="pill green">ready</span> choose a graph distance</td></tr>
+      <tr><td class="k">Random search</td><td>Graph edit</td><td>Untyped and typed</td><td><span class="pill green">ready</span> simple to write</td></tr>
+      <tr><td class="k">LBS</td><td>Graph edit</td><td>Untyped and typed</td><td><span class="pill green">ready</span> runs after every graph method</td></tr>
+      <tr><td class="k">Random mutations</td><td>Code edit</td><td>Untyped and typed</td><td><span class="pill amber">port</span> from Java to C</td></tr>
+      <tr><td class="k">Masked-model edits</td><td>Code edit</td><td>Untyped and typed</td><td><span class="pill amber">rebuild</span> no public code</td></tr>
+      <tr><td class="k">LLM rewrite</td><td>Code edit</td><td>Untyped and typed</td><td><span class="pill amber">adapt</span> the VISION prompt</td></tr>
+      <tr><td class="k">RACE</td><td>Typed</td><td>Typed only</td><td><span class="pill amber">check code</span> and adapt to whole graphs</td></tr>
+      <tr><td class="k">CF-HGExplainer</td><td>Typed</td><td>Typed only</td><td><span class="pill red">no code</span> waiting on the authors</td></tr>
+      <tr class="green"><td class="k">Real fix</td><td>Reference</td><td>Both</td><td><span class="pill grey">answer key</span> from Big-Vul and PrimeVul</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="darkpanel">
+    <div class="cl">In one paragraph</div>
+    <p>The comparison runs eleven methods on the same frozen vulnerability detectors. Graph-edit methods change edges directly and are shrunk by LBS before scoring. Code-edit methods change the source and rebuild the graph, so they work with any graph and always produce real code. Two methods were built for typed graphs, but one is an unreviewed preprint and the other has no public code. Every method is scored the same way, with the real fix as the answer key once we have checked that the detectors react to it.</p>
+  </div>
+</section>
+
+<!-- ================================================================ REFERENCES -->
+<section class="sec flow">
+  <div class="keep"><h2 id="refs">References</h2>
+  <div class="refs" style="margin-top:12pt">
+    <div class="r"><span class="i">[1]</span><span>Z. Chu, Y. Wan, Q. Li, Y. Wu, H. Zhang, Y. Sui, G. Xu and H. Jin, &ldquo;Graph Neural Networks for Vulnerability Detection: A Counterfactual Explanation,&rdquo; in <i>Proc. ISSTA</i>, 2024. <a href="https://doi.org/10.1145/3650212.3652136">doi.org/10.1145/3650212.3652136</a>. Code: github.com/Zhaoyang-Chu/counterfactual-vulnerability-detection.</span></div>
+    <div class="r"><span class="i">[2]</span><span>J. Tan, S. Geng, Z. Fu, Y. Ge, S. Xu, Y. Li and Y. Zhang, &ldquo;Learning and Evaluating Graph Neural Network Explanations based on Counterfactual and Factual Reasoning,&rdquo; in <i>Proc. WWW</i>, 2022. <a href="https://doi.org/10.1145/3485447.3511948">doi.org/10.1145/3485447.3511948</a>.</span></div>
+    <div class="r"><span class="i">[3]</span><span>C. Abrate and F. Bonchi, &ldquo;Counterfactual Graphs for Explainable Classification of Brain Networks,&rdquo; in <i>Proc. KDD</i>, 2021. <a href="https://doi.org/10.1145/3447548.3467154">doi.org/10.1145/3447548.3467154</a>.</span></div>
+    <div class="r"><span class="i">[4]</span><span>M. A. Prado-Romero, B. Prenkaj, G. Stilo and F. Giannotti, &ldquo;A Survey on Graph Counterfactual Explanations: Definitions, Methods, Evaluation, and Research Challenges,&rdquo; <i>ACM Computing Surveys</i>, 2024. <a href="https://doi.org/10.1145/3618105">doi.org/10.1145/3618105</a>.</span></div>
+    <div class="r"><span class="i">[5]</span><span>M. M. Villia, F. Gouidis, T. Patkos and P. Trahanias, &ldquo;A Comparative Study of Counterfactual Explainers for Graph Neural Networks Enabling Multiple Types of Graph Edits,&rdquo; arXiv 2609.05113, 2026. <a href="https://arxiv.org/abs/2609.05113">arxiv.org/abs/2609.05113</a>.</span></div>
+    <div class="r"><span class="i">[6]</span><span>R. Garc&iacute;a, M. A. Prado-Romero, F. Gullo and G. Stilo, &ldquo;On the Minimization of Graph Counterfactual Explanations: Theory and a Local Bounded Search Algorithm,&rdquo; <i>Machine Learning</i> 115:224, 2026. <a href="https://doi.org/10.1007/s10994-026-07157-0">doi.org/10.1007/s10994-026-07157-0</a>.</span></div>
+    <div class="r"><span class="i">[7]</span><span>J. Cito, I. Dillig, V. Murali and S. Chandra, &ldquo;Counterfactual Explanations for Models of Code,&rdquo; in <i>Proc. ICSE SEIP</i>, 2022. <a href="https://arxiv.org/abs/2111.05711">arxiv.org/abs/2111.05711</a>.</span></div>
+    <div class="r"><span class="i">[8]</span><span>D. Egea, B. Halder and S. Dutta, &ldquo;VISION: Robust and Interpretable Code Vulnerability Detection Leveraging Counterfactual Augmentation,&rdquo; in <i>Proc. AIES</i>, 2025. <a href="https://arxiv.org/abs/2508.18933">arxiv.org/abs/2508.18933</a>.</span></div>
+    <div class="r"><span class="i">[9]</span><span>Y. Yao and Z. Zhao, &ldquo;RACE: Relation-Level Counterfactual Explanations for Heterogeneous Graph Neural Networks,&rdquo; arXiv 2609.37650, 2026. <a href="https://arxiv.org/abs/2609.37650">arxiv.org/abs/2609.37650</a>.</span></div>
+    <div class="r"><span class="i">[10]</span><span>Q. Yang, C. Ma, Q. Zhang, X. Gao, C. Zhang and X. Zhang, &ldquo;Counterfactual Learning on Heterogeneous Graphs with Greedy Perturbation,&rdquo; in <i>Proc. KDD</i>, 2023. <a href="https://doi.org/10.1145/3580305.3599289">doi.org/10.1145/3580305.3599289</a>.</span></div>
+    <div class="r"><span class="i">[11]</span><span>A. Lucic, M. A. ter Hoeve, G. Tolomei, M. de Rijke and F. Silvestri, &ldquo;CF-GNNExplainer: Counterfactual Explanations for Graph Neural Networks,&rdquo; in <i>Proc. AISTATS</i>, 2022.</span></div>
+    <div class="r"><span class="i">[12]</span><span>J. Ma, R. Guo, S. Mishra, A. Zhang and J. Li, &ldquo;CLEAR: Generative Counterfactual Explanations on Graphs,&rdquo; in <i>Proc. NeurIPS</i>, 2022.</span></div>
+    <div class="r"><span class="i">[13]</span><span>R. Guidotti, &ldquo;Counterfactual explanations and how to find them: literature review and benchmarking,&rdquo; <i>Data Mining and Knowledge Discovery</i>, 2024.</span></div>
+    <div class="r"><span class="i">[14]</span><span>J. Yu, M. Fu, A. Ignatiev, C. Tantithamthavorn and P. J. Stuckey, &ldquo;A Formal Explainer for Just-In-Time Defect Predictions,&rdquo; <i>ACM TOSEM</i>, 2024.</span></div>
+    <div class="r"><span class="i">[15]</span><span>A.-H. Karimi, B. Sch&ouml;lkopf and I. Valera, &ldquo;Algorithmic Recourse: from Counterfactual Explanations to Interventions,&rdquo; in <i>Proc. FAccT</i>, 2021.</span></div>
+    <div class="r"><span class="i">[16]</span><span>L. Faber, A. K. Moghaddam and R. Wattenhofer, &ldquo;When Comparing to Ground Truth is Wrong: On Evaluating GNN Explanation Methods,&rdquo; in <i>Proc. KDD</i>, 2021.</span></div>
+    <div class="r"><span class="i">[17]</span><span>Y. Ding et al., &ldquo;Vulnerability Detection with Code Language Models: How Far Are We?&rdquo; (PrimeVul), arXiv 2403.18624, 2024.</span></div>
+    <div class="r"><span class="i">[18]</span><span>J. Fan, Y. Li, S. Wang and T. N. Nguyen, &ldquo;A C/C++ Code Vulnerability Dataset with Code Changes and CVE Summaries&rdquo; (Big-Vul), in <i>Proc. MSR</i>, 2020.</span></div>
+    <div class="r"><span class="i">[19]</span><span>L. Faber, A. K. Moghaddam and R. Wattenhofer, &ldquo;Contrastive Graph Neural Network Explanation,&rdquo; ICML 2020 Workshop on Graph Representation Learning and Beyond, 2020. <a href="https://arxiv.org/abs/2010.13663">arxiv.org/abs/2010.13663</a>.</span></div>
+  </div></div>
+  <h3 style="margin-top:16pt">Project sources</h3>
+  <ul class="plain" style="font-size:8.6pt">
+    <li>PR_Risk_Main, <b>docs/studies/S12_RQ5_PLAN.md</b>: the random code mutations used as controls in Stage 2.</li>
+    <li>PR_Risk_Main, <b>docs/studies/EMPIRICAL_STUDY_DESIGN.md</b>, Section 11.2: the Stage 2 fix replay (no-go).</li>
+    <li><b>cf-study/docs/methods-report/src/paper_figs.py</b>: how each reproduced diagram was cropped from its paper.</li>
+  </ul>
+</section>
