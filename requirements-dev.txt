@@ -1,8 +1,4 @@
-# Local development, notebooks, tests, and code quality
--r requirements.txt
-
-pytest
-black
-ruff
-jupyter
-ipykernel
+# The tooling environment: checks, tests and the cf-study command line (Python 3.11 or later).
+# Components never use this environment. Each one has its own (cf-study/docs/environments.md).
+pytest>=8
+ruff>=0.6

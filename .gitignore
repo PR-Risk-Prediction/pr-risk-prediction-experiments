@@ -1,48 +1,46 @@
+# Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
-.mypy_cache/
 .ipynb_checkpoints/
+
+# Environments: the tooling venv at the root and every component environment
 .venv/
 venv/
-env/
-ENV/
+.envs/
+
+# Machine settings and secrets
+local.toml
+.claude/settings.local.json
 .env
 .env.*
-!.env.example
 *.pem
 *.key
-secrets/
-logs/
-*.log
-data/raw/*
-data/interim/*
-data/processed/*
-data/labelled/*
-data/unlabelled/*
-!data/**/README.md
-!data/**/.gitkeep
-!data/sample/sample_prs.csv
-models/**/*.pkl
-models/**/*.joblib
-models/**/*.pt
-models/**/*.pth
-models/**/*.bin
-models/**/*.ckpt
-models/**/*.safetensors
-models/**/checkpoint-*/
+
+# Data and outputs: only each folder's README is kept
+cf-study/data/*
+!cf-study/data/README.md
+cf-study/runs/*
+!cf-study/runs/README.md
+
+# Third-party code cloned for a component (docs/setup.md, step 2). A committed copy goes in vendor/
+cf-study/models/*/upstream/
+cf-study/explainers/*/upstream/
+
+# Artefacts that belong in data/ or runs/, never next to the code
+*.pkl
+*.pt
+*.pth
+*.ckpt
+*.safetensors
 *.onnx
-*.h5
-mlruns/
-mlartifacts/
-wandb/
-*.arrow
-*.parquet
-*.feather
 *.npy
 *.npz
-.DS_Store
-Thumbs.db
+*.parquet
+
+# Editors and operating systems
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db

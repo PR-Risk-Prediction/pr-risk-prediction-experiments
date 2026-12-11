@@ -1,0 +1,14 @@
+# An explainer component. Copy this folder to explainers/<name>/ and edit it. See docs/contract.md.
+description = "Toy greedy search over the features view. A working example, not one of the study's methods."
+
+[env]
+manager = "venv"
+python = "3.11"
+requirements = "env/requirements.txt"
+
+[explainer]
+entry = ["python", "explain.py"]    # started with --spec <spec.json> added
+view = "features"                   # the one view this method edits; the model must offer it
+coupling = "protocol"               # protocol: the model runs as a server in its own environment
+                                    # in-process: this method runs inside the model's environment
+                                    # and can reach the model itself (gradients)

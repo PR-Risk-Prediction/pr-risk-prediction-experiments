@@ -1,0 +1,10 @@
+# The same environment for manager = "conda". conda can pin a JDK as well, which venv cannot.
+name: cf-template-model
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  # - openjdk=11
+  # - pip
+  # - pip:
+  #     - -r requirements.txt

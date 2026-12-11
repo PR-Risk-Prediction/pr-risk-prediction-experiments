@@ -1,0 +1,22 @@
+# Checks the whole path with the templates: the toy model, served in its own environment, explained by
+# the toy greedy search. Train the toy first: python -m cfstudy exec models/_template -- python train.py
+name = "smoke"
+dataset = "_toy"
+
+[select]
+split = "test"            # or keys = ["t19", "t20"], and limit = <n>
+
+[[pairs]]
+name = "toy-greedy"                         # default: <model>__<explainer>
+model = "_template"
+run = "runs/models/_template/toy"           # relative to cf-study/
+explainer = "_template"
+params = { max_edits = 3, baseline = { la = 10, ld = 0, nf = 1, entropy = 0.0, exp = 20 } }
+
+[[pairs]]
+name = "toy-greedy-in-process"
+model = "_template"
+run = "runs/models/_template/toy"
+explainer = "_template"
+coupling = "in-process"                       # the same method, loaded into the model's process
+params = { max_edits = 3, baseline = { la = 10, ld = 0, nf = 1, entropy = 0.0, exp = 20 } }

@@ -1,0 +1,13 @@
+# A model component. Copy this folder to models/<name>/ and edit it. See docs/contract.md.
+description = "Toy logistic model on five change metrics. A working example, not one of the study's models."
+
+[env]
+manager = "venv"                    # venv, conda, external or current (docs/environments.md)
+python = "3.11"                     # the venv's Python version; other versions need a line in local.toml
+requirements = "env/requirements.txt"
+# file = "env/environment.yml"      # for manager = "conda", which can also pin a JDK
+# java = "17"                       # a JDK named in local.toml [java], for models that need Java
+
+[model]
+api = "api.py"                      # served by: python -m cfstudy.protocol serve
+views = ["features"]                # what explainers may edit (docs/contract.md, Views)

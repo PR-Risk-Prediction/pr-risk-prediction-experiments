@@ -1,0 +1,7 @@
+description = "Our Kafka PRs (PRismBench) with the frozen Stage 1 split, read from PR_Risk_Main"
+
+# No [env]: prepare.py needs only the standard library, so it runs with the tooling interpreter.
+
+[dataset]
+instances = "data/prism-kafka/instances.jsonl"
+prepare = "prepare.py"
