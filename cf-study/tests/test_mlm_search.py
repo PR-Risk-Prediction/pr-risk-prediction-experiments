@@ -12,20 +12,37 @@ import pytest
 from cfstudy.config import STUDY
 
 METHOD = STUDY / "explainers" / "mlm-edits"
-sys.path.insert(0, str(METHOD))
+PLAIN = ("search", "mlm", "explain")
 
 
-def load(name):
-    spec = importlib.util.spec_from_file_location(name, METHOD / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+def load_method():
+    """
+    The method's modules. explain.py imports its siblings by their plain names, so those names point at
+    them while they load, and afterwards back at whatever they held: other methods' tests import their own
+    search and explain modules by the same names.
+    """
+    saved_modules = {name: sys.modules.get(name) for name in PLAIN}
+    saved_path = list(sys.path)
+    sys.path.insert(0, str(METHOD))
+    loaded = {}
+    try:
+        for name in PLAIN:
+            spec = importlib.util.spec_from_file_location(name, METHOD / f"{name}.py")
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            spec.loader.exec_module(module)
+            loaded[name] = module
+    finally:
+        sys.path[:] = saved_path
+        for name, module in saved_modules.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+    return loaded["search"], loaded["mlm"], loaded["explain"]
 
 
-search = load("search")
-mlm = load("mlm")
-explain = load("explain")
+search, mlm, explain = load_method()
 
 
 def positions(n=6):
