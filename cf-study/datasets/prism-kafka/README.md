@@ -22,7 +22,6 @@ from the graph folder in PR_Risk_Main.
 
 ## Not yet
 
-- **Other repositories.** Training on every repository needs their graphs built and a split for each
-  repository. The keys already name the repository, so PR numbers cannot collide.
+- **Other repositories.** They are in [prrisk](../prrisk/), the six-repository dataset of config E.
 - **The answer key.** `fix_locations` (the lines a later fix changed) can come from the Stage 2 work on
   damaged lines in PR_Risk_Main. It is needed for fix proximity, not for running methods.
