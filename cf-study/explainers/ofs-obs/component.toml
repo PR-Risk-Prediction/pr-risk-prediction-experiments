@@ -1,0 +1,9 @@
+description = "Black-box OFS and OBS over adapter-declared logical edge domains."
+
+[env]
+manager = "current"
+
+[explainer]
+entry = ["python", "explain.py"]
+view = "graph"
+coupling = "protocol"
