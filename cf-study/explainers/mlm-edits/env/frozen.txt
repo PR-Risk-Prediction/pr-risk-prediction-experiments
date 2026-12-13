@@ -1,0 +1,14 @@
+# The environment the smoke runs of 13 December 2026 used: PR_Risk_Main's .venv on the laptop, named in
+# local.toml (manager = "external"). Python 3.11.3, NVIDIA RTX 3050 Laptop GPU (4 GB).
+torch==2.10.0+cu126
+transformers==5.1.0
+tokenizers==0.22.2
+huggingface-hub==1.4.1
+safetensors==0.7.0
+numpy==2.4.6
+regex==2026.9.3
+pyyaml==6.0.3
+tqdm==4.70.0
+filelock==3.32.3
+packaging==26.3
+requests==2.34.2
