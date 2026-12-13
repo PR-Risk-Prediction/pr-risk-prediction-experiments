@@ -90,9 +90,16 @@ rejects an op it does not support.
 | View | Instance looks like | Edits | Offered by |
 |---|---|---|---|
 | `features` | `{name: number}` | `{"op": "set", "feature": name, "value": number}` | the template. Metric models such as Kamei-style ones |
-| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "source": i, "target": j}` | [pr-hetero-gnn](../models/pr-hetero-gnn/) |
+| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}` | [pr-hetero-gnn](../models/pr-hetero-gnn/) |
 | `code` | for each changed file, the tokens of the code the model reads, each with its line kind (added, context or removed), its line and columns in the PR's final file, and whether a method may edit it | `{"op": "replace", "file": i, "line": L, "start": a, "end": b, "text": t}` on the final file | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
 | `text` | the PR's own text as the model reads it (title and description), token by token | `{"op": "replace", "field": "title" or "description", "start": a, "end": b, "text": t}` | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
+
+A graph model may also declare which relations a method may edit, in `info()`: `graph_domain` and a
+`relations` list, each logical relationship once with the store that holds its other direction
+(`reverse`) or with `storage = "mirrored"` when one store holds both. The form is the one
+[ofs-obs](../explainers/ofs-obs/README.md) defines, and OFS/OBS needs it. With `detail = "full"`, the
+instance then lists the edges of those relations only. `edit_ops` lists every op the model accepts, and
+`view_ops` the ops of each view.
 
 In the `code` view a method may edit only the tokens marked `editable`: code on added and context lines,
 which the PR's final file holds. Removed code is gone from it. An edit may not add a line break, so line

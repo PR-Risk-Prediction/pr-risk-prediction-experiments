@@ -62,18 +62,19 @@ def check_graph_view(model, key, tolerance):
         print(f"  {relation:<32} {score:.6f} ({score - base:+.6f})  {where[:2]}")
     full = model.instance(key, "graph", detail="full")
     added = None
-    for relation in ("author,authored,commit", "file,relates_to,file", "file,modified_by,commit"):
+    for relation in ("file,modified_by,commit", "author,authored,commit", "file,relates_to,file"):
         src, rel, dst = relation.split(",")
         present = {tuple(e) for e in full["edge_lists"].get(relation, [])}
         pairs = [(i, j) for i in range(shown["nodes"].get(src, 0)) for j in range(shown["nodes"].get(dst, 0))
                  if (i, j) not in present and (src != dst or i != j)]
         if pairs:
-            added = {"op": "add_edge", "relation": [src, rel, dst], "source": pairs[0][0], "target": pairs[0][1]}
+            added = {"op": "add_edge", "relation": [src, rel, dst], "endpoints": list(pairs[0])}
             break
     if added:
         score = model.predict(key, "graph", [[added]])[0]
         dropped_back = model.predict(key, "graph", [[]])[0]
-        print(f"  add_edge {added['relation']} {added['source']}->{added['target']}: {score:.6f} ({score - base:+.6f})")
+        u, v = added["endpoints"]
+        print(f"  add_edge {added['relation']} {u}->{v}: {score:.6f} ({score - base:+.6f})")
         verdict("graph view unchanged after an addition", abs(dropped_back - base) <= tolerance,
                 f"unedited score again {dropped_back:.6f}")
 

@@ -44,3 +44,24 @@ def test_a_pr_graph_is_found_in_its_repository_folder_when_there_is_one(tmp_path
     assert api.graph_path(tmp_path, "apache/camel", 12) == tmp_path / "apache_camel" / "PR_12.pkl"
     assert api.graph_path(tmp_path, "apache/kafka", 12) == tmp_path / "PR_12.pkl"     # one folder of one repository
     assert api.repo_name("apache/kafka") == "kafka"
+
+
+def test_the_declared_graph_domain_is_one_ofs_obs_reads():
+    import importlib.util
+    import sys
+
+    name = "ofs_obs_domain_under_test"
+    spec = importlib.util.spec_from_file_location(name, STUDY / "explainers" / "ofs-obs" / "domain.py")
+    domain = importlib.util.module_from_spec(spec)
+    sys.modules[name] = domain                         # dataclasses look their module up there
+    try:
+        spec.loader.exec_module(domain)
+        families = [dict(f) for f in api.GRAPH_FAMILIES]
+        graph = {"nodes": {"pr": 1, "commit": 2, "file": 3, "author": 1}, "edge_lists": {}}
+        universe = domain.CandidateUniverse.from_instance(graph, "typed_relations", families)
+    finally:
+        sys.modules.pop(name, None)
+    # file-commit 3x2, commit-pr 2x1, author-commit 1x2, author-pr 1x1, file-file 3 pairs, one PR: no PR-PR pair
+    assert len(universe) == 6 + 2 + 2 + 1 + 3 + 0
+    stores = api.declared_stores()
+    assert len(stores) == len(set(stores)) == 10

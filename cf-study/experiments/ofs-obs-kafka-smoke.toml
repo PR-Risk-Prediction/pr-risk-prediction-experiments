@@ -1,0 +1,17 @@
+# OFS followed by OBS (Abrate and Bonchi 2021, explainers/ofs-obs) on the Kafka development model
+# (PR_Risk_Main config E_kafka, the previous team's code-embedding model without the new nodes), over
+# the relations the adapter declares editable. A first run on the first 30 Kafka test PRs, of which only
+# the flagged ones are explained, with the paper's k = 5 and eta = 2000 per phase.
+name = "ofs-obs-kafka-smoke"
+dataset = "prism-kafka"
+
+[select]
+split = "test"
+limit = 30
+
+[[pairs]]
+name = "ofs-obs"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "ofs-obs"
+params = { k = 5, eta = 2000, seed = 0 }

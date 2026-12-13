@@ -86,9 +86,16 @@ On 13 December 2026 every check passed on `E_kafka/full/seed42` (laptop): 50 tes
 
 | Call | Gives |
 |---|---|
-| `instance(key, "graph")` | node counts per type, edge counts per relation (`"src,rel,dst"`), the changed files. `detail="full"` adds every edge list |
-| `predict(key, "graph", edit_sets)` | scores after `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}` and `{"op": "add_edge", "relation": [src, rel, dst], "source": i, "target": j}` edits. The edge joining the same two nodes the other way (the `rev_` relation, or the same relation for file to file and PR to PR) goes with each |
+| `instance(key, "graph")` | node counts per type, edge counts per relation (`"src,rel,dst"`), the changed files. `detail="full"` lists the edges of the editable relations below |
+| `predict(key, "graph", edit_sets)` | scores after `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}` and `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}` edits. The edge joining the same two nodes the other way (the `rev_` relation, or the same relation for file to file and PR to PR) goes with each |
 | `locate(key, "graph", edits)` | the method, ast and file nodes the edges touch, as 1-based lines in their file. PR, commit and author nodes are not code |
+
+The editable relations are declared in `info()` (`graph_domain = "typed_relations"` and `relations`,
+the form [ofs-obs](../../explainers/ofs-obs/README.md) reads): file to commit, commit to PR, author to
+commit and author to PR, each with its `rev_` store, and file to file and PR to PR, each mirrored in one
+store. Method and ast relations are not editable: the seniors' model drops them, and an S9 run's syntax
+tree is not something a PR chooses. All 4,395 Kafka dev graphs meet the declaration: no parallel edges,
+every `rev_` store the exact transpose of its relation, and file to file always in both directions.
 
 ## The code view
 
