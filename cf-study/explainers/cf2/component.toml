@@ -1,0 +1,10 @@
+description = "CF2 (Tan et al., WWW 2022), the faithful version: one learned mask per logical edge, with factual and counterfactual losses"
+
+# In-process: the method runs inside the model's environment, which has PyTorch and PyG already.
+[env]
+manager = "current"
+
+[explainer]
+entry = ["python", "explain.py"]
+view = "graph"
+coupling = "in-process"

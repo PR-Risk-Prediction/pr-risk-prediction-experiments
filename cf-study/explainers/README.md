@@ -9,6 +9,7 @@ the instances of a run spec ([docs/contract.md](../docs/contract.md)).
 | [ofs-obs](ofs-obs/) | `graph` | protocol | Abrate and Bonchi 2021, OFS then OBS over the declared edge domain. Implemented from the paper's pseudocode |
 | [mlm-edits](mlm-edits/) | `code` | protocol | Cito et al. 2022, masked language model token edits. Our implementation (no code published) |
 | [mlm-edits-text](mlm-edits-text/) | `text` | protocol | the same method on the PR's title and description |
+| [cf2](cf2/) | `graph` | in-process | Tan et al. 2022, CF²: learned edge masks with factual and counterfactual losses, the faithful version. Reimplemented (the authors' code has no licence) |
 
 The candidate methods are described in the [methods report](../docs/methods-report/) and the team's
 sheet ("CF methods" tab). Which ones are implemented comes from the shortlist.
