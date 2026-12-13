@@ -65,3 +65,14 @@ def test_the_declared_graph_domain_is_one_ofs_obs_reads():
     assert len(universe) == 6 + 2 + 2 + 1 + 3 + 0
     stores = api.declared_stores()
     assert len(stores) == len(set(stores)) == 10
+
+
+def test_feature_units_name_every_numeric_input_once():
+    # PR_Risk_Main's NUMERIC_DIMS: the adapter's names must cover each node type's numeric block exactly.
+    assert {t: len(names) for t, names in api.INPUT_NAMES.items()} == {"pr": 13, "commit": 10, "file": 10,
+                                                                       "author": 8}
+    for names in api.INPUT_NAMES.values():
+        assert len(set(names)) == len(names)
+    assert {t: kind for t, (_, kind) in api.EMBEDDING_UNITS.items()} == {"pr": "process", "commit": "process",
+                                                                         "file": "code"}
+    assert "mask_feature" in api.GRAPH_OPS and {"drop_edge", "add_edge"} <= set(api.GRAPH_OPS)

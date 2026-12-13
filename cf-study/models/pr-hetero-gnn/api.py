@@ -25,11 +25,15 @@ Options (an experiment pair's options table):
 The "graph" view:
     instance(key, "graph", detail="summary")  node counts per type, edge counts per relation and the
                                               changed files. detail="full" adds the edge lists of the
-                                              relations info() declares editable (GRAPH_FAMILIES)
+                                              relations info() declares editable (GRAPH_FAMILIES) and the
+                                              feature units of each node type (feature_units below)
     predict(key, "graph", edit_sets)          edits {"op": "drop_edge", "relation": [src, rel, dst], "index": i}
                                               and {"op": "add_edge", "relation": [...], "endpoints": [i, j]}.
                                               The reverse edge goes with each, as a real relationship has
-                                              both directions
+                                              both directions. {"op": "mask_feature", "node_type": t,
+                                              "node": i, "unit": u} sets one input of one node to 0 in the
+                                              model's input space: the training mean of a numeric column,
+                                              or the encoding of empty text for an embedding
     locate(key, "graph", edits)               the method, ast and file nodes each edit touches, as
                                               1-based lines in their file (docs/contract.md)
 
@@ -52,8 +56,8 @@ the cleaned title, then the description, cut at 128 tokens:
                                               the seniors' encoder, which cleans the title as it always does
     locate(key, "text", edits)                nothing: the PR's text is not code
 
-For in-process methods (masks and gradients), the handler also offers torch_model, graph_data(key) and
-forward(data): see the adapter README.
+For in-process methods (masks and gradients), the handler also offers torch_model, graph_data(key),
+forward(data) and soft_forward(data, edge_weights, feature_weights): see the adapter README.
 """
 
 from __future__ import annotations
@@ -75,7 +79,7 @@ if str(HERE) not in sys.path:
 import codeview  # noqa: E402
 
 NAME = "pr-hetero-gnn"
-GRAPH_OPS = ("drop_edge", "add_edge")
+GRAPH_OPS = ("drop_edge", "add_edge", "mask_feature")
 CODE_OPS = ("replace",)
 TEXT_OPS = ("replace",)
 FILE_SCOPE = "<file-scope>"       # the method node that holds a file's code outside its methods
@@ -100,7 +104,28 @@ def declared_stores() -> list:
     for family in GRAPH_FAMILIES:
         keys += [",".join(family["relation"])] + ([",".join(family["reverse"])] if "reverse" in family else [])
     return keys
+
+
 EMBEDDING_CACHE = 4096            # embedded texts kept, so a search that revisits a text pays once
+
+# The numeric inputs of each PR-level node type, in column order (PR_Risk_Main
+# graph_building/node_encoders.py; the embedding encoders put the same numbers first). Their feature
+# groups come from graph_training/feature_groups.py.
+INPUT_NAMES = {
+    "pr": ("total_churn", "num_commits", "test_inclusion", "test_churn", "test_files_count",
+           "test_to_src_ratio", "src_churn", "src_files_count", "title_word_count",
+           "description_word_count", "readability_cli", "technical_keyword_count", "bug_fix"),
+    "commit": ("additions", "deletions", "total_changes", "position_in_pr", "days_since_pr_created",
+               "files_changed", "files_added", "files_removed", "files_modified", "files_renamed"),
+    "file": ("additions", "deletions", "is_test", "is_config", "is_source", "is_added", "is_modified",
+             "is_removed", "is_renamed", "extension"),
+    "author": ("prior_prs_in_project", "prior_buggy_prs", "prior_non_buggy_prs", "prior_bug_rate",
+               "prior_avg_pr_size", "is_core_contributor", "is_first_pr", "commits_in_pr"),
+}
+# The text or code embedding after the numeric columns, one unit per node, and whether it is process
+# (how the PR was written up) or code (the change itself).
+EMBEDDING_UNITS = {"pr": ("text_embedding", "process"), "commit": ("message_embedding", "process"),
+                   "file": ("code_embedding", "code")}
 
 
 def _main_repo() -> Path:
@@ -196,6 +221,8 @@ class PRGraphModel:
         self._parser = None
         self._errors = {}
         self._warned = False
+        self._units = None                # feature_units(), the same for every graph of the run
+        self._unit_index = {}
 
     # ----------------------------------------------------------------- the handler's methods
     def info(self):
@@ -232,6 +259,7 @@ class PRGraphModel:
             shown["edges"] = {",".join(r): int(data[r].edge_index.size(1)) for r in stores}
             shown["edge_lists"] = {",".join(r): data[r].edge_index.t().tolist() for r in stores}
             shown["methods"] = list(graph["method"].get("names", []))
+            shown["feature_units"] = self.feature_units(data)
         return shown
 
     def predict(self, key, view, edit_sets):
@@ -256,6 +284,9 @@ class PRGraphModel:
                 index = self._file_index(graph, edit)
                 places = [{"file": graph["file"]["filenames"][index], "start_line": int(edit["line"]),
                            "end_line": int(edit["line"]), "side": "after", "node": "token"}]
+            elif edit.get("op") == "mask_feature":
+                node_type, node, _, _ = self._feature_columns(data, edit)
+                places = [self._location(graph, node_type, node)]
             else:
                 places = []
                 for relation, src, dst in self._edge_ends(data, edit):
@@ -305,6 +336,97 @@ class PRGraphModel:
         from torch_geometric.data import Batch
         batch = Batch.from_data_list([data]).to(self.run.device)
         return self.torch.softmax(self.run.model(batch), dim=1)[:, 1]
+
+    def soft_forward(self, data, edge_weights=None, feature_weights=None):
+        """
+        The model's probability under soft edits, as a tensor that carries gradients, for mask methods.
+
+        edge_weights maps a relation, (src, rel, dst) or "src,rel,dst", to one weight in [0, 1] per edge of
+        that store, in the order of data[relation].edge_index. The relation's mean then divides by the kept
+        weight, sum(w * message) / max(sum(w), 1), so at every 0/1 mask a weight of 0 is the same as dropping
+        the edge and a weight of 1 the same as keeping it. PyG's own mask would still divide by every edge.
+        A method that removes relationships gives an edge and its reverse the same weight itself.
+
+        feature_weights maps a node type to a [nodes, units] tensor in [0, 1] over feature_units(data) of
+        that type. Each unit's columns are multiplied by its weight, so 0 is the same as mask_feature.
+        """
+        torch = self.torch
+        from torch_geometric.data import Batch
+        from torch_geometric.explain.algorithm.utils import clear_masks, set_hetero_masks
+        from torch_geometric.nn.aggr import MeanAggregation
+        from torch_geometric.utils import scatter
+
+        if feature_weights:
+            data = self._weighted_inputs(data, feature_weights)
+        model = self.run.model
+        batch = Batch.from_data_list([data]).to(self.run.device)
+        if not edge_weights:
+            return torch.softmax(model(batch), dim=1)[:, 1]
+        weights = {}
+        for relation, weight in edge_weights.items():
+            relation = relation_of(relation)
+            if relation not in data.edge_types:
+                raise ValueError(f"this graph has no relation {list(relation)}")
+            n = int(data[relation].edge_index.size(1))
+            if tuple(weight.shape) != (n,):
+                raise ValueError(f"{list(relation)} has {n} edges, so its weights need shape ({n},), "
+                                 f"not {tuple(weight.shape)}")
+            weights[relation] = weight.to(self.run.device)
+
+        def reaverage(module, inputs, out):
+            # PyG's mean divided the weighted messages by the edge count: divide by the kept weight instead.
+            index, mask, size = inputs[0]["index"], module._edge_mask, out.size(0)
+            count = scatter(torch.ones_like(mask), index, dim=0, dim_size=size, reduce="sum").clamp(min=1)
+            kept = scatter(mask, index, dim=0, dim_size=size, reduce="sum").clamp(min=1)
+            return out * (count / kept).unsqueeze(-1)
+
+        handles = []
+        try:
+            set_hetero_masks(model, weights, {r: batch[r].edge_index for r in weights}, apply_sigmoid=False)
+            for relation, conv in self._convs_of(model, weights):
+                if not isinstance(conv.aggr_module, MeanAggregation):
+                    raise ValueError(f"{list(relation)} aggregates with {type(conv.aggr_module).__name__}: "
+                                     "soft_forward re-averages a mean only")
+                handles.append(conv.register_aggregate_forward_hook(reaverage))
+            return torch.softmax(model(batch), dim=1)[:, 1]
+        finally:
+            for handle in handles:
+                handle.remove()
+            clear_masks(model)
+
+    def feature_units(self, data):
+        """
+        The inputs a method may mask, per PR-level node type: one unit per numeric column and one per whole
+        text or code embedding, each with its columns [start, end), its feature group, and whether it is
+        process or code (PR_Risk_Main's PROCESS_GROUPS against the rest). Groups the run dropped are left
+        out, because their columns are 0 already. The same for every graph of a run.
+        """
+        if self._units is None:
+            from feature_groups import GROUPS, NUMERIC_DIMS, PROCESS_GROUPS
+            group_of = {(t, c): g for g, by_type in GROUPS.items() for t, cols in by_type.items() for c in cols}
+            dropped = set(self.run.dropped)
+            units = {}
+            for node_type, names in INPUT_NAMES.items():
+                if node_type not in data.node_types:
+                    continue
+                numeric = int(NUMERIC_DIMS[node_type])
+                if len(names) != numeric:
+                    raise RuntimeError(f"{node_type} has {numeric} numeric inputs in PR_Risk_Main, "
+                                       f"but the adapter names {len(names)}")
+                listed = []
+                for column, name in enumerate(names):
+                    group = group_of[(node_type, column)]
+                    if group not in dropped:
+                        listed.append({"unit": name, "start": column, "end": column + 1, "group": group,
+                                       "kind": "process" if group in PROCESS_GROUPS else "code"})
+                width = int(data[node_type].x.size(1))
+                if width > numeric and node_type in EMBEDDING_UNITS and "embeddings" not in dropped:
+                    name, kind = EMBEDDING_UNITS[node_type]
+                    listed.append({"unit": name, "start": numeric, "end": width, "group": "embeddings",
+                                   "kind": kind})
+                units[node_type] = listed
+            self._units = units
+        return self._units
 
     # ----------------------------------------------------------------- internals: graphs
     def _check_view(self, view):
@@ -371,22 +493,88 @@ class PRGraphModel:
             return [(relation, src, dst)]
         raise ValueError(f"unsupported edit {edit!r}. The graph view allows {list(GRAPH_OPS)}")
 
+    def _drop_sets(self, data, edits):
+        """The edge positions each store loses to the drop_edge edits, the reverse direction included."""
+        drop = {}
+        for edit in edits:
+            if edit.get("op") != "drop_edge":
+                continue
+            [(relation, src, dst)] = self._edge_ends(data, edit)
+            drop.setdefault(relation, set()).add(int(edit["index"]))
+            other = self._mirror(data, relation)
+            if other is not None:
+                edges = data[other].edge_index
+                matches = ((edges[0] == dst) & (edges[1] == src)).nonzero().flatten().tolist()
+                drop.setdefault(other, set()).update(matches)
+        return drop
+
+    def _feature_columns(self, data, edit):
+        """(node type, node, first column, end column) of a mask_feature edit."""
+        node_type = str(edit.get("node_type"))
+        units = {u["unit"]: u for u in self.feature_units(data).get(node_type, [])}
+        if edit.get("unit") not in units:
+            raise ValueError(f"{node_type} nodes have no maskable input {edit.get('unit')!r}. "
+                             f"They have {sorted(units)}")
+        node = int(edit["node"])
+        if not 0 <= node < int(data[node_type].num_nodes):
+            raise ValueError(f"there is no {node_type} node {node}")
+        unit = units[edit["unit"]]
+        return node_type, node, unit["start"], unit["end"]
+
+    def _weighted_inputs(self, data, feature_weights):
+        """A copy of data with each input unit's columns multiplied by its weight (a soft mask_feature)."""
+        torch = self.torch
+        copy = data.clone()
+        units = self.feature_units(data)
+        for node_type, weight in feature_weights.items():
+            if node_type not in units:
+                raise ValueError(f"{node_type} nodes have no maskable inputs")
+            x = data[node_type].x
+            if tuple(weight.shape) != (x.size(0), len(units[node_type])):
+                raise ValueError(f"{node_type} weights need shape ({x.size(0)}, {len(units[node_type])}), "
+                                 f"not {tuple(weight.shape)}")
+            if node_type not in self._unit_index:
+                index = torch.full((x.size(1),), -1, dtype=torch.long)
+                for u, unit in enumerate(units[node_type]):
+                    index[unit["start"]:unit["end"]] = u
+                self._unit_index[node_type] = index
+            index = self._unit_index[node_type]
+            covered = index >= 0
+            scale = torch.ones(x.shape, dtype=x.dtype)
+            scale[:, covered] = weight[:, index[covered]].to(x.dtype)
+            copy[node_type].x = x * scale
+        return copy
+
+    def _convs_of(self, model, relations):
+        """(relation, message-passing layer) for every layer of the model that carries those relations."""
+        from torch_geometric.nn import MessagePassing
+        found = []
+        for module in model.modules():
+            if isinstance(module, self.torch.nn.ModuleDict):
+                for relation in relations:
+                    key = relation if relation in module else "__".join(relation)
+                    if key in module:
+                        found += [(relation, m) for m in module[key].modules() if isinstance(m, MessagePassing)]
+        return found
+
     def _edited(self, key, graph, data, edits):
-        """A copy of the prepared graph with the edges dropped and added. No edits: the graph itself."""
+        """A copy of the prepared graph with the edges dropped and added and the inputs masked. No edits:
+        the graph itself."""
         if not edits:
             return data
         torch = self.torch
-        drop, add = {}, {}
         for edit in edits:
+            if edit.get("op") not in GRAPH_OPS:
+                raise ValueError(f"unsupported edit {edit!r}. The graph view allows {list(GRAPH_OPS)}")
+        drop, add, masked = self._drop_sets(data, edits), {}, []
+        for edit in edits:
+            if edit["op"] == "mask_feature":
+                masked.append(self._feature_columns(data, edit))
+                continue
+            if edit["op"] != "add_edge":
+                continue
             [(relation, src, dst)] = self._edge_ends(data, edit)
             other = self._mirror(data, relation)
-            if edit["op"] == "drop_edge":
-                drop.setdefault(relation, set()).add(int(edit["index"]))
-                if other is not None:
-                    edges = data[other].edge_index
-                    matches = ((edges[0] == dst) & (edges[1] == src)).nonzero().flatten().tolist()
-                    drop.setdefault(other, set()).update(matches)
-                continue
             edges = data[relation].edge_index
             if bool(((edges[0] == src) & (edges[1] == dst)).any()):
                 raise ValueError(f"{list(relation)} already joins {src} and {dst}")
@@ -410,6 +598,8 @@ class PRGraphModel:
                 new = torch.tensor(add[relation], dtype=edge_index.dtype, device=edge_index.device).t()
                 edge_index = torch.cat([edge_index, new], dim=1)
             store.edge_index = edge_index
+        for node_type, node, start, end in masked:
+            copy[node_type].x[node, start:end] = 0      # the clone owns its tensors
         return copy
 
     @staticmethod

@@ -10,6 +10,13 @@ or FAIL, and the script fails if any does.
    each score and where the edges land.
 3. Mask hook (in-process methods): a mask of ones on every relation gives the unedited score, and a mask of
    zeros on one relation and its reverse gives the score of dropping all its edges.
+   Soft forward (mask methods such as CF2):
+   a. edge weights of 1 give the unedited score
+   b. random 0/1 edge weights, an edge and its reverse alike, give the score of dropping the 0 edges. PyG's
+      own mask, which still divides by every edge, is shown beside it for comparison
+   c. gradients reach the edge weights
+   d. feature weights of 1 give the unedited score, and a 0 on one input of one node gives the score of
+      the mask_feature edit, alone and together with dropped edges
 4. Code view, for runs with text embeddings:
    a. every file of the checked PRs, re-embedded from the clone, gives back its stored embedding
    b. every editable token is the text at its line and columns of the head file
@@ -110,6 +117,92 @@ def check_mask_hook(model, key, tolerance):
                                             for i in range(n)]])[0]
     verdict(f"mask hook: zeros on {','.join(target)} and its reverse", abs(masked - dropped) <= tolerance,
             f"{masked:.6f} against dropping its {n} edges {dropped:.6f}")
+
+
+def check_soft_forward(model, keys, tolerance, trials=5, share=0.3, seed=0):
+    handler = model.handler
+    import random
+
+    import torch
+    from torch_geometric.explain.algorithm.utils import clear_masks, set_hetero_masks
+    rng = random.Random(seed)
+    families = model.info()["relations"]
+    worst_ones = worst = worst_plain = 0.0
+    compared = differs = 0
+    for key in keys:
+        data = handler.graph_data(key)
+        base = model.predict(key, "graph", [[]])[0]
+        stores = [tuple(f[side]) for f in families for side in ("relation", "reverse")
+                  if side in f and tuple(f[side]) in data.edge_types]
+        mains = [tuple(f["relation"]) for f in families if tuple(f["relation"]) in data.edge_types]
+        ones = {r: torch.ones(data[r].edge_index.size(1)) for r in stores}
+        with torch.no_grad():
+            worst_ones = max(worst_ones, abs(float(handler.soft_forward(data, ones)[0]) - base))
+        for _ in range(trials):
+            edits = [{"op": "drop_edge", "relation": list(r), "index": i}
+                     for r in mains for i in range(data[r].edge_index.size(1)) if rng.random() < share]
+            if not edits:
+                continue
+            weights = {r: torch.ones(data[r].edge_index.size(1)) for r in stores}
+            for relation, positions in handler._drop_sets(data, edits).items():
+                weights[relation][sorted(positions)] = 0.0
+            device = handler.run.device
+            with torch.no_grad():
+                soft = float(handler.soft_forward(data, weights)[0])
+                set_hetero_masks(handler.torch_model, {r: w.to(device) for r, w in weights.items()},
+                                 {r: e.to(device) for r, e in data.edge_index_dict.items()}, apply_sigmoid=False)
+                plain = float(handler.forward(data)[0])
+                clear_masks(handler.torch_model)
+            hard = model.predict(key, "graph", [edits])[0]
+            worst, worst_plain = max(worst, abs(soft - hard)), max(worst_plain, abs(plain - hard))
+            compared += 1
+            differs += abs(plain - hard) > tolerance
+    verdict("soft forward: edge weights of 1", worst_ones <= tolerance,
+            f"{len(keys)} PRs, largest difference from the unedited score {worst_ones:.2e}")
+    verdict("soft forward: 0/1 edge weights equal dropping the 0 edges", compared > 0 and worst <= tolerance,
+            f"{compared} random edge sets on {len(keys)} PRs, largest difference {worst:.2e}. PyG's own mask "
+            f"differs on {differs} of them, by up to {worst_plain:.2e}")
+
+    key = max(keys, key=lambda k: sum(model.instance(k, "graph")["nodes"].values()))
+    data = handler.graph_data(key)
+    weights = {r: torch.full((data[r].edge_index.size(1),), 0.7, requires_grad=True)
+               for f in families for side in ("relation", "reverse")
+               if side in f and (r := tuple(f[side])) in data.edge_types and data[r].edge_index.size(1) > 0}
+    handler.soft_forward(data, weights)[0].backward()
+    moved = [",".join(r) for r, w in weights.items() if w.grad is not None and bool((w.grad != 0).any())]
+    verdict("soft forward: gradients reach the edge weights", ("commit", "belongs_to", "pr") in weights
+            and "commit,belongs_to,pr" in moved, f"{key}: non-zero gradients on {moved}")
+
+    units = handler.feature_units(data)
+    base = model.predict(key, "graph", [[]])[0]
+    ones = {t: torch.ones(int(data[t].num_nodes), len(u)) for t, u in units.items()}
+    with torch.no_grad():
+        same = float(handler.soft_forward(data, None, ones)[0])
+    verdict("soft forward: feature weights of 1", abs(same - base) <= tolerance, f"{same:.6f} against {base:.6f}")
+    picks = [(t, u["unit"]) for t, u in ((t, u) for t in ("author", "pr", "file", "commit") for u in units.get(t, []))
+             if u["unit"] in ("prior_bug_rate", "text_embedding", "code_embedding", "message_embedding",
+                              "total_churn")]
+    first_edge = {"op": "drop_edge", "relation": ["commit", "belongs_to", "pr"], "index": 0}
+    worst_feature, scores = 0.0, []
+    for node_type, unit in picks:
+        position = [u["unit"] for u in units[node_type]].index(unit)
+        edit = {"op": "mask_feature", "node_type": node_type, "node": 0, "unit": unit}
+        for edits, edge_zero in (([edit], False), ([edit, first_edge], True)):
+            fw = {t: w.clone() for t, w in ones.items()}
+            fw[node_type][0, position] = 0.0
+            ew = None
+            if edge_zero:
+                ew = {r: torch.ones(data[r].edge_index.size(1)) for r in data.edge_types
+                      if ",".join(r) in ("commit,belongs_to,pr", "pr,rev_belongs_to,commit")}
+                for relation, positions in handler._drop_sets(data, [first_edge]).items():
+                    ew[relation][sorted(positions)] = 0.0
+            with torch.no_grad():
+                soft = float(handler.soft_forward(data, ew, fw)[0])
+            hard = model.predict(key, "graph", [edits])[0]
+            worst_feature = max(worst_feature, abs(soft - hard))
+            scores.append(f"{node_type}.{unit}{' + an edge' if edge_zero else ''} {hard:.4f}")
+    verdict("soft forward: a 0 feature weight equals mask_feature", bool(picks) and worst_feature <= tolerance,
+            f"{key}, largest difference {worst_feature:.2e}: {', '.join(scores)} (unedited {base:.4f})")
 
 
 def check_code_view(model, keys, tolerance):
@@ -254,6 +347,7 @@ def main() -> int:
     roomy = max(keys[:20], key=lambda k: sum(model.instance(k, "graph")["nodes"].values()))
     check_graph_view(model, roomy, args.tolerance)
     check_mask_hook(model, roomy, args.tolerance)
+    check_soft_forward(model, keys[:20], args.tolerance)
     if "code" in info["views"]:
         check_code_view(model, keys, args.tolerance)
     if "text" in info["views"]:
