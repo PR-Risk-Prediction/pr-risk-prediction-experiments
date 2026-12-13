@@ -1,0 +1,11 @@
+description = "MLM token edits (Cito et al. 2022) on the code view: CodeBERT's masked language model proposes replacements"
+
+[env]
+manager = "venv"          # on a machine with PR_Risk_Main, local.toml can point this at its CUDA environment
+python = "3.11"
+requirements = "env/requirements.txt"
+
+[explainer]
+entry = ["python", "explain.py"]
+view = "code"
+coupling = "protocol"

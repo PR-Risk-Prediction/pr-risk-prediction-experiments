@@ -37,3 +37,10 @@ def test_locations_prefer_the_new_code_and_fall_back_to_the_removed_code():
     assert where(GRAPH, "file", 1) == {"file": "src/Old.java", "start_line": None, "end_line": None,
                                        "side": "before", "node": "file"}
     assert where(GRAPH, "commit", 0) is None and where(GRAPH, "author", 0) is None
+
+
+def test_a_pr_graph_is_found_in_its_repository_folder_when_there_is_one(tmp_path):
+    (tmp_path / "apache_camel").mkdir()
+    assert api.graph_path(tmp_path, "apache/camel", 12) == tmp_path / "apache_camel" / "PR_12.pkl"
+    assert api.graph_path(tmp_path, "apache/kafka", 12) == tmp_path / "PR_12.pkl"     # one folder of one repository
+    assert api.repo_name("apache/kafka") == "kafka"

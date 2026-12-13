@@ -1,8 +1,8 @@
-description = "Our PR-level heterogeneous GNN (PR_Risk_Main, version 6 graphs with method and ast nodes)"
+description = "Our PR-level heterogeneous GNN (PR_Risk_Main, version 6 graphs): Stage 2 S9 and the seniors' code-embedding model E"
 
 [env]
 manager = "external"    # PR_Risk_Main's own environment (CUDA PyTorch and PyG). Name its interpreter in local.toml
 
 [model]
 api = "api.py"
-views = ["graph"]
+views = ["graph", "code", "text"]    # code and text: runs with text embeddings (E, E_kafka) only

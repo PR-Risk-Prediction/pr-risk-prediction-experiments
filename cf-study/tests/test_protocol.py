@@ -112,3 +112,20 @@ def test_records_survive_a_line_cut_short(tmp_path):
     writer.write({"key": "c"})
     writer.close()
     assert [r["key"] for r in read_records(str(path))] == ["a", "c"]
+
+
+def test_the_optional_parse_check_passes_through_when_a_model_offers_it():
+    from cfstudy.protocol import capabilities, handle
+
+    class Parsing:
+        def parses(self, key, view, edit_sets):
+            return [len(edits) < 2 for edits in edit_sets]
+
+    class Plain:
+        pass
+
+    assert "parses" in capabilities(Parsing()) and "parses" not in capabilities(Plain())
+    answer = handle(Parsing(), {"id": 1, "op": "parses", "args": {"key": "k", "view": "code",
+                                                                  "edit_sets": [[], [{}, {}]]}})
+    assert answer == {"id": 1, "ok": True, "result": [True, False]}
+    assert handle(Plain(), {"id": 2, "op": "parses", "args": {}})["ok"] is False

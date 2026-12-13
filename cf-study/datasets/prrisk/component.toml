@@ -1,0 +1,7 @@
+description = "Six repositories of the prrisk_* corpus (kafka, camel, flink, beam, hbase, hadoop), one split each, read from PR_Risk_Main"
+
+# No [env]: prepare.py needs only the standard library, so it runs with the tooling interpreter.
+
+[dataset]
+instances = "data/prrisk/instances.jsonl"
+prepare = "prepare.py"

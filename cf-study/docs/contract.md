@@ -70,6 +70,7 @@ folder, `instances` the dataset's `instances.jsonl` and `options` a dict from th
 | `instance(key, view)` | the instance as that view shows it, as plain JSON, so a method can plan edits |
 | `predict(key, view, edit_sets)` | a list with one score per edit set. An empty edit set means the instance unchanged |
 | `locate(key, view, edits)` | optional. Where the edits land in the code, as a list of locations |
+| `parses(key, view, edit_sets)` | optional. For each edit set, whether the edited code still parses as well as the original (`true` or `false`), or `null` when there is nothing to parse. Not counted as a model call |
 | `close()` | optional. Called when the explainer is done |
 
 A **score** is the model's probability that the instance is defective, from 0 to 1. An instance is
@@ -89,8 +90,13 @@ rejects an op it does not support.
 | View | Instance looks like | Edits | Offered by |
 |---|---|---|---|
 | `features` | `{name: number}` | `{"op": "set", "feature": name, "value": number}` | the template. Metric models such as Kamei-style ones |
-| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}` | [pr-hetero-gnn](../models/pr-hetero-gnn/) |
-| `change` | the changed files and hunks | to be fixed at the shortlist, for code-edit methods | none yet |
+| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "source": i, "target": j}` | [pr-hetero-gnn](../models/pr-hetero-gnn/) |
+| `code` | for each changed file, the tokens of the code the model reads, each with its line kind (added, context or removed), its line and columns in the PR's final file, and whether a method may edit it | `{"op": "replace", "file": i, "line": L, "start": a, "end": b, "text": t}` on the final file | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
+| `text` | the PR's own text as the model reads it (title and description), token by token | `{"op": "replace", "field": "title" or "description", "start": a, "end": b, "text": t}` | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
+
+In the `code` view a method may edit only the tokens marked `editable`: code on added and context lines,
+which the PR's final file holds. Removed code is gone from it. An edit may not add a line break, so line
+numbers stay those of the final file. `code` edits land on their line, and `text` edits land on no code.
 
 More views and ops are added when the shortlisted methods need them. Each one is written into this
 table first, with the models that offer it.
@@ -137,7 +143,9 @@ candidates in batches.
 | `in-process` | the model's environment | loaded into the method's process, `model.handler` is the adapter's object | methods that need the model itself: gradients, masks trained through the model |
 
 In both couplings a method calls the same `model.instance`, `model.predict` and `model.locate`, and the
-results pass through JSON, so it sees the same values. An in-process method needs its own packages
+results pass through JSON, so it sees the same values. In-process, `model.handler` also gives what the
+model's README lists for gradient methods, for pr-hetero-gnn `torch_model`, `graph_data(key)` and
+`forward(data)`. An in-process method needs its own packages
 installed in the model's environment, and it usually needs a small adapter for each model it supports,
 because every model exposes its internals differently. The experiment file can change the coupling of a
 pair with `coupling = "in-process"`.
