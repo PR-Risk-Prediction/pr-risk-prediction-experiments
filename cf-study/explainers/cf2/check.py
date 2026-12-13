@@ -11,6 +11,8 @@ Every check prints PASS or FAIL, and the script fails if any does.
 3. The same seed gives the same masks. Another key gives other starting values.
 4. Fixed outputs: the faithful version's masks on the toy, to five places, as when this check was written.
    A change that moves them changes the faithful version, so it must be deliberate.
+5. The feature version (cf2-features) on a toy where one input of the PR node decides: that input is the
+   explanation and no edge is, and masking it flips the toy.
 """
 
 from __future__ import annotations
@@ -64,6 +66,23 @@ class Toy:
         link = sum(weights.get(r, torch.ones(1)).mean() for r in
                    (("author", "created", "pr"), ("pr", "rev_created", "author")))
         return torch.sigmoid(2.0 * link - 1.5).reshape(1)
+
+
+TOY_UNITS = {
+    "pr": [{"unit": "a", "start": 0, "end": 1, "group": "size", "kind": "code"},
+           {"unit": "b", "start": 1, "end": 2, "group": "text", "kind": "process"}],
+    "commit": [{"unit": "a", "start": 0, "end": 1, "group": "size", "kind": "code"}],
+    "author": [{"unit": "a", "start": 0, "end": 1, "group": "author_history", "kind": "process"}],
+}
+
+
+class ToyInput:
+    """A model whose score depends on the PR node's first input only: masking it flips the prediction."""
+
+    def soft_forward(self, data, edge_weights=None, feature_weights=None):
+        weights = (feature_weights or {}).get("pr")
+        first = weights[0, 0] if weights is not None else torch.tensor(1.0)
+        return torch.sigmoid(3.0 * first - 1.5).reshape(1)
 
 
 def check_loss():
@@ -123,12 +142,30 @@ def check_fixed(learned):
         verdict("fixed outputs", values == FIXED, f"{values} against {FIXED}")
 
 
+def check_features():
+    data = toy_graph()
+    edges = logical_edges(families_of(RELATIONS), {r: data[r].edge_index.t().tolist() for r in data.edge_types})
+    learned = optimise(ToyInput(), data, edges, 0.5, settings({}), instance_seed(0, "toy#1"), units=TOY_UNITS)
+    inputs = [f"{t}#{n}.{TOY_UNITS[t][u]['unit']}" for t, rows in learned.feature_values.items()
+              for n, row in enumerate(rows) for u, value in enumerate(row) if value > 0.5]
+    kept_edges = [f"{e.relation[1]}#{e.index}" for e, v in zip(edges, learned.edge_values, strict=True) if v > 0.5]
+    values = {t: [[round(v, 4) for v in row] for row in rows] for t, rows in learned.feature_values.items()}
+    verdict("features: the deciding input is the explanation, and no edge", inputs == ["pr#0.a"] and not kept_edges,
+            f"inputs kept {inputs}, edges kept {kept_edges}, input masks {values}")
+    toy = ToyInput()
+    ones = {t: torch.ones(int(data[t].num_nodes), len(u)) for t, u in TOY_UNITS.items()}
+    masked = {**ones, "pr": torch.tensor([[0.0, 1.0]])}
+    before, after = (float(toy.soft_forward(data, None, w)[0]) for w in (ones, masked))
+    verdict("features: masking that input flips the toy", before > 0.5 > after, f"{before:.3f} to {after:.3f}")
+
+
 def main() -> int:
     torch.set_num_threads(1)
     check_loss()
     learned = check_toy()
     check_seeds(learned)
     check_fixed(learned)
+    check_features()
     print(f"\n{'all checks passed' if not FAILED else 'failed: ' + ', '.join(FAILED)}")
     return 0 if not FAILED else 1
 

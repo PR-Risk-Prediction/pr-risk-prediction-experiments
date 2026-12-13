@@ -12,7 +12,7 @@ The counterfactual is the PR's graph without those edges.
 | Component | Masks | State |
 |---|---|---|
 | `explainers/cf2` | every edge of the declared relations | the faithful version, compared with the other methods as "CF²" |
-| `explainers/cf2-features` | edges, and each input of each node | our extension (Eq. 12 with the feature mask), reported separately |
+| `explainers/cf2-features` | edges, and each input of each node | our extension (Eq. 12 with the feature mask), reported separately: [its README](../cf2-features/README.md) |
 
 Both run the same code in this folder. The version comes from the component's entry, so an experiment
 cannot switch it by a parameter. Both need a model whose adapter offers `soft_forward`

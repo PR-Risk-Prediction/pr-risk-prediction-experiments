@@ -85,10 +85,16 @@ def test_pn_ps_and_fns_follow_the_paper():
     assert cf2.fns(0.0, 0.0) is None and cf2.measures([])["pn"] is None
 
 
-def test_the_smoke_experiment_pairs_cf2_with_the_model_in_process():
+def test_the_smoke_experiment_runs_both_versions_in_process():
     experiment = load_experiment(STUDY / "experiments" / "cf2-kafka-smoke.toml",
                                  local=Local({"paths": {"pr_risk_main": "PRM"}}))
     assert experiment.problems() == []
-    [pair] = experiment.pairs
-    assert pair.coupling == "in-process" and pair.explainer.section["view"] == "graph"
-    assert pair.params == {"lam": 1000, "seed": 0}
+    faithful, features = experiment.pairs
+    for pair in (faithful, features):
+        assert pair.coupling == "in-process" and pair.explainer.section["view"] == "graph"
+        assert pair.params == {"lam": 1000, "seed": 0}
+    # The version comes from the component's entry, never from a parameter.
+    assert faithful.explainer.section["entry"] == ["python", "explain.py"]
+    assert features.explainer.section["entry"] == ["python", "../cf2/explain.py", "--features"]
+    assert (features.explainer.dir / features.explainer.section["entry"][1]).resolve() == \
+        (faithful.explainer.dir / "explain.py").resolve()
