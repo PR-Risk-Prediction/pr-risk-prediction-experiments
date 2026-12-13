@@ -6,6 +6,8 @@ the instances of a run spec ([docs/contract.md](../docs/contract.md)).
 | Method | View | Coupling | State |
 |---|---|---|---|
 | [_template](_template/) | `features` | protocol | a working example to copy |
+| [mlm-edits](mlm-edits/) | `code` | protocol | Cito et al. 2022, masked language model token edits. Our implementation (no code published) |
+| [mlm-edits-text](mlm-edits-text/) | `text` | protocol | the same method on the PR's title and description |
 
 The candidate methods are described in the [methods report](../docs/methods-report/) and the team's
 sheet ("CF methods" tab). Which ones are implemented comes from the shortlist.

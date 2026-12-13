@@ -33,3 +33,12 @@ conda = "conda"
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"     # Linux: "../PR_Risk_Main/.venv/bin/python"
 # manager = "venv"     # use a different manager for this component on this machine
 # env_vars = { CUDA_VISIBLE_DEVICES = "0" }
+
+# The MLM method (explainers/mlm-edits and its text twin) needs PyTorch and transformers. Its own venv
+# installs a CPU PyTorch on Windows. On a machine with PR_Risk_Main, its CUDA environment is faster:
+# [components."explainers/mlm-edits"]
+# manager = "external"
+# python = "../PR_Risk_Main/.venv/Scripts/python.exe"     # Linux: "../PR_Risk_Main/.venv/bin/python"
+# [components."explainers/mlm-edits-text"]
+# manager = "external"
+# python = "../PR_Risk_Main/.venv/Scripts/python.exe"

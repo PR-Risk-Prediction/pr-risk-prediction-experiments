@@ -48,18 +48,22 @@ class WordTokenizer:
     offsets leave that space out, as CodeBERT's tokenizer does.
     """
 
-    PATTERN = re.compile(r" ?[A-Za-z_0-9]+| ?[^\sA-Za-z_0-9]|\s+")
+    # A space followed by another space is a token of its own, as in CodeBERT's indentation.
+    PATTERN = re.compile(r" ?[A-Za-z_0-9]+| ?[^\sA-Za-z_0-9]| (?= )|\s+")
 
     def __init__(self):
         self.vocab = ["<s>", "</s>"]
 
-    def __call__(self, text, truncation=False, max_length=None, return_offsets_mapping=False):
+    def __call__(self, text, truncation=False, max_length=None, return_offsets_mapping=False,
+                 return_special_tokens_mask=False):
         ids, offsets = [0], [(0, 0)]
         for match in self.PATTERN.finditer(text):
             a, b = match.span()
             piece = match.group()
             if piece.startswith(" ") and not piece.isspace():
                 a += 1
+            if piece == " ":
+                a = b                      # CodeBERT trims a lone space's offsets to nothing
             ids.append(len(self.vocab))
             self.vocab.append(piece.replace(" ", "Ġ").replace("\n", "Ċ"))
             offsets.append((a, b))
@@ -70,6 +74,8 @@ class WordTokenizer:
         out = {"input_ids": ids}
         if return_offsets_mapping:
             out["offset_mapping"] = offsets
+        if return_special_tokens_mask:
+            out["special_tokens_mask"] = [1 if i in (0, 1) else 0 for i in ids]
         return out
 
     def convert_ids_to_tokens(self, ids):
@@ -179,3 +185,15 @@ def test_pr_text_edits_change_one_field_each():
     assert (title, description) == ("fix leak", "It could lose keep.")
     with pytest.raises(ValueError, match="names its field"):
         codeview.apply_text_edits("t", "d", [{"field": "body", "start": 0, "end": 1, "text": "x"}])
+
+
+def test_a_space_token_with_no_offsets_keeps_its_place_in_the_window():
+    lines = lines_of(("added", 1, None, "a  b"))           # the second space is a token of its own
+    tokens, cut = codeview.window_tokens(lines, WordTokenizer())
+    assert [t.position for t in tokens] == list(range(1, len(tokens) + 1))
+    assert [(t.text, t.editable) for t in tokens if t.kind is None] == [("", False)]
+
+
+def test_the_issue_key_placeholder_in_a_title_is_not_edited():
+    tokens, _ = codeview.text_tokens("<ISSUE_ID> fix race", "", WordTokenizer())
+    assert [t.text for t in tokens if t.editable] == ["fix", "race"]

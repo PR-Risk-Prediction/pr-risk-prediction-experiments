@@ -1,0 +1,22 @@
+# A small first run of mlm-kafka-dev.toml: its two pairs on the first 30 Kafka test PRs, of which
+# only the flagged ones are explained. See mlm-kafka-dev.toml.
+name = "mlm-kafka-smoke"
+dataset = "prism-kafka"
+
+[select]
+split = "test"
+limit = 30
+
+[[pairs]]
+name = "mlm-code"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "mlm-edits"
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+
+[[pairs]]
+name = "mlm-text"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "mlm-edits-text"
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }

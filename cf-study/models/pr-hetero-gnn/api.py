@@ -171,6 +171,8 @@ class PRGraphModel:
         self._clones = {}
         self._embedded = {}
         self._encoders = None
+        self._parser = None
+        self._errors = {}
         self._warned = False
 
     # ----------------------------------------------------------------- the handler's methods
@@ -235,6 +237,31 @@ class PRGraphModel:
                 if location and location not in found:
                     found.append(location)
         return found
+
+    def parses(self, key, view, edit_sets):
+        """
+        For each edit set of the code view, whether every edited Java file has no more syntax errors than the
+        PR's own version of it (tree-sitter-java, as in Stage 2). None when the set edits no Java file.
+        """
+        if view != "code":
+            raise ValueError("only the code view edits files that can be parsed")
+        graph, _ = self._prepared(key)
+        verdicts = []
+        for edits in edit_sets:
+            by_file = {}
+            for edit in edits:
+                by_file.setdefault(self._file_index(graph, edit), []).append(edit)
+            verdict = None
+            for index, file_edits in by_file.items():
+                path = graph["file"]["filenames"][index]
+                if not path.endswith(".java"):
+                    continue
+                head = self._sides(key, graph, index)[1]
+                ok = self._syntax_errors(path, codeview.apply_edits(head, file_edits)) <= \
+                    self._syntax_errors(path, head)
+                verdict = ok if verdict is None else verdict and ok
+            verdicts.append(verdict)
+        return verdicts
 
     # ----------------------------------------------------------------- for in-process methods
     @property
@@ -403,6 +430,18 @@ class PRGraphModel:
         if not 0 <= index < len(graph["file"]["filenames"]):
             raise ValueError(f"there is no file {index}")
         return index
+
+    def _syntax_errors(self, path, text):
+        """ERROR and MISSING nodes tree-sitter-java finds in a Java file's text."""
+        if self._parser is None:
+            from ast_pipeline.parse import JavaParser
+            self._parser = JavaParser()
+        cache_key = (path, text)
+        if cache_key not in self._errors:
+            if len(self._errors) >= EMBEDDING_CACHE:
+                self._errors.clear()
+            self._errors[cache_key] = self._parser.parse(text.encode("utf-8"), path).error_count
+        return self._errors[cache_key]
 
     def _code_instance(self, key):
         graph, _ = self._prepared(key)

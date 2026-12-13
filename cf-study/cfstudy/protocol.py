@@ -28,7 +28,7 @@ import traceback
 import types
 
 PROTOCOL = 1
-OPS = ("info", "keys", "instance", "predict", "locate")
+OPS = ("info", "keys", "instance", "predict", "locate", "parses")    # locate and parses are optional
 
 # Variables that belong to the environment a process was started from. They are removed before a
 # component starts, so one component's environment never leaks into another's.
@@ -187,6 +187,10 @@ class _Model(object):
 
     def locate(self, key, view, edits):
         return self.request("locate", key=key, view=view, edits=edits)
+
+    def parses(self, key, view, edit_sets):
+        """For each edit set, whether the edited code parses as well as before (None: nothing to parse)."""
+        return self.request("parses", key=key, view=view, edit_sets=edit_sets)
 
     def close(self):
         pass

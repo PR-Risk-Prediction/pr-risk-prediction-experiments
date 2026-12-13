@@ -1,0 +1,3 @@
+# The masked language model. The parse check runs in the model's environment (the parses op).
+torch
+transformers==5.1.0

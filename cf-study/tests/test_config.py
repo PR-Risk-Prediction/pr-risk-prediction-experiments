@@ -29,8 +29,10 @@ def test_every_component_and_experiment_in_the_repository_is_valid():
     components = find_components()
     assert {c.ref for c in components} >= {"models/_template", "explainers/_template", "datasets/_toy"}
     assert {c.ref: c.problems() for c in components if c.problems()} == {}
+    # A committed experiment names a run outside the repository through a local.toml placeholder.
+    local = Local({"paths": {"pr_risk_main": "../PR_Risk_Main"}})
     for path in (STUDY / "experiments").glob("*.toml"):
-        assert load_experiment(path).problems() == [], path.name
+        assert load_experiment(path, local=local).problems() == [], path.name
 
 
 def test_components_are_found_by_reference_name_or_kind():

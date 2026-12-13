@@ -118,6 +118,8 @@ such as "fixed" become "fix", colons go), followed by its description, cut at 12
 | `predict(key, "text", edit_sets)` | scores after `{"op": "replace", "field": "title" or "description", "start": a, "end": b, "text": t}` edits. The encoder cleans the edited title as it always does |
 | `locate(key, "text", edits)` | nothing: the PR's text is not code |
 
+The `<ISSUE_ID>` the cleaning puts in place of an issue key is not editable: the author never wrote it.
+
 ## In-process methods
 
 A method that needs the model itself (masks trained by gradient, as in CF-GNNExplainer and CF²) runs in

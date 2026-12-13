@@ -22,6 +22,9 @@ from dataclasses import dataclass
 
 ADDED, CONTEXT, REMOVED = "added", "context", "removed"
 TITLE, DESCRIPTION = "title", "description"
+# What the seniors' title cleaning puts in place of an issue key (clean_pr_title). The author never wrote
+# it, so its characters are not edited.
+PLACEHOLDER = re.compile(r"<ISSUE_ID>")
 # Decision D6: a method may change the code the PR adds and the unchanged code around it, which are both
 # in the final file. Removed code is gone from the final file.
 EDITABLE = (ADDED, CONTEXT)
@@ -116,6 +119,18 @@ def window_lines(diff: str, clean: Callable[[str], str]) -> list[Line]:
     return lines
 
 
+def encode(tokenizer, text: str, max_length: int) -> tuple[list[str], list[tuple[int, int]], list[int]]:
+    """
+    The subwords, character offsets and special-token flags of text, tokenized as the seniors' encoder
+    tokenizes it (cut at max_length). Special tokens are told by the flags, not by empty offsets, because
+    CodeBERT's tokenizer also gives empty offsets to the tokens that hold one space of indentation.
+    """
+    encoded = tokenizer(text, truncation=True, max_length=max_length, return_offsets_mapping=True,
+                        return_special_tokens_mask=True)
+    pieces = tokenizer.convert_ids_to_tokens(encoded["input_ids"])
+    return pieces, [tuple(o) for o in encoded["offset_mapping"]], list(encoded["special_tokens_mask"])
+
+
 def window_tokens(lines: Sequence[Line], tokenizer, max_length: int = MAX_LENGTH) -> tuple[list[Token], bool]:
     """
     The CodeBERT tokens of the embedded text that fit in the encoder's window, and whether the text was
@@ -126,14 +141,17 @@ def window_tokens(lines: Sequence[Line], tokenizer, max_length: int = MAX_LENGTH
     for line in lines:
         starts.append(offset)
         offset += len(line.text) + 1
-    encoded = tokenizer(text, truncation=True, max_length=max_length, return_offsets_mapping=True)
-    pieces = tokenizer.convert_ids_to_tokens(encoded["input_ids"])
+    pieces, offsets, special = encode(tokenizer, text, max_length)
     tokens: list[Token] = []
     covered = 0
-    for position, (piece, (a, b)) in enumerate(zip(pieces, encoded["offset_mapping"], strict=True)):
-        if a == b:
+    for position, (piece, (a, b), is_special) in enumerate(zip(pieces, offsets, special, strict=True)):
+        if is_special:
             continue                   # <s> and </s>
         covered = max(covered, b)
+        if a == b:
+            # A space of indentation is a token of its own whose offsets the tokenizer trims to nothing.
+            tokens.append(Token(position, piece, "", None, None, None, None, None, False))
+            continue
         first = bisect.bisect_right(starts, a) - 1
         last = bisect.bisect_right(starts, b - 1) - 1
         span = text[a:b]
@@ -196,14 +214,17 @@ def text_tokens(clean_title: str, description: str, tokenizer,
     """The CodeBERT tokens of the PR text that fit in the encoder's window, and whether the text was cut."""
     text = pr_text(clean_title, description)
     opens = len(clean_title) + 1                      # where the description starts in the text
-    encoded = tokenizer(text, truncation=True, max_length=max_length, return_offsets_mapping=True)
-    pieces = tokenizer.convert_ids_to_tokens(encoded["input_ids"])
+    issue_ids = list(PLACEHOLDER.finditer(clean_title))
+    pieces, offsets, special = encode(tokenizer, text, max_length)
     tokens: list[TextToken] = []
     covered = 0
-    for position, (piece, (a, b)) in enumerate(zip(pieces, encoded["offset_mapping"], strict=True)):
-        if a == b:
+    for position, (piece, (a, b), is_special) in enumerate(zip(pieces, offsets, special, strict=True)):
+        if is_special:
             continue
         covered = max(covered, b)
+        if a == b:
+            tokens.append(TextToken(position, piece, "", None, None, None, False))
+            continue
         span = text[a:b]
         if b <= len(clean_title):
             field, offset = TITLE, 0
@@ -212,7 +233,9 @@ def text_tokens(clean_title: str, description: str, tokenizer,
         else:
             tokens.append(TextToken(position, piece, span, None, None, None, False))
             continue
-        tokens.append(TextToken(position, piece, span, field, a - offset, b - offset, bool(span.strip())))
+        start, end = a - offset, b - offset
+        placeholder = field == TITLE and any(m.start() < end and start < m.end() for m in issue_ids)
+        tokens.append(TextToken(position, piece, span, field, start, end, bool(span.strip()) and not placeholder))
     return tokens, covered < len(text.rstrip())
 
 

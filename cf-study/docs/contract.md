@@ -70,6 +70,7 @@ folder, `instances` the dataset's `instances.jsonl` and `options` a dict from th
 | `instance(key, view)` | the instance as that view shows it, as plain JSON, so a method can plan edits |
 | `predict(key, view, edit_sets)` | a list with one score per edit set. An empty edit set means the instance unchanged |
 | `locate(key, view, edits)` | optional. Where the edits land in the code, as a list of locations |
+| `parses(key, view, edit_sets)` | optional. For each edit set, whether the edited code still parses as well as the original (`true` or `false`), or `null` when there is nothing to parse. Not counted as a model call |
 | `close()` | optional. Called when the explainer is done |
 
 A **score** is the model's probability that the instance is defective, from 0 to 1. An instance is

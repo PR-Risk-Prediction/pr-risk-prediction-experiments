@@ -1,0 +1,22 @@
+# Phase E: the MLM token edits of Cito et al. (2022) on the Kafka development model (PR_Risk_Main config
+# E_kafka, the previous team's code-embedding model without the new nodes). One pair edits the code the
+# model reads, the other the PR's own title and description. Only flagged test PRs are explained.
+name = "mlm-kafka-dev"
+dataset = "prism-kafka"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "mlm-code"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "mlm-edits"
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+
+[[pairs]]
+name = "mlm-text"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "mlm-edits-text"
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }

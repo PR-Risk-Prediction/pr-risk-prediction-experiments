@@ -1,0 +1,11 @@
+description = "MLM token edits (Cito et al. 2022) on the text view: the same method as mlm-edits, editing the PR's title and description"
+
+[env]
+manager = "venv"
+python = "3.11"
+requirements = "../mlm-edits/env/requirements.txt"
+
+[explainer]
+entry = ["python", "../mlm-edits/explain.py"]     # the same method, run from this folder
+view = "text"
+coupling = "protocol"
