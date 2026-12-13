@@ -16,10 +16,7 @@ class Phase(Generic[E]):
     graph: Edges[E] | None
     queries: int
     stop_reason: str
-
-
-class UndefinedForwardDraw(ValueError):
-    """Algorithm 1 asks for a uniform draw from an empty pool."""
+    empty_pool: str | None = None
 
 
 def edit_distance(left: Edges[E], right: Edges[E]) -> int:
@@ -65,8 +62,8 @@ def forward_search(universe: Iterable[E], original: Edges[E], original_label: in
             add = rng.random() < 0.5
             pool = unused_additions if add else unused_deletions
             if not pool:
-                kind = "addition" if add else "deletion"
-                raise UndefinedForwardDraw(f"OFS iteration {iteration}: empty {kind} pool before completing k={k}")
+                # The current group is incomplete, so only earlier groups reached the classifier.
+                return Phase(None, iteration - 1, "pool_empty", empty_pool="addition" if add else "deletion")
             # Swap the sampled edge to the end for constant-time removal without replacement.
             index = rng.randrange(len(pool))
             edge = pool[index]

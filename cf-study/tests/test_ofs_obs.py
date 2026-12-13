@@ -84,9 +84,20 @@ def test_each_pair_in_the_coin_selected_pool_can_be_drawn(search, add):
     (frozenset(combinations(range(3), 2)), [0.1], [], "addition"),
     (frozenset({(0, 1)}), [0.8, 0.9], [(1, 0)], "deletion"),
 ])
-def test_undefined_draw_neither_switches_pools_nor_scores_partial_groups(search, original, coins, draws, pool):
-    with pytest.raises(search.UndefinedForwardDraw, match=f"empty {pool} pool"):
-        search.ofs(3, original, 1, lambda g: pytest.fail("partial group scored"), k=2, rng=Draws(coins, draws))
+def test_empty_draw_stops_without_switching_or_scoring_partial_groups(search, original, coins, draws, pool):
+    phase = search.ofs(3, original, 1, lambda g: pytest.fail("partial group scored"), k=2, rng=Draws(coins, draws))
+    assert phase.graph is None and phase.queries == 0
+    assert phase.stop_reason == "pool_empty" and phase.empty_pool == pool
+
+
+def test_empty_draw_after_a_scored_group_counts_only_completed_queries(search):
+    calls = []
+    # Remove the only edge and add one. The second group adds one, then draws a deletion.
+    rng = Draws([0.8, 0.1, 0.1, 0.8], [(1, 0), (5, 0), (4, 0)])
+    phase = search.ofs(4, frozenset({(0, 1)}), 1, lambda g: calls.append(g) or 1, rng=rng, k=2, eta=2)
+    assert calls == [frozenset({(0, 2)})]
+    assert phase.queries == 1 and phase.graph is None
+    assert phase.stop_reason == "pool_empty" and phase.empty_pool == "deletion"
 
 
 def test_no_flip_after_eta_complete_groups(search):
@@ -240,7 +251,8 @@ def test_runner_simple_graph_protocol(tmp_path):
     config = tmp_path / "smoke.toml"
     config.write_text(f'dataset = "{dataset.as_posix()}"\n[[pairs]]\nname = "mock"\nmodel = "{model.as_posix()}"\n'
                       'explainer = "ofs-obs"\nparams = {seed=0, k=2, eta=1}\n')
-    assert run_experiment(load_experiment(config), Local(), runs_root=tmp_path) == 0
+    experiment = load_experiment(config)
+    assert run_experiment(experiment, Local(), runs_root=tmp_path) == 0
     output = tmp_path / "smoke" / "mock" / "explanations.jsonl"
     flip, failed, clean = read_records(output)
     assert flip["found"] and flip["forward_distance"] == flip["distance"] == 2
@@ -248,5 +260,21 @@ def test_runner_simple_graph_protocol(tmp_path):
     assert flip["calls"] == flip["scored"] == 2 and flip["forward_scored"] == flip["backward_scored"] == 1
     assert GraphOracle().predict("mixed", "graph", [flip["edits"]]) == [flip["final_score"]] == [0.6]
     assert failed["stop_reason"] == "forward_budget" and failed["backward_scored"] == 0 and failed["edits"] == []
+    assert failed["empty_pool"] is None
     assert clean["skipped"] == "not flagged" and clean["scored"] == 0
     assert summarise(output)["validity"] == 0.5
+
+    # With the Kafka smoke settings the second group runs out of deletions before reaching k.
+    experiment.keys = ["stays"]
+    pair = experiment.pairs[0]
+    pair.name = "empty-pool"
+    pair.params = {"seed": 0, "k": 5, "eta": 2000}
+    assert run_experiment(experiment, Local(), runs_root=tmp_path) == 0
+    output = tmp_path / "smoke" / pair.name / "explanations.jsonl"
+    record, = read_records(output)
+    assert record["stop_reason"] == "forward_pool_empty" and record["empty_pool"] == "deletion"
+    assert record["calls"] == record["scored"] == record["forward_scored"] == 1
+    assert record["backward_scored"] == 0 and record["forward_distance"] is None
+    assert not record["found"] and record["edits"] == [] and record["final_score"] == record["original_score"]
+    row = summarise(output)
+    assert row["explained"] == 1 and row["errors"] == 0 and row["validity"] == 0
