@@ -60,7 +60,8 @@ def explain_one(model, key, ctx):
     first = forward_search(graph.universe, graph.original, 1, classify, rng=rng, **settings)
     if first.graph is None:
         return {**domain_info, "found": False, "edits": [], "final_score": original_score,
-                "stop_reason": "forward_budget", "forward_scored": first.queries,
+                "stop_reason": "forward_" + first.stop_reason, "empty_pool": first.empty_pool,
+                "forward_scored": first.queries,
                 "forward_distance": None, "backward_scored": 0}
     last = obs(graph.original, first.graph, 1, classify, rng=rng, **settings)
     return {**domain_info, "found": True, "edits": graph.edits(last.graph), "final_score": final_score,

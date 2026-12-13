@@ -17,7 +17,7 @@ component. [Pinned tree](https://github.com/carlo-abrate/CounterfactualGraphs/tr
 | Aspect | Paper and notebook | Behavior in this component |
 |---|---|---|
 | Graph space and distance | Section 3 uses one binary coordinate per unordered pair of distinct vertices. Distance is the size of the edge-set symmetric difference. Notebook cell 9 sums the absolute difference of the two adjacency matrices and divides by two. | The reference domain includes every unordered pair. The declared-schema extension counts one edit per differing logical typed edge. |
-| OFS | Algorithm 1 chooses addition or removal with equal probability **for each edit**, then draws uniformly from unused pairs of that kind. It queries the class after exactly k cumulative changes. The notebook lists OFS in its contents but has no executable forward function. | Replaced the deletion-only shuffle and partial final group. OFS stops on the first flip or after eta complete group queries. |
+| OFS | Algorithm 1 chooses addition or removal with equal probability **for each edit**, draws uniformly from unused pairs of that kind and queries after each group of k changes. The notebook lists OFS but has no executable forward function. | OFS stops on a flip or after eta complete group queries. The study adds a stop when the coin selects an empty pool. |
 | OBS | Algorithm 2 samples uniformly from the current difference pool and clamps k to its size. A flip accepts the trial, increases k and resets the pool. A rejected multi-edge trial decreases k. A rejected singleton leaves the pool until a later success. | Removed the shortcut at distance one. Every proposed graph is queried, including the original and repeated candidates. OBS stops on an empty pool or its own query limit and returns its last verified counterfactual. |
 | Parameters | Section 5 uses k = 5 and eta = 2000 **per phase**, over five runs. | Each phase starts with the same k and a fresh eta. Removed the shared budget, forward edit cap and separate modes. |
 
@@ -29,11 +29,16 @@ multi-pass variant (`k_back_search`, `k_backward`). Both drivers call defaults o
 The notebook and Algorithm 2 can therefore make different queries. This reproduction follows the
 paper consistently for both phases. [Notebook](https://github.com/carlo-abrate/CounterfactualGraphs/blob/bc171954d6f046325967c62df52129604d37fba9/code/CS_ADHD_Contrast_SVM.ipynb)
 
-**Undefined forward draw.** Algorithm 1 gives no rule for a coin outcome whose unused pool is
-empty. This can happen even on a valid graph, including during a group. The component raises
-`UndefinedForwardDraw`, naming the pool and iteration. The harness records an error. Switching
-pools, resampling the coin or scoring a partial group would specify a different transition.
-An ordinary forward budget failure is recorded separately as `found=false, stop_reason=forward_budget`.
+**Empty-pool rule (study adaptation).** Algorithm 1 leaves a draw from an empty pool undefined.
+We stop as soon as the coin selects an exhausted pool, even if the other pool has edges left.
+This preserves the coin distribution and the schedule of one query per complete group. OFS
+discards any incomplete group and skips OBS. A stop during group 3 therefore costs two queries.
+
+The record has `found=false`, `stop_reason="forward_pool_empty"` and `empty_pool` set to
+`"addition"` or `"deletion"`. The returned edit list is empty and the final score is the baseline.
+The summary counts this as an unsuccessful explanation. It establishes only that this trajectory
+ended before a flip. Exhausting the query budget yields `forward_budget` with `empty_pool=null`.
+In OBS, `backward_empty_pool` indicates that refinement finished with a verified counterfactual.
 
 ## What changes across domains
 
@@ -164,7 +169,7 @@ original. Optional `locate` may map both kinds of edits to files if such a mappi
   the last verified score. For completed searches, `graph_domain`, `eligible_edges` and
   `original_logical_edges` describe the search space, and `forward_scored`, `backward_scored`,
   `forward_distance` and final `distance` describe the search. The harness records incompatible
-  inputs and undefined forward draws as errors.
+  inputs and prediction failures as errors.
 
 Parameters are `k = 5` and `eta = 2000` by default, both positive integers. An optional integer
 `seed` initializes one RNG per instance, continuous across phases. Reproduce a trajectory with the
@@ -210,12 +215,13 @@ once: file to commit, commit to PR, author to commit and author to PR, each with
 IDs are the integer positions. All 4,395 Kafka dev graphs satisfy the declaration: no parallel edges,
 every `rev_` store the exact transpose of its relation, and file to file links always in both
 directions. The adapter accepts `endpoints` additions and applies each edit set atomically, reverse or
-mirrored row included. With the model's `pr_only` readout, file to file links cannot reach the
-prediction.
+mirrored row included. We retain all six declared families, including file-to-file links. Although
+these links cannot reach this model's `pr_only` readout in two layers, filtering by model internals
+would change the sampling distribution and introduce architecture-specific knowledge.
 
-First run on the Kafka dev model (`E_kafka` seed 42, `experiments/ofs-obs-kafka-smoke.toml`, k = 5,
-eta = 2000, seed 0): 10 of the first 30 test PRs were flagged. 5 found a counterfactual at final
-distances 1, 1, 1, 2 and 4 (median 1), in under 2 s each, all of them removals. Three are the single
-removal of the PR's link to its author, which a fourth also includes. The other 5 stopped with `UndefinedForwardDraw`, because these PR graphs have small domains (14
-to 103 logical edges), so a coin outcome often finds its pool empty. A rule for that case is a decision
-for the study (see "Undefined forward draw" above).
+In the first Kafka smoke run, before the empty-pool rule, 10 of the first 30 test PRs were flagged
+(`E_kafka` seed 42, `experiments/ofs-obs-kafka-smoke.toml`, k = 5, eta = 2000, search seed 0).
+Five yielded counterfactuals at distances 1, 1, 1, 2 and 4 in under two seconds each. All final edits
+were removals. Three removed only the PR's author link, and a fourth also removed that link.
+The other five raised `UndefinedForwardDraw` on three addition draws and two deletion draws.
+Those historical records predate the new stop reason. [Original run and review](https://github.com/PR-Risk-Prediction/pr-risk-prediction-experiments/pull/4#issuecomment-7670448971)

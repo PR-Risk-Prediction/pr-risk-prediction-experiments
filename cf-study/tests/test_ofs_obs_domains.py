@@ -172,8 +172,9 @@ def test_empty_relation_and_empty_pool_semantics(method):
     model.rows = {AVOIDS: []}
     graph = read_view(method, model)
     assert not graph.original and len(graph.universe) == 9
-    with pytest.raises(ValueError, match="empty deletion pool"):
-        method.forward_search(graph.universe, graph.original, 1, lambda _: pytest.fail(), rng=Random(0), k=1)
+    phase = method.forward_search(graph.universe, graph.original, 1, lambda _: pytest.fail(), rng=Random(0), k=1)
+    assert phase.graph is None and phase.queries == 0
+    assert phase.stop_reason == "pool_empty" and phase.empty_pool == "deletion"
 
 
 def test_backward_refinement_retains_a_valid_mixed_cf_on_a_paired_domain(method):
