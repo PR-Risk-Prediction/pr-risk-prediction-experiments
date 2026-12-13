@@ -24,11 +24,12 @@ Options (an experiment pair's options table):
 
 The "graph" view:
     instance(key, "graph", detail="summary")  node counts per type, edge counts per relation and the
-                                              changed files. detail="full" adds every edge list
+                                              changed files. detail="full" adds the edge lists of the
+                                              relations info() declares editable (GRAPH_FAMILIES)
     predict(key, "graph", edit_sets)          edits {"op": "drop_edge", "relation": [src, rel, dst], "index": i}
-                                              and {"op": "add_edge", "relation": [...], "source": i,
-                                              "target": j}. The reverse edge goes with each, as a real
-                                              relationship has both directions
+                                              and {"op": "add_edge", "relation": [...], "endpoints": [i, j]}.
+                                              The reverse edge goes with each, as a real relationship has
+                                              both directions
     locate(key, "graph", edits)               the method, ast and file nodes each edit touches, as
                                               1-based lines in their file (docs/contract.md)
 
@@ -78,6 +79,27 @@ GRAPH_OPS = ("drop_edge", "add_edge")
 CODE_OPS = ("replace",)
 TEXT_OPS = ("replace",)
 FILE_SCOPE = "<file-scope>"       # the method node that holds a file's code outside its methods
+# The graph view's editable relations, declared in info() the way explainers/ofs-obs reads them: each
+# logical relationship once, with the store that holds its other direction. Method and ast relations are
+# not edited: a run of the seniors' model drops them, and an S9 run's syntax tree is not a PR's choice.
+GRAPH_FAMILIES = (
+    {"relation": ["file", "modified_by", "commit"], "directed": False,
+     "reverse": ["commit", "rev_modified_by", "file"]},
+    {"relation": ["commit", "belongs_to", "pr"], "directed": False, "reverse": ["pr", "rev_belongs_to", "commit"]},
+    {"relation": ["author", "authored", "commit"], "directed": False,
+     "reverse": ["commit", "rev_authored", "author"]},
+    {"relation": ["author", "created", "pr"], "directed": False, "reverse": ["pr", "rev_created", "author"]},
+    {"relation": ["file", "relates_to", "file"], "directed": False, "storage": "mirrored"},
+    {"relation": ["pr", "similar_to", "pr"], "directed": False, "storage": "mirrored"},
+)
+
+
+def declared_stores() -> list:
+    """The edge stores of the editable relations, both directions, as "src,rel,dst" keys."""
+    keys = []
+    for family in GRAPH_FAMILIES:
+        keys += [",".join(family["relation"])] + ([",".join(family["reverse"])] if "reverse" in family else [])
+    return keys
 EMBEDDING_CACHE = 4096            # embedded texts kept, so a search that revisits a text pays once
 
 
@@ -184,7 +206,9 @@ class PRGraphModel:
                 "run": str(self.run.path), "seed": self.run.seed, "dropped_groups": self.run.dropped,
                 "graph_version": self.run.record.get("graph_version"), "graph_dir": str(self.graph_dir),
                 "text_embeddings": self.text_embeddings, "code_commit": self.run_info.get("code_commit"),
-                "edit_ops": ops, "code_window": codeview.MAX_LENGTH}
+                "edit_ops": sorted({op for view_ops in ops.values() for op in view_ops}), "view_ops": ops,
+                "graph_domain": "typed_relations", "relations": [dict(f) for f in GRAPH_FAMILIES],
+                "code_window": codeview.MAX_LENGTH}
 
     def keys(self):
         return [key for key, path in self.paths.items() if path.is_file()]
@@ -203,7 +227,10 @@ class PRGraphModel:
             "files": list(graph["file"].get("filenames", [])),
         }
         if detail == "full":
-            shown["edge_lists"] = {",".join(r): data[r].edge_index.t().tolist() for r in data.edge_types}
+            # The editable relations only, so that the edge lists and the declared domain match.
+            stores = [r for r in data.edge_types if ",".join(r) in declared_stores()]
+            shown["edges"] = {",".join(r): int(data[r].edge_index.size(1)) for r in stores}
+            shown["edge_lists"] = {",".join(r): data[r].edge_index.t().tolist() for r in stores}
             shown["methods"] = list(graph["method"].get("names", []))
         return shown
 
@@ -332,7 +359,12 @@ class PRGraphModel:
             src, dst = (int(v) for v in data[relation].edge_index[:, index])
             return [(relation, src, dst)]
         if op == "add_edge":
-            src, dst = int(edit["source"]), int(edit["target"])
+            ends = edit.get("endpoints")
+            if ends is None and "source" in edit:              # the form before the endpoints list
+                ends = [edit["source"], edit["target"]]
+            if not isinstance(ends, (list, tuple)) or len(ends) != 2:
+                raise ValueError(f"an add_edge names its two endpoints, as \"endpoints\": [i, j], not {edit!r}")
+            src, dst = int(ends[0]), int(ends[1])
             for node_type, node in ((relation[0], src), (relation[2], dst)):
                 if not 0 <= node < int(data[node_type].num_nodes):
                     raise ValueError(f"there is no {node_type} node {node}")

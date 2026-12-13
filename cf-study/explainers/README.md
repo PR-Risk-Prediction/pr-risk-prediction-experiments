@@ -6,6 +6,7 @@ the instances of a run spec ([docs/contract.md](../docs/contract.md)).
 | Method | View | Coupling | State |
 |---|---|---|---|
 | [_template](_template/) | `features` | protocol | a working example to copy |
+| [ofs-obs](ofs-obs/) | `graph` | protocol | Abrate and Bonchi 2021, OFS then OBS over the declared edge domain. Implemented from the paper's pseudocode |
 | [mlm-edits](mlm-edits/) | `code` | protocol | Cito et al. 2022, masked language model token edits. Our implementation (no code published) |
 | [mlm-edits-text](mlm-edits-text/) | `text` | protocol | the same method on the PR's title and description |
 

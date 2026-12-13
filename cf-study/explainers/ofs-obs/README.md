@@ -64,10 +64,10 @@ logical typed edges. Compare distances and budgets with the domain recorded for 
 ## Adapter interface
 
 The shared transport already provides `info`, `instance`, `predict` and optional `locate`.
-The following domain declarations, addition payload and atomic edit semantics are a **component-local
-interface proposal** exercised by the mock adapters. Production adoption needs agreement with the
-adapter and protocol owners. The shared contract currently specifies only deletion in its graph
-edit table. [Shared contract](../../docs/contract.md)
+The following domain declarations, addition payload and atomic edit semantics were first a
+component-local proposal exercised by the mock adapters. The shared contract has since adopted them
+for the graph view, and [pr-hetero-gnn](../../models/pr-hetero-gnn/) implements them (see the handoff
+below). [Shared contract](../../docs/contract.md)
 
 ### Declare the domain in `info()`
 
@@ -201,13 +201,21 @@ domains, check the sampled pools, replay seeded queries and verify inverse/mirro
 a separate paired-reverse test, OBS reduced a four-edit forward flip to two edits. Replaying the
 returned mixed edit set against the mock produced its reported score of 0.4.
 
-## Original HeteroPR handoff
+## HeteroPR handoff
 
-The original HeteroPR adapter is pending. Its owner must confirm the actual node IDs, relation
-families (including empty ones), directedness, inverse pairs, same-type mirror and loop rules against
-the frozen model inputs. They must support mixed logical adds/drops, initialize edge attributes
-consistently, reproduce baseline predictions at the original threshold, and provide optional file
-mappings. Before running the study, confirm the adapter registration, checkpoint and evaluation
-cohort, and check score parity and edit round-trips on a small validation set. The registered
-Stage 2 adapter is a separate model and advertises deletion alone. No real-model result is inferred
-from these mock tests. [Existing graph adapter example](../../models/pr-hetero-gnn/api.py)
+[pr-hetero-gnn](../../models/pr-hetero-gnn/) declares this interface. For a run of the previous team's
+code-embedding model (PR_Risk_Main config E or E_kafka) it declares six families, each relationship
+once: file to commit, commit to PR, author to commit and author to PR, each with its `rev_` store as
+`reverse`, and file to file and PR to PR as `mirrored`. Method and ast relations are not declared. Node
+IDs are the integer positions. All 4,395 Kafka dev graphs satisfy the declaration: no parallel edges,
+every `rev_` store the exact transpose of its relation, and file to file links always in both
+directions. The adapter accepts `endpoints` additions and applies each edit set atomically, reverse or
+mirrored row included. With the model's `pr_only` readout, file to file links cannot reach the
+prediction.
+
+First run on the Kafka dev model (`E_kafka` seed 42, `experiments/ofs-obs-kafka-smoke.toml`, k = 5,
+eta = 2000, seed 0): 10 of the first 30 test PRs were flagged. 5 found a counterfactual at final
+distances 1, 1, 1, 2 and 4 (median 1), in under 2 s each, all of them removals. Three are the single
+removal of the PR's link to its author, which a fourth also includes. The other 5 stopped with `UndefinedForwardDraw`, because these PR graphs have small domains (14
+to 103 logical edges), so a coin outcome often finds its pool empty. A rule for that case is a decision
+for the study (see "Undefined forward draw" above).
