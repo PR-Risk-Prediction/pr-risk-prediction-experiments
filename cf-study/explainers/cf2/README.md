@@ -156,6 +156,20 @@ was extended once, with 20000 and 100000, as the plan says.
 
 ## On the Kafka development model
 
+Test run, 14 December 2026 (`experiments/cf2-kafka-dev.toml`): every Kafka test PR, 313 of them flagged,
+λ 20000.
+- **Measures:** PN 0.32 (101 of 313), PS 1.0, FNS 0.49. One error: `apache/kafka#13247` has no graph.
+- **Explanation size:** a median 11 edges, 26% of a PR's edges (8 for those that flip). Removing them
+  lowers the score by a median 0.041.
+- **Which edges:**
+  - the PR's author link, in 309 of the 313 explanations;
+  - the rest: author-to-commit links (2,719 over the run), commit links (1,977), and file-to-commit links
+    46 times.
+- **Time:** about 16.5 s per flagged PR, 90 minutes in all.
+- **Against OBS/OFS** on the same PRs (k 5, eta 2000):
+  - OBS/OFS flips 79 PRs, cf2 101, and both flip 76;
+  - where both flip, OBS/OFS needs a median 1 edit against cf2's 7, and is smaller on all 76.
+
 Smoke run, 14 December 2026: `E_kafka/full/seed42`, the first 30 test PRs, of which 10 are flagged, λ 1000.
 - **Measures:** PN 0.6 (6 of 10 flipped), PS 1.0, FNS 0.75. No errors.
 - **Explanation size:** 2 or 3 logical edges, out of 11 to 119.
