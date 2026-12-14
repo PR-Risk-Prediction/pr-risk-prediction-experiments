@@ -11,6 +11,7 @@ the instances of a run spec ([docs/contract.md](../docs/contract.md)).
 | [mlm-edits-text](mlm-edits-text/) | `text` | protocol | the same method on the PR's title and description |
 | [cf2](cf2/) | `graph` | in-process | Tan et al. 2022, CF²: learned edge masks with factual and counterfactual losses, the faithful version. Reimplemented (the authors' code has no licence) |
 | [cf2-features](cf2-features/) | `graph` | in-process | our extension of CF²: the same edge masks and the paper's feature mask over each input of each node. Reported apart from CF² |
+| [cfexplainer](cfexplainer/) | `graph` | in-process | Chu et al. 2024, CFExplainer: learned counterfactual edge masks over declared relations, smallest flipping prefix up to `max_edits` |
 
 ## Factual attribution baselines
 

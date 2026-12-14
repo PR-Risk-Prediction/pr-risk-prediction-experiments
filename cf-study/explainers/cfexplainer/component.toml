@@ -1,0 +1,10 @@
+description = "CFExplainer (Chu et al., ISSTA 2024): edge-mask counterfactuals over declared graph relations"
+
+# In-process: the method runs inside the model's environment, which has PyTorch and PyG already.
+[env]
+manager = "current"
+
+[explainer]
+entry = ["python", "explain.py"]
+view = "graph"
+coupling = "in-process"
