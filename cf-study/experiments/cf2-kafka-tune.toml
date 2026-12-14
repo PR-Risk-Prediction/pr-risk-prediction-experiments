@@ -1,0 +1,97 @@
+# Choosing CF2's lambda (decision D3): every version tried with each lambda on the first 150 Kafka
+# validation PRs (69 of them flagged), on the Kafka development model (PR_Risk_Main config E_kafka).
+# For each version the lambda with the highest FNS is kept, a tie going to the smaller median
+# explanation, and only that lambda runs on the test PRs. The paper set lambda per dataset by hand,
+# from 20 to 1000. The other settings are the authors' for whole-graph explanation.
+# The faithful version's best lambda was at the top of the first grid (5000), so the grid was extended
+# once for it, as the plan says: 20000 and 100000.
+name = "cf2-kafka-tune"
+dataset = "prism-kafka"
+
+[select]
+split = "val"
+limit = 150
+
+[[pairs]]
+name = "cf2-lam20"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2"
+params = { lam = 20, seed = 0 }
+
+[[pairs]]
+name = "cf2-lam100"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2"
+params = { lam = 100, seed = 0 }
+
+[[pairs]]
+name = "cf2-lam500"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2"
+params = { lam = 500, seed = 0 }
+
+[[pairs]]
+name = "cf2-lam1000"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2"
+params = { lam = 1000, seed = 0 }
+
+[[pairs]]
+name = "cf2-lam5000"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2"
+params = { lam = 5000, seed = 0 }
+
+[[pairs]]
+name = "cf2-features-lam20"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2-features"
+params = { lam = 20, seed = 0 }
+
+[[pairs]]
+name = "cf2-features-lam100"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2-features"
+params = { lam = 100, seed = 0 }
+
+[[pairs]]
+name = "cf2-features-lam500"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2-features"
+params = { lam = 500, seed = 0 }
+
+[[pairs]]
+name = "cf2-features-lam1000"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2-features"
+params = { lam = 1000, seed = 0 }
+
+[[pairs]]
+name = "cf2-features-lam5000"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2-features"
+params = { lam = 5000, seed = 0 }
+
+[[pairs]]
+name = "cf2-lam20000"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2"
+params = { lam = 20000, seed = 0 }
+
+[[pairs]]
+name = "cf2-lam100000"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2"
+params = { lam = 100000, seed = 0 }

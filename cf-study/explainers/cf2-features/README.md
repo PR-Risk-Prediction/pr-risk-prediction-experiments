@@ -57,6 +57,21 @@ Besides cf2's fields:
 | `kinds` | inputs per kind (process or code) |
 | `domain_inputs` | input masks learned (nodes times units) |
 
+## Choosing λ
+
+As for cf2 (decision D3), on the same 69 flagged validation PRs (`experiments/cf2-kafka-tune.toml`):
+
+| λ | PN | PS | FNS | median size (edges + inputs) |
+|---|---|---|---|---|
+| 20 | 0.32 | 0.23 | 0.27 | 1 (0 + 1) |
+| 100 | 1.0 | 0.96 | 0.98 | 4 (1 + 3) |
+| **500** | **1.0** | **1.0** | **1.0** | **11 (2 + 9)** |
+| 1000 | 1.0 | 1.0 | 1.0 | 15 (3 + 12) |
+| 5000 | 1.0 | 1.0 | 1.0 | 29 (7 + 22) |
+
+**λ 500 is kept.** It ties with 1000 and 5000 on FNS, and has the smallest explanation of the three.
+The best was not at the top of the grid, so the grid was not extended for this version.
+
 ## On the Kafka development model
 
 Smoke run, 14 December 2026: the same 10 flagged PRs as cf2's smoke, λ 1000 (untuned).

@@ -66,7 +66,7 @@ Per pair in the experiment file (`params = { ... }`). Unknown parameters fail.
 
 | Parameter | The code (whole-graph) | Here | Meaning |
 |---|---|---|---|
-| `lam` | 1000 | 1000, tuned per decision D3 below | weight of the two losses against the size term |
+| `lam` | 1000 | 20000, chosen on validation PRs (below) | weight of the two losses against the size term |
 | `alp` | 0.6 | 0.6 | sufficiency (factual) against necessity (counterfactual) |
 | `gam` | 0.5 | 0.5 | the margin of both losses |
 | `lr` | 0.05 | 0.05 | Adam's learning rate |
@@ -129,6 +129,30 @@ Besides the harness's fields (`key`, `original_score`, `found`, `edits`, `final_
 **PN, PS and FNS** over a run, as in the paper (section 6): PN is the share of explained PRs found, PS
 the share with `ps`, and FNS their harmonic mean. `cf2_domain.measures(records)` computes them over the
 explained records. PN equals the harness's validity.
+
+## Choosing λ
+
+Decision D3. Each λ was tried on the first 150 validation PRs of the Kafka development model, 69 of them
+flagged (`experiments/cf2-kafka-tune.toml`, 14 December 2026). The λ with the highest FNS is kept, and a
+tie goes to the smaller median explanation. The best of the first grid was at its top, 5000, so the grid
+was extended once, with 20000 and 100000, as the plan says.
+
+| λ | PN | PS | FNS | median edges | median share of the PR's edges | empty |
+|---|---|---|---|---|---|---|
+| 20 | 0.01 | 0.68 | 0.03 | 0 | 0 | 67 of 69 |
+| 100 | 0.16 | 0.88 | 0.27 | 1 | | 17 |
+| 500 | 0.23 | 0.99 | 0.38 | 2 | 0.03 | 0 |
+| 1000 | 0.25 | 1.0 | 0.40 | 3 | 0.04 | 0 |
+| 5000 | 0.30 | 1.0 | 0.47 | 8 | 0.10 | 0 |
+| **20000** | **0.33** | **1.0** | **0.50** | **13** | **0.20** | 0 |
+| 100000 | 0.33 | 1.0 | 0.50 | 17 | 0.27 | 0 |
+
+**λ 20000 is kept.** It ties with 100000 on FNS and has the smaller explanation.
+- **Why FNS climbs with λ.** FNS has no size term. With PS at 1.0, PN grows as the explanation does, so
+  a larger λ buys more flips with larger explanations, until it levels off at 0.50.
+- **What gets added.** The added edges are mostly more commit links and author-to-commit links.
+- **The paper is similar.** Its whole-graph explanations were large too, about half of a molecule's
+  edges (its Table 5).
 
 ## On the Kafka development model
 
