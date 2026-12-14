@@ -1,0 +1,23 @@
+# CF2 (Tan et al. 2022) on every Kafka test PR of the development model (PR_Risk_Main config E_kafka), of
+# which only the flagged ones are explained (313). Each version runs with the lambda chosen on validation
+# PRs in cf2-kafka-tune (decision D3: the highest FNS, a tie going to the smaller median explanation):
+# 20000 for the faithful version, 500 for the extension. The other settings are the authors'.
+name = "cf2-kafka-dev"
+dataset = "prism-kafka"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "cf2"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2"
+params = { lam = 20000, seed = 0 }
+
+[[pairs]]
+name = "cf2-features"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2-features"
+params = { lam = 500, seed = 0 }
