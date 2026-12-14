@@ -1,0 +1,11 @@
+description = "LIME factual attribution over graph inputs and relation families"
+
+[env]
+manager = "venv"
+python = "3.13"
+requirements = "env/requirements.txt"
+
+[explainer]
+entry = ["python", "../_attribution/explain.py", "lime"]
+view = "graph"
+coupling = "protocol"
