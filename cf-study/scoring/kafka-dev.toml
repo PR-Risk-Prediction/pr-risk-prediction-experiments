@@ -1,0 +1,128 @@
+# Phase F: every method's explanations of the Kafka development model (PR_Risk_Main config E_kafka, full,
+# seed 42, pr_only readout) scored the same way, on the flagged PRs of the frozen test split. From cf-study/:
+#
+#     python -m cfstudy windows scoring/kafka-dev.toml     once, serves the model (a few minutes)
+#     python -m cfstudy score scoring/kafka-dev.toml       reads files only
+#
+# The tables go to runs/scores/kafka-dev/. For another model, copy this file and change the records.
+name = "kafka-dev"
+dataset = "prism-kafka"
+# Every method fails on this PR: the model has no graph for it.
+exclude = ["apache/kafka#13247"]
+windows = "runs/scores/kafka-dev/code_windows.jsonl"
+
+[model]                                 # for cfstudy windows only
+ref = "models/pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+view = "code"
+
+[answer_key]                            # Stage 2's S10: what later bug fixes changed in each PR
+lines = "{pr_risk_main}/study/data/kafka_damaged_lines.csv.gz"
+links = "{pr_risk_main}/study/data/kafka_damaged_line_links.csv.gz"
+change = "{pr_risk_main}/study/data/kafka_real_change.csv.gz"
+
+# unit: what a size counts. Sizes are compared only between methods with the same unit.
+[[methods]]
+name = "CF2"
+records = "runs/experiments/cf2-kafka-dev/cf2"
+unit = "edges"
+note = "Tan et al. 2022: edge masks over the six relation families, lambda 20000"
+
+[[methods]]
+name = "CF2 + inputs"
+records = "runs/experiments/cf2-kafka-dev/cf2-features"
+unit = "edges and inputs"
+note = "our extension of CF2: edge masks plus one mask per input, lambda 500"
+
+[[methods]]
+name = "CFExplainer"
+records = "runs/experiments/cfexplainer-kafka-dev/cfexplainer"
+unit = "edges"
+note = "Chu et al. 2024: edge masks, alpha 0.5, 800 epochs, at most 8 edges, seed 0"
+
+[[methods]]
+name = "OBS/OFS"
+records = "runs/experiments/ofs-obs-kafka-dev/ofs-obs"
+unit = "edges"
+note = "Abrate and Bonchi 2021: forward then backward edge search over the six relation families"
+
+[[methods]]
+name = "MLM code"
+records = "runs/experiments/mlm-kafka-dev/mlm-code"
+unit = "subwords"
+note = "Cito et al. 2022: codebert-base-mlm replacements in the code, budget 3000, seed 42"
+
+[[methods]]
+name = "MLM text"
+records = "runs/experiments/mlm-kafka-dev/mlm-text"
+unit = "subwords"
+note = "the same search on the PR title and description"
+
+[[methods]]
+name = "LIME"
+records = "runs/experiments/attribution-kafka/lime"
+note = "attribution over 50 inputs and relations, 2000 masks, kernel width 0.25, seed 0"
+
+[[methods]]
+name = "KernelSHAP"
+records = "runs/experiments/attribution-kafka/kernel-shap"
+note = "attribution over 50 inputs and relations, 2M + 2048 samples, seed 0"
+
+# What each input or relation is. PR_Risk_Main's process groups (author history, assembly and timing, text,
+# intent) become author, process and text. Its other groups (size, tests, change shape, file type) count
+# things about the change, not the code itself, so they are change. Only the code embedding and edits to
+# the code are code. The links between the PR, its commits and files are structure; the author's links are
+# author.
+[categories]
+"pr.total_churn" = "change"
+"pr.num_commits" = "process"
+"pr.test_inclusion" = "change"
+"pr.test_churn" = "change"
+"pr.test_files_count" = "change"
+"pr.test_to_src_ratio" = "change"
+"pr.src_churn" = "change"
+"pr.src_files_count" = "change"
+"pr.title_word_count" = "text"
+"pr.description_word_count" = "text"
+"pr.readability_cli" = "text"
+"pr.technical_keyword_count" = "text"
+"pr.bug_fix" = "process"
+"pr.text_embedding" = "text"
+"commit.additions" = "change"
+"commit.deletions" = "change"
+"commit.total_changes" = "change"
+"commit.position_in_pr" = "process"
+"commit.days_since_pr_created" = "process"
+"commit.files_changed" = "change"
+"commit.files_added" = "change"
+"commit.files_removed" = "change"
+"commit.files_modified" = "change"
+"commit.files_renamed" = "change"
+"commit.message_embedding" = "text"
+"file.additions" = "change"
+"file.deletions" = "change"
+"file.is_test" = "change"
+"file.is_config" = "change"
+"file.is_source" = "change"
+"file.is_added" = "change"
+"file.is_modified" = "change"
+"file.is_removed" = "change"
+"file.is_renamed" = "change"
+"file.extension" = "change"
+"file.code_embedding" = "code"
+"author.prior_prs_in_project" = "author"
+"author.prior_buggy_prs" = "author"
+"author.prior_non_buggy_prs" = "author"
+"author.prior_bug_rate" = "author"
+"author.prior_avg_pr_size" = "author"
+"author.is_core_contributor" = "author"
+"author.is_first_pr" = "author"
+"author.commits_in_pr" = "process"
+"author,created,pr" = "author"
+"author,authored,commit" = "author"
+"commit,belongs_to,pr" = "structure"
+"file,modified_by,commit" = "structure"
+"file,relates_to,file" = "structure"
+"pr,similar_to,pr" = "structure"
+"code-token" = "code"
+"text-token" = "text"
