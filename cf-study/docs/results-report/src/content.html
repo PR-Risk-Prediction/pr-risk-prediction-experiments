@@ -1,0 +1,313 @@
+<!--
+  Counterfactual results report on the Kafka development model. Written for the team and the supervisors,
+  14 December 2026. Numbers come from python -m cfstudy score scoring/kafka-dev.toml (runs/scores/kafka-dev/).
+  Rules: no em or en dashes; explain every term; bind each heading to what follows it with a keep div.
+-->
+
+<!-- ================================================================ COVER -->
+<section class="cover">
+  <div class="cover-bar"></div>
+  <div class="kicker">Final year project &middot; Predicting pull request risks with explanations</div>
+  <h1>What counterfactual methods say<br>about the Kafka model</h1>
+  <p class="subtitle">First results of eight explanation methods on the 313 test PRs the model flags, all scored the same way</p>
+  <div class="meta">
+    <div><b>Type</b> Results report<span class="gap"></span><b>Date</b> 14 December 2026<span class="gap"></span><span class="pill">For the team</span></div>
+    <div><b>For</b> the FYP team and our supervisors, before the second round of measures</div>
+    <div><b>Based on</b> each method's explanation records, scored with <code>cfstudy score</code> on 14 December 2026, and Stage 2's answer key of fixed lines</div>
+  </div>
+
+  <div class="glance">
+    <div class="cl">At a glance</div>
+    <div class="cols">
+      <div>
+        <h4>The question</h4>
+        <p>When our Kafka model flags a pull request (PR) as risky, what would have to change for it to say safe, and does that change point at the code?</p>
+        <h4>The answer</h4>
+        <p><b>Almost never the code.</b> The graph methods mostly remove the author's link to the PR, and the attribution methods put most weight on the PR's text and size. No counterfactual changes code, and the model reads only 4.3% of the lines that later fixes changed.</p>
+      </div>
+      <div>
+        <h4>What follows</h4>
+        <ol>
+          <li><b>The model and the PRs.</b></li>
+          <li><b>The eight methods</b> and what each one tries.</li>
+          <li><b>How we scored them.</b></li>
+          <li><b>Results,</b> from validity to one worked PR.</li>
+          <li><b>What it means,</b> limits and next steps.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <div class="toc">
+    <div class="cl" style="color:#697584">Contents</div>
+    <ol>
+      <li><a href="#s1"><span class="n">1</span>The model and the PRs</a></li>
+      <li><a href="#s2"><span class="n">2</span>The eight methods and what they try</a></li>
+      <li><a href="#s3"><span class="n">3</span>How we scored them</a></li>
+      <li><a href="#s4"><span class="n">4</span>How often each method flips a PR</a></li>
+      <li><a href="#s5"><span class="n">5</span>What the explanations change</a></li>
+      <li><a href="#s6"><span class="n">6</span>Do the explanations point at the fix?</a></li>
+      <li><a href="#s7"><span class="n">7</span>Method against method, and one PR</a></li>
+      <li><a href="#s8"><span class="n">8</span>What it means</a></li>
+      <li><a href="#s9"><span class="n">9</span>Limits and next steps</a></li>
+      <li><a href="#appa"><span class="n">A</span>The kinds of input</a></li>
+      <li><a href="#refs"><span class="n"></span>References</a></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================================================================ 1 -->
+<section class="sec">
+  <div class="keep"><h2 id="s1"><span class="n">1</span>The model and the PRs</h2>
+  <p class="lead">Every method explains the same model on the same PRs, so their answers can be compared directly.</p>
+  <ul class="plain">
+    <li><b>The model</b> is PR_Risk_Main's configuration E_kafka: the previous team's graph neural network (GNN) for PR risk, in its version with code embeddings and without our new method and syntax tree nodes. It is trained on Kafka alone (seed 42) and reads its score from the PR node. On the test PRs its AUC is 0.747. It is our development model; the six-repository model comes next.</li>
+    <li><b>The graph</b> of each PR has four kinds of node and six kinds of link (Figure 1). Each node carries numbers, and the PR, commit and file nodes also carry an embedding: a CodeBERT summary of the PR's title and description, a commit's message or a file's diff.</li>
+    <li><b>The PRs</b> are the <b>313 test PRs</b> the model flags, with a score at or above its threshold of 0.5804. Of these, 229 are true defects (a later bug fix was traced back to them) and 84 are false alarms. One more test PR, 13247, has no graph, so no method can score it and it is left out.</li>
+    <li><b>A flip</b> is a change that takes the score below the threshold, so the model no longer flags the PR. A counterfactual explanation is a flip, ideally a small one.</li>
+  </ul>
+  <figure>
+    <div class="frame"><!--FIG:graph--></div>
+    <figcaption><b>Figure 1.</b> One PR's graph, with the six kinds of link an edge method may remove. <span class="how"><b>How to read it:</b> arrows show the direction a link carries information towards the PR. The model has two layers, so information travels at most two links. A file to file link is three links from the PR and cannot change the score. No test PR has a similar PR link.</span></figcaption>
+  </figure></div>
+</section>
+
+<!-- ================================================================ 2 -->
+<section class="sec">
+  <div class="keep"><h2 id="s2"><span class="n">2</span>The eight methods and what they try</h2>
+  <p class="lead">Six methods look for a counterfactual: a change that flips the prediction. Two are attribution methods that rank the inputs instead. We ran them as a baseline.</p>
+  <p>The methods report [8] explains each method in full. Here, each one gets what it may change, how it searches, and the settings of this run.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:15%">Method</th><th style="width:19%">What it may change</th><th>How it searches</th><th style="width:21%">This run</th></tr></thead>
+    <tbody>
+      <tr><td class="k">CF&sup2; [2]</td><td>Remove links</td><td>Learns a soft mask over the links with two goals at once: the kept links alone still give the prediction, and removing the masked links flips it. A weight &lambda; balances the two.</td><td>&lambda; 20,000, tuned on 69 flagged validation PRs; 500 steps per PR</td></tr>
+      <tr><td class="k">CF&sup2; + inputs</td><td>Remove links and hide inputs</td><td>Our extension of CF&sup2;: it also learns one mask per input number and one per whole embedding, so it can hide an input as well as remove a link.</td><td>&lambda; 500, tuned the same way</td></tr>
+      <tr><td class="k">CFExplainer [1]</td><td>Remove links</td><td>Learns a link mask that pushes the score down while staying small, ranks the links by it, and keeps the shortest top of the ranking that flips the score.</td><td>&alpha; 0.5, 800 epochs, at most 8 links, seed 0</td></tr>
+      <tr><td class="k">OBS/OFS [3]</td><td>Remove links</td><td>A forward search removes links in random order until the score flips. A backward search then puts links back while the score stays flipped, which shrinks the change.</td><td>Seeded order; stops when no link is left to remove</td></tr>
+      <tr><td class="k">MLM code [4]</td><td>Replace code subwords in the part of each file the model reads</td><td>A masked language model (CodeBERT) proposes replacements. The search tries single replacements first, then combinations of the best 25, up to five at a time.</td><td>3,000 scored changes per PR, seed 42</td></tr>
+      <tr><td class="k">MLM text</td><td>Replace subwords in the PR title and description</td><td>The same search on the PR's text, our adaptation of [4].</td><td>The same</td></tr>
+      <tr><td class="k">LIME [5]</td><td>Nothing: ranks 50 inputs and kinds of link</td><td>Fits a weighted linear model to the scores of random maskings of the inputs.</td><td>2,000 maskings, kernel width 0.25, seed 0</td></tr>
+      <tr><td class="k">KernelSHAP [6]</td><td>Nothing: ranks the same 50</td><td>Estimates each input's Shapley value, its average contribution over groups of inputs.</td><td>2,148 samples, seed 0</td></tr>
+    </tbody>
+  </table></div>
+  <p>The 50 inputs the attribution methods rank are the model's 41 input numbers, its three embeddings and its six kinds of link. A subword is a piece of a word as CodeBERT splits text, such as <code>Register</code> or <code>ed</code>.</p>
+</section>
+
+<!-- ================================================================ 3 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s3"><span class="n">3</span>How we scored them</h2>
+  <p class="lead">One scoring command reads every method's records and puts them on the same footing, following section 7 of the methods report [8].</p>
+  <table class="t compact">
+    <thead><tr><th style="width:20%">Measure</th><th>What it asks, and how it is counted</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Validity</td><td>How often does the method flip a flagged PR? The share of the 313 PRs, with a 95% Wilson interval.</td></tr>
+      <tr><td class="k">Size</td><td>How big is a flip? Links for the edge methods, links plus hidden inputs for CF&sup2; + inputs, subwords for MLM. Sizes are compared only between methods with the same unit.</td></tr>
+      <tr><td class="k">Score drop</td><td>The score before the change minus the score after it.</td></tr>
+      <tr><td class="k">Cost</td><td>Seconds and model evaluations per PR.</td></tr>
+      <tr><td class="k">Kinds of input</td><td>What does a flip change? Each input and link has one of six kinds (Appendix A): the code itself, change size and shape, author, PR text, other process, and links. Author, PR text and other process are the process inputs the supervisors ask about.</td></tr>
+      <tr><td class="k">Fix proximity</td><td>Does a flip point at a file or line a later fix changed? The answer key is Stage 2's S10 data.</td></tr>
+      <tr><td class="k">Code window</td><td>How much of the fixed code does the model read at all?</td></tr>
+      <tr><td class="k">Paired</td><td>Two methods on the same PRs: which PRs each flips, and whose flips are smaller, with 95% bootstrap intervals.</td></tr>
+      <tr class="blue"><td class="k">Next round</td><td>Minimality (is every part of a flip needed?), necessity and sufficiency for every method, and stability across seeds. They need the model again (Section 9).</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ================================================================ 4 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s4"><span class="n">4</span>How often each method flips a PR</h2>
+  <p class="lead">Hiding whole inputs flips every PR. Removing links flips a fifth to a third of them. Editing the code flips none.</p>
+  <figure>
+    <div class="frame"><!--FIG:validity--></div>
+    <figcaption><b>Figure 2.</b> Validity of the six counterfactual methods on the 313 flagged PRs, with 95% Wilson intervals. LIME and KernelSHAP make no change, so validity does not apply to them.</figcaption>
+  </figure></div>
+  <div class="keep">
+  <table class="t compact">
+    <thead><tr><th>Method</th><th>Flips</th><th>Median size</th><th>Median score drop</th><th>Seconds per PR</th><th>Model evaluations per PR</th></tr></thead>
+    <tbody>
+      <tr><td class="k">CF&sup2;</td><td>101</td><td>8 links</td><td>0.037</td><td>16.5</td><td>1,000</td></tr>
+      <tr><td class="k">CF&sup2; + inputs</td><td>313</td><td>2 links and 8 inputs</td><td>0.168</td><td>18.5</td><td>1,000</td></tr>
+      <tr><td class="k">CFExplainer</td><td>61</td><td>1 link</td><td>0.025</td><td>12.4</td><td>800</td></tr>
+      <tr><td class="k">OBS/OFS</td><td>79</td><td>1 link</td><td>0.026</td><td>0.5</td><td>26</td></tr>
+      <tr><td class="k">MLM code</td><td>0</td><td></td><td></td><td>47.2</td><td>3,000</td></tr>
+      <tr><td class="k">MLM text</td><td>7</td><td>2 subwords</td><td>0.001</td><td>44.7</td><td>3,000</td></tr>
+      <tr><td class="k">LIME</td><td></td><td></td><td></td><td>10.5</td><td>2,001</td></tr>
+      <tr><td class="k">KernelSHAP</td><td></td><td></td><td></td><td>10.6</td><td>2,148</td></tr>
+    </tbody>
+  </table></div>
+  <p>CF&sup2; + inputs reaches every PR because it may hide whole inputs, such as the PR text embedding, which alone flips 133 of the 313 PRs (Section 5). Among the methods that only remove links, CF&sup2; flips the most PRs but uses about eight times as many links per flip as CFExplainer and OBS/OFS. OBS/OFS is the cheapest by far. For 234 PRs its forward search ran out of links to remove without a flip. MLM tried 3,000 code changes on every PR and flipped none. Its 7 text flips land just below the threshold, with a median drop of 0.001.</p>
+
+  <div class="keep"><h3><span class="n">4.1</span>True defects and false alarms</h3>
+  <figure>
+    <div class="frame"><!--FIG:labels--></div>
+    <figcaption><b>Figure 3.</b> Validity among flagged true defects and flagged false alarms. <span class="how"><b>How to read it:</b> for CF&sup2; the two intervals do not overlap (0.22 to 0.33 against 0.36 to 0.57). For CFExplainer and OBS/OFS they overlap a little.</span></figcaption>
+  </figure></div>
+  <p>The edge methods flip false alarms more often than true defects. <b>False alarms sit closer to the threshold</b>: their median flagged score is 0.622, against 0.665 for true defects, and 15.5% of them are within 0.01 of the threshold, against 8.3% of true defects (measured on the same 313 PRs). A smaller push is enough to clear them.</p>
+  <div class="callout green">
+    <div class="cl">How we read the result</div>
+    <p>Validity says how often a method finds any flip, not whether the flip means anything. Hiding a whole embedding is a large change that no developer could make, so CF&sup2; + inputs' perfect score is easy to reach. The fair comparison of size is among CF&sup2;, CFExplainer and OBS/OFS, which share a unit (Section 7).</p>
+  </div>
+</section>
+
+<!-- ================================================================ 5 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s5"><span class="n">5</span>What the explanations change</h2>
+  <p class="lead">No counterfactual changes the code. The edge methods remove the author's link to the PR, and the attribution methods weigh the PR's text and size.</p>
+  <figure>
+    <div class="frame"><!--FIG:kinds--></div>
+    <figcaption><b>Figure 4.</b> The kinds of input the explanations change. <span class="how"><b>How to read it:</b> in the top block, each cell is the share of a method's flips that change at least one input of that kind, so a row can add up to more than 100%. In the bottom block, each cell is the average share of the attribution that raises the score, so a row adds up to 100%. Green is code, grey is change size and shape, amber is process, blue is links.</span></figcaption>
+  </figure></div>
+  <ul class="plain">
+    <li><b>The author's link dominates the edge methods.</b> CF&sup2; removes the author to PR link in 99% of its flips, CF&sup2; + inputs in 97%, CFExplainer in 77% and OBS/OFS in 76%. The other links they remove are mostly between commits and the PR, and, for CFExplainer, between files and commits.</li>
+    <li><b>CF&sup2; + inputs hides the PR text embedding in every flip,</b> and author inputs, other process inputs and change size in most. It never hides a code embedding.</li>
+    <li><b>MLM text flips only by rewording.</b> Its 7 flips swap words such as "broker" for "user", which says nothing about the change itself.</li>
+    <li><b>LIME and KernelSHAP agree with each other.</b> A third of the attribution that raises the score goes to the PR text, and another third to change size and shape. The code embedding gets 0.1% or less. The PR text is the top input in 71% of PRs.</li>
+  </ul>
+  <p>A direct check in the attribution run agrees: hiding the PR text embedding alone flips 133 of the 313 PRs, while hiding every file's code embedding moves no score by more than 0.00004 and flips none (attribution run report, 14 December 2026).</p>
+  <div class="callout green">
+    <div class="cl">How we read the result</div>
+    <p>These explanations describe the model, not the PRs. They say its flag rests on who wrote the PR and how it is described, which is the supervisors' concern: the model finds the author, not the damage. A counterfactual method can only report what the model uses.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 6 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s6"><span class="n">6</span>Do the explanations point at the fix?</h2>
+  <p class="lead">Rarely, and the model could not do better: it never reads most of the code a later fix changed.</p>
+  <p>Stage 2's S10 data is the answer key. It lists the lines each PR added that a later bug fix changed, and the PR's files those fixes changed. 220 of the 229 flagged true defects have one. An explanation points at a file when it removes a link that touches that file.</p>
+  <table class="t compact">
+    <thead><tr><th>Method</th><th>Flips on true defects with a key</th><th>Point at a file</th><th>Hit a fixed file</th><th>File precision</th><th>Precision of a random file</th></tr></thead>
+    <tbody>
+      <tr><td class="k">CF&sup2;</td><td>58</td><td>11</td><td>6</td><td>0.55</td><td>0.34</td></tr>
+      <tr><td class="k">CFExplainer</td><td>36</td><td>19</td><td>10</td><td>0.28</td><td>0.36</td></tr>
+      <tr><td class="k">OBS/OFS</td><td>49</td><td>0</td><td></td><td></td><td></td></tr>
+      <tr><td class="k">CF&sup2; + inputs</td><td>220</td><td>0</td><td></td><td></td><td></td></tr>
+      <tr><td class="k">MLM text</td><td>5</td><td>0</td><td></td><td></td><td></td></tr>
+    </tbody>
+  </table></div>
+  <p>Only CF&sup2; and CFExplainer ever point at a file, through file to commit or file to file links, and only in 30 flips on true defects with a key (11 and 19). File precision is the share of the files an explanation points at that a later fix changed. A random file of the same PR would score 0.34 to 0.36. CFExplainer also removes file to file links, which cannot change the score (Figure 1), so those parts of its flips are spare.</p>
+
+  <div class="keep"><h3><span class="n">6.1</span>The code window</h3>
+  <p>The model reads at most 128 CodeBERT tokens of each file's cleaned diff, the same limit the previous team used. That is a median of 7 lines per file.</p>
+  <figure>
+    <div class="frame"><!--FIG:window--></div>
+    <figcaption><b>Figure 5.</b> The code the model reads. <span class="how"><b>How to read it:</b> on the left, one file as the model sees it: the first lines of its diff, then nothing. On the right, the same across the flagged true defects. Measured on 14 December 2026 by asking the model for each PR's code view.</span></figcaption>
+  </figure></div>
+  <p><b>Only 231 of the 5,398 fixed lines (4.3%) are inside the window.</b> In the median PR, none is. 88% of their files are cut at the limit. MLM's best code attempts, which never flipped, touched a fixed line in 2 of 220 PRs, a precision of 0.007 against 0.012 for a random line of the window.</p>
+  <div class="callout amber">
+    <div class="cl">A caution</div>
+    <p>Faber et al. [7] warn that comparing explanations with a ground truth misleads when the model does not use what the ground truth marks. Here the model never reads 96% of the fixed lines, so fix proximity measures the model's blind spot more than the methods.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 7 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s7"><span class="n">7</span>Method against method, and one PR</h2>
+  <p class="lead">The three link methods agree on many PRs but differ in size. CF&sup2; adds spare links; OBS/OFS is the smallest.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:24%">Pair</th><th>Both flip</th><th>Only the first</th><th>Only the second</th><th>Validity gap (95% interval)</th><th>Median size on shared PRs</th></tr></thead>
+    <tbody>
+      <tr><td class="k">CF&sup2; and CFExplainer</td><td>61</td><td>40</td><td>0</td><td>0.128 (0.093 to 0.166)</td><td>7 against 1; CF&sup2; larger on 50 of 61</td></tr>
+      <tr><td class="k">CF&sup2; and OBS/OFS</td><td>76</td><td>25</td><td>3</td><td>0.070 (0.038 to 0.105)</td><td>7 against 1; CF&sup2; larger on all 76</td></tr>
+      <tr><td class="k">CFExplainer and OBS/OFS</td><td>51</td><td>10</td><td>28</td><td>&minus;0.058 (&minus;0.096 to &minus;0.022)</td><td>2 against 1; the same on 25 of 51</td></tr>
+    </tbody>
+  </table></div>
+  <p>CF&sup2; flips every PR that CFExplainer flips, and 76 of OBS/OFS's 79. Its objective has no term for size, so once a mask flips the PR nothing removes the extra links. The minimality check in the next round will count them.</p>
+
+  <div class="keep"><h3><span class="n">7.1</span>One PR, eight explanations</h3>
+  <p>PR 11593 is a true defect with a score of 0.5825, just above the threshold. Later fixes changed seven of its files, in Kafka's controller code and its tests. Five methods flip it, and none of the eight names a file a fix changed.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:17%">Method</th><th>Explanation</th><th style="width:13%">Score after</th></tr></thead>
+    <tbody>
+      <tr><td class="k">CF&sup2;</td><td>Remove 5 author to commit links, 2 commit to PR links and the author to PR link</td><td>0.5456</td></tr>
+      <tr><td class="k">CF&sup2; + inputs</td><td>Remove a commit to PR link and the author to PR link; hide the PR text embedding, four inputs of the author node, the bug-fix flag and two test inputs</td><td>0.4598</td></tr>
+      <tr><td class="k">CFExplainer</td><td>Remove the author to PR link</td><td>0.5522</td></tr>
+      <tr><td class="k">OBS/OFS</td><td>Remove 2 commit to PR links</td><td>0.5789</td></tr>
+      <tr><td class="k">MLM code</td><td>No flip; its best code change left the score at 0.5825</td><td></td></tr>
+      <tr><td class="k">MLM text</td><td>Replace "before" with "by", "broker" with "user", "Register" with "Controller" and "to" with "can"</td><td>0.5803</td></tr>
+      <tr><td class="k">LIME</td><td>Top inputs: the PR text embedding, the author to PR link, the number of test files</td><td></td></tr>
+      <tr><td class="k">KernelSHAP</td><td>The same three, in the same order</td><td></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ================================================================ 8 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s8"><span class="n">8</span>What it means</h2>
+  <p class="lead">The methods agree with each other and with the direct checks: on this model, the flag rests on process inputs.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:34%">Evidence</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td class="k">No counterfactual changes code</td><td>Six methods, 561 flips: none edits code or hides a code embedding. MLM's 3,000 code changes per PR flip nothing.</td></tr>
+      <tr class="amber"><td class="k">The author link dominates</td><td>Removed in 76% to 99% of the flips of the four edge methods.</td></tr>
+      <tr class="amber"><td class="k">The PR text dominates attribution</td><td>Top input in 71% of PRs for LIME and KernelSHAP; hiding it alone flips 133 PRs.</td></tr>
+      <tr><td class="k">The model reads little code</td><td>4.3% of fixed lines are inside its 128-token window; hiding all code embeddings moves no score by more than 0.00004.</td></tr>
+      <tr><td class="k">Explanations rarely reach a file</td><td>Only 30 flips on true defects point at a file, and about half of those hit a fixed file.</td></tr>
+    </tbody>
+  </table></div>
+  <p>So on this model, no counterfactual method can be expected to point at the damage. That is a finding about the model, the previous team's design, and it answers the supervisors' question for it. Its explanations find the author and the description. The comparative study needs a model that reads the code. The next candidates are the six-repository model, which shares this design and may behave the same, and our model with method and syntax tree nodes.</p>
+  <div class="darkpanel">
+    <div class="cl">In one paragraph</div>
+    <p>We ran eight explanation methods on the 313 test PRs our Kafka development model flags, and scored them the same way. Six counterfactual methods flipped between 0% and 100% of the PRs, but none by changing code: the edge methods remove the author's link to the PR, our CF&sup2; extension hides the PR's text, and MLM could not flip a single PR through its code. LIME and KernelSHAP agree that the PR text and the change size carry the score. The model reads only 4.3% of the lines that later fixes changed, so explanations of this model cannot point at the damage. The next round measures minimality, necessity, sufficiency and stability, and the same scoring will then run on the six-repository model.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 9 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s9"><span class="n">9</span>Limits and next steps</h2>
+  <div class="label">Limits</div>
+  <ul class="plain">
+    <li><b>One model, one project.</b> These are Kafka results on our development model, trained on Kafka alone.</li>
+    <li><b>Attribution is not counterfactual.</b> LIME and KernelSHAP rank inputs. Turning their rankings into flips is part of the next round.</li>
+    <li><b>Sizes differ in unit.</b> Links, hidden inputs and subwords are not the same kind of change, so only the three link methods are compared on size.</li>
+    <li><b>Small numbers for fix proximity.</b> Only 30 flips point at a file, so its precision is rough.</li>
+    <li><b>One known bug.</b> MLM text failed on PR 11837 when two of its edits overlapped in the description. That PR counts as no flip.</li>
+  </ul></div>
+  <div class="keep">
+  <div class="label">Next steps</div>
+  <table class="t compact">
+    <thead><tr><th style="width:24%">Step</th><th>What it does</th><th style="width:22%">Time on the laptop</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Minimality</td><td>Removes each part of a flip in turn: is every part needed? Gives each flip's smallest size, so CF&sup2; can be compared fairly</td><td>Under an hour</td></tr>
+      <tr><td class="k">Necessity and sufficiency</td><td>For every method: does removing the explanation flip the PR, and does keeping only it hold the prediction?</td><td>Under an hour</td></tr>
+      <tr><td class="k">Flips from attributions</td><td>Removes LIME's and KernelSHAP's top-ranked inputs until the score flips</td><td>Under an hour</td></tr>
+      <tr><td class="k">Stability</td><td>Reruns each method with two more seeds on a sample of PRs</td><td>Several hours, mostly MLM</td></tr>
+      <tr><td class="k">MLM text bug</td><td>Fix the overlap and rerun PR 11837</td><td>Minutes</td></tr>
+      <tr class="green"><td class="k">Six-repository model</td><td>Train it on the server, then rerun every method and the same scoring</td><td>After the server returns</td></tr>
+    </tbody>
+  </table></div>
+  <p>The full tables, one row per PR and method, are in the Google Sheet &ldquo;CF results: Kafka development model&rdquo; and in the scoring output folder (<code>cf-study/runs/scores/kafka-dev/</code>).</p>
+</section>
+
+<!-- ================================================================ A -->
+<section class="sec">
+  <div class="keep"><h2 id="appa"><span class="n">A</span>The kinds of input</h2>
+  <p class="lead">Every input and link has one kind. Author, PR text and other process are the process inputs.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:20%">Kind</th><th>Inputs and links</th></tr></thead>
+    <tbody>
+      <tr class="green"><td class="k">Code itself</td><td>Each file's code embedding; MLM's code edits.</td></tr>
+      <tr><td class="k">Change size and shape</td><td>PR churn, source churn, source and test file counts, test inclusion, test churn, test to source ratio; commit additions, deletions, total changes and files changed, added, removed, modified and renamed; file additions and deletions, whether it is a test, configuration or source file, whether it is added, modified, removed or renamed, and its extension.</td></tr>
+      <tr class="amber"><td class="k">Author</td><td>The author's prior PRs, prior buggy and non-buggy PRs, prior bug rate, prior average PR size, core contributor and first PR flags; the author to PR and author to commit links.</td></tr>
+      <tr class="amber"><td class="k">PR text</td><td>The PR text embedding, title and description word counts, readability and technical keyword count; each commit's message embedding; MLM's text edits.</td></tr>
+      <tr class="amber"><td class="k">Other process</td><td>The number of commits, a commit's position in the PR and days since the PR was created, the author's commits in the PR, and the bug-fix flag.</td></tr>
+      <tr><td class="k">Links</td><td>Commit to PR, file to commit, file to file and similar PR links.</td></tr>
+    </tbody>
+  </table></div>
+  <p>PR_Risk_Main counts size, tests, change shape and file type as code-side inputs. Here they form their own kind, because they are counts about the change, not what the code does.</p>
+</section>
+
+<!-- ================================================================ REFS -->
+<section class="sec flow">
+  <div class="keep"><h2 id="refs">References</h2>
+  <div class="refs">
+    <div class="r"><span class="i">[1]</span><span>Z. Chu, Y. Wan, Q. Li, Y. Wu, H. Zhang, Y. Sui, G. Xu and H. Jin, &ldquo;Graph Neural Networks for Vulnerability Detection: A Counterfactual Explanation,&rdquo; in <i>Proc. ISSTA</i>, 2024. <a href="https://doi.org/10.1145/3650212.3652136">doi.org/10.1145/3650212.3652136</a>.</span></div>
+    <div class="r"><span class="i">[2]</span><span>J. Tan, S. Geng, Z. Fu, Y. Ge, S. Xu, Y. Li and Y. Zhang, &ldquo;Learning and Evaluating Graph Neural Network Explanations based on Counterfactual and Factual Reasoning,&rdquo; in <i>Proc. WWW</i>, 2022. <a href="https://doi.org/10.1145/3485447.3511948">doi.org/10.1145/3485447.3511948</a>.</span></div>
+    <div class="r"><span class="i">[3]</span><span>C. Abrate and F. Bonchi, &ldquo;Counterfactual Graphs for Explainable Classification of Brain Networks,&rdquo; in <i>Proc. KDD</i>, 2021. <a href="https://doi.org/10.1145/3447548.3467154">doi.org/10.1145/3447548.3467154</a>.</span></div>
+    <div class="r"><span class="i">[4]</span><span>J. Cito, I. Dillig, V. Murali and S. Chandra, &ldquo;Counterfactual Explanations for Models of Code,&rdquo; in <i>Proc. ICSE SEIP</i>, 2022. <a href="https://arxiv.org/abs/2111.05711">arxiv.org/abs/2111.05711</a>.</span></div>
+    <div class="r"><span class="i">[5]</span><span>M. T. Ribeiro, S. Singh and C. Guestrin, &ldquo;&lsquo;Why Should I Trust You?&rsquo;: Explaining the Predictions of Any Classifier,&rdquo; in <i>Proc. KDD</i>, 2016. <a href="https://doi.org/10.1145/2939672.2939778">doi.org/10.1145/2939672.2939778</a>.</span></div>
+    <div class="r"><span class="i">[6]</span><span>S. M. Lundberg and S.-I. Lee, &ldquo;A Unified Approach to Interpreting Model Predictions,&rdquo; in <i>Proc. NeurIPS</i>, 2017. <a href="https://arxiv.org/abs/1705.07874">arxiv.org/abs/1705.07874</a>.</span></div>
+    <div class="r"><span class="i">[7]</span><span>L. Faber, A. K. Moghaddam and R. Wattenhofer, &ldquo;When Comparing to Ground Truth is Wrong: On Evaluating GNN Explanation Methods,&rdquo; in <i>Proc. KDD</i>, 2021.</span></div>
+    <div class="r"><span class="i">[8]</span><span>PR risk prediction FYP team, &ldquo;Counterfactual methods for the comparative study,&rdquo; 6 December 2026. In the experiments repository at <code>cf-study/docs/methods-report/CF_Methods_Report.pdf</code>.</span></div>
+  </div></div>
+</section>
