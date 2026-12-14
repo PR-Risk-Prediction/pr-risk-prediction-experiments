@@ -74,6 +74,18 @@ The best was not at the top of the grid, so the grid was not extended for this v
 
 ## On the Kafka development model
 
+Test run, 14 December 2026 (`experiments/cf2-kafka-dev.toml`): every Kafka test PR, 313 of them flagged,
+λ 500.
+- **Measures:** PN 1.0 (313 of 313), PS 1.0, FNS 1.0. One error: `apache/kafka#13247` has no graph.
+- **Explanation size:** a median 2 edges and 8 inputs. Removing them lowers the score by a median 0.168.
+- **Which edges:** the author link in 305 explanations, a commit link in 252.
+- **Which inputs:**
+  - by kind: 1,603 process inputs against 1,138 code inputs;
+  - by node: 2,045 on PR nodes, 692 on author nodes, 4 on commit nodes, and none on file nodes.
+- **Kept most often:** the PR text embedding (in all 313), `test_inclusion` (307), `bug_fix` (186),
+  `total_churn` (176), `test_churn` (168) and the author's `prior_bug_rate` (164).
+- **Time:** about 18.5 s per flagged PR, 101 minutes in all.
+
 Smoke run, 14 December 2026: the same 10 flagged PRs as cf2's smoke, λ 1000 (untuned).
 - **Measures:** PN 1.0 (all 10 flipped), PS 1.0, FNS 1.0. No errors. About 18 s per PR.
 - **Explanation size:** 2 or 3 edges (cf2's own), and 8 to 17 inputs out of 77 to 374. The score falls
