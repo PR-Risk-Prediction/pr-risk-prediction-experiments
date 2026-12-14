@@ -90,7 +90,7 @@ rejects an op it does not support.
 | View | Instance looks like | Edits | Offered by |
 |---|---|---|---|
 | `features` | `{name: number}` | `{"op": "set", "feature": name, "value": number}` | the template. Metric models such as Kamei-style ones |
-| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}` | [pr-hetero-gnn](../models/pr-hetero-gnn/) |
+| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists and the feature units of each node type | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}`, `{"op": "mask_feature", "node_type": t, "node": i, "unit": u}` (one input of one node set to 0, its training mean) | [pr-hetero-gnn](../models/pr-hetero-gnn/) |
 | `code` | for each changed file, the tokens of the code the model reads, each with its line kind (added, context or removed), its line and columns in the PR's final file, and whether a method may edit it | `{"op": "replace", "file": i, "line": L, "start": a, "end": b, "text": t}` on the final file | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
 | `text` | the PR's own text as the model reads it (title and description), token by token | `{"op": "replace", "field": "title" or "description", "start": a, "end": b, "text": t}` | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
 
@@ -151,8 +151,10 @@ candidates in batches.
 
 In both couplings a method calls the same `model.instance`, `model.predict` and `model.locate`, and the
 results pass through JSON, so it sees the same values. In-process, `model.handler` also gives what the
-model's README lists for gradient methods, for pr-hetero-gnn `torch_model`, `graph_data(key)` and
-`forward(data)`. An in-process method needs its own packages
+model's README lists for gradient methods, for pr-hetero-gnn `torch_model`, `graph_data(key)`,
+`forward(data)` and `soft_forward(data, edge_weights, feature_weights)`. `soft_forward` is the soft
+mask that matches the graph view's edits: a weight of 0 scores exactly as dropping the edge, or as
+`mask_feature` on an input. An in-process method needs its own packages
 installed in the model's environment, and it usually needs a small adapter for each model it supports,
 because every model exposes its internals differently. The experiment file can change the coupling of a
 pair with `coupling = "in-process"`.

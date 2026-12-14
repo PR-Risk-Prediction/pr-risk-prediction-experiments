@@ -72,23 +72,42 @@ for each check:
 2. dropping and adding edges, and where each edge lands
 3. the mask hook: a mask of ones gives the unedited score, and zeros on a relation give the score of
    dropping its edges
-4. the code view: every file re-embedded from the clone gives its stored embedding, every token sits on
+4. the soft forward: edge weights of 1 give the unedited score, random 0/1 edge weights give the score of
+   dropping the 0 edges, gradients reach the weights, and a 0 feature weight gives the score of the
+   `mask_feature` edit, alone and with a dropped edge
+5. the code view: every file re-embedded from the clone gives its stored embedding, every token sits on
    its head-file line, a token replaced by itself keeps the score, and an edited context line comes back
    as one removed and one added line
-5. the text view: every PR's title and description, read from MongoDB, embed to the stored PR
+6. the text view: every PR's title and description, read from MongoDB, embed to the stored PR
    embedding, and its tokens sit in their fields
 
 On 13 December 2026 every check passed on `E_kafka/full/seed42` (laptop): 50 test PRs rescored to within
 5.1e-07, 402 files and 50 PR texts re-embedded exactly, 105 code tokens and 90 text tokens in place.
-`probe` served the adapter through the protocol in 12 s with 4,395 instances.
+`probe` served the adapter through the protocol in 12 s with 4,395 instances. The soft forward matched
+real edge drops on 96 random edge sets of 20 PRs to within 6e-08. PyG's own mask, on the same sets,
+differed on 80 of them, by up to 0.008.
 
 ## The graph view
 
 | Call | Gives |
 |---|---|
-| `instance(key, "graph")` | node counts per type, edge counts per relation (`"src,rel,dst"`), the changed files. `detail="full"` lists the edges of the editable relations below |
-| `predict(key, "graph", edit_sets)` | scores after `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}` and `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}` edits. The edge joining the same two nodes the other way (the `rev_` relation, or the same relation for file to file and PR to PR) goes with each |
-| `locate(key, "graph", edits)` | the method, ast and file nodes the edges touch, as 1-based lines in their file. PR, commit and author nodes are not code |
+| `instance(key, "graph")` | node counts per type, edge counts per relation (`"src,rel,dst"`), the changed files. `detail="full"` lists the edges of the editable relations below, and the feature units of each node type |
+| `predict(key, "graph", edit_sets)` | scores after `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}` and `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}` edits. The edge joining the same two nodes the other way (the `rev_` relation, or the same relation for file to file and PR to PR) goes with each. `{"op": "mask_feature", "node_type": t, "node": i, "unit": u}` sets one input of one node to 0, see below |
+| `locate(key, "graph", edits)` | the method, ast and file nodes the edges touch, as 1-based lines in their file. PR, commit and author nodes are not code. A masked input of a file node lands on the file |
+
+**Feature units.** `instance(key, "graph", detail="full")["feature_units"]` lists, per PR-level node type,
+the inputs a method may mask. Each numeric column is one unit, named as in PR_Risk_Main's
+`node_encoders.py`, such as `prior_bug_rate` on the author node or `total_churn` on the PR node. Each
+whole embedding is one unit too: `text_embedding` (PR), `message_embedding` (commit) and `code_embedding`
+(file), 768 columns each. Every unit has:
+- its columns, `start` to `end`;
+- its feature group from `feature_groups.py` (author history, assembly timing, text, intent, tests,
+  size, change shape, file type, or embeddings);
+- its `kind`: `process` for the process groups and the PR and commit text, `code` for the rest.
+
+The groups are labels for reporting only. A unit masks its own columns and nothing else. Groups the run
+dropped are not listed. `mask_feature` sets a unit's columns to 0 in the model's input space. That is the
+training mean for a numeric column, which is z-scored, and the encoding of empty text for an embedding.
 
 The editable relations are declared in `info()` (`graph_domain = "typed_relations"` and `relations`,
 the form [ofs-obs](../../explainers/ofs-obs/README.md) reads): file to commit, commit to PR, author to
@@ -137,20 +156,30 @@ this environment with `coupling = "in-process"`, and finds the adapter as `model
 | `torch_model` | the run's PyTorch model (`HeteroGNN`), in evaluation mode |
 | `graph_data(key)` | a copy of the PR's graph as the model reads it: `HeteroData`, normalised and masked as in training |
 | `forward(data)` | the model's probability that the PR is defective, a tensor with gradients |
+| `soft_forward(data, edge_weights, feature_weights=None)` | the same probability under soft edits: a weight in [0, 1] per edge of the given relations, and per feature unit of each node. A tensor with gradients |
+| `feature_units(data)` | the feature units of each node type, as in the graph view |
 
-PyG's own mask tools work on this model:
+**Use `soft_forward` for masks.** It is the mask that matches the graph view's edits:
 
 ```python
-from torch_geometric.explain.algorithm.utils import clear_masks, set_hetero_masks
-
 data = model.handler.graph_data(key)
-masks = {r: torch.zeros(data[r].edge_index.size(1), requires_grad=True) for r in data.edge_types}
-set_hetero_masks(model.handler.torch_model, masks, data.edge_index_dict)   # sigmoid(mask) weighs each edge
-score = model.handler.forward(data)        # backpropagate through score to the masks
-clear_masks(model.handler.torch_model)
+weights = {r: torch.sigmoid(params[r]) for r in relations}     # one weight per edge, in edge_index order
+score = model.handler.soft_forward(data, weights)              # backpropagate through score to params
 ```
 
-A mask is applied to its own relation only. To remove a relationship, mask its `rev_` relation too.
+- **How it matches the edits.** Each relation's mean divides by the kept weight: sum(w × message) /
+  max(sum(w), 1). So a weight of 0 gives exactly the score of dropping that edge, and 1 the score of
+  keeping it, for any mix of 0s and 1s. `check.py` tests this against `drop_edge`.
+- **PyG's own mask** (`set_hetero_masks` with `forward`) multiplies the messages but still divides by
+  every edge. A 0 then removes an edge's message without re-averaging the others, so the result can
+  differ from the real edit (by up to 0.008 on the dev model).
+- **Directions.** A weight applies to its own relation only. To remove a relationship, give its `rev_`
+  relation the same weight, or the mirrored entry for file to file and PR to PR.
+- **Feature weights.** `feature_weights` maps a node type to a `[nodes, units]` tensor over
+  `feature_units(data)` of that type. A weight multiplies its unit's columns, so 0 gives exactly the
+  score of `mask_feature`.
+- **Aggregators.** It re-averages mean aggregators only, and refuses a relation whose aggregator is
+  something else.
 
 ## What to expect from this model
 
@@ -165,6 +194,7 @@ find few or no counterfactuals here, which is itself a result to report.
 
 ## Not yet
 
-- **Other graph edits.** Removing nodes and changing node features, if the graph methods need them.
+- **Other graph edits.** Removing nodes, and setting an input to a value other than 0 (its training
+  mean), if the graph methods need them.
 - **Code edits on S9 runs.** They need the edited file's method and ast nodes rebuilt, which Stage 2's
   S12 engine in PR_Risk_Main does.

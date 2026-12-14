@@ -1,0 +1,11 @@
+description = "CF2 with the paper's feature mask, our extension: learned masks over edges and over each input of each node"
+
+# The same code as explainers/cf2, run with its feature masks on. In-process: it runs inside the model's
+# environment, which has PyTorch and PyG already.
+[env]
+manager = "current"
+
+[explainer]
+entry = ["python", "../cf2/explain.py", "--features"]
+view = "graph"
+coupling = "in-process"

@@ -1,0 +1,27 @@
+# CF2 (Tan et al. 2022) on the Kafka development model (PR_Risk_Main config E_kafka, the previous team's
+# code-embedding model without the new nodes), over the relations the adapter declares editable: the
+# faithful version (explainers/cf2) and our extension (explainers/cf2-features). A first run on the first
+# 30 Kafka test PRs, of which only the flagged ones are explained, with the authors' settings for
+# whole-graph explanation (lambda 1000).
+name = "cf2-kafka-smoke"
+dataset = "prism-kafka"
+
+[select]
+split = "test"
+limit = 30
+
+[[pairs]]
+name = "cf2"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2"
+params = { lam = 1000, seed = 0 }
+
+# The extension (explainers/cf2-features): the same masks over edges, and the paper's feature mask over
+# each input of each node, in one objective (Eq. 12).
+[[pairs]]
+name = "cf2-features"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cf2-features"
+params = { lam = 1000, seed = 0 }
