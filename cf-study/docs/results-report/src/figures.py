@@ -4,8 +4,24 @@ Drawn with the kit's svglib, 1000 units wide. The numbers are copied from the sc
 2026 (python -m cfstudy score scoring/kafka-dev.toml, tables in cf-study/runs/scores/kafka-dev/), so the
 report builds without the run folder. Rerun the scoring and update them together.
 """
-from svglib import (AMBER, AMBER_D, BLUE, BLUE_D, BLUE_T, BS, DARK, FAINT, GREEN, GREEN_D, INK, INK2, LINE,
-                    MUTED, NS, WHITE, Diagram, vh)
+from svglib import (
+    AMBER,
+    BLUE,
+    BLUE_D,
+    BLUE_T,
+    BS,
+    DARK,
+    FAINT,
+    GREEN,
+    GREEN_D,
+    INK,
+    INK2,
+    LINE,
+    MUTED,
+    NS,
+    WHITE,
+    Diagram,
+)
 
 
 def line(d, x1, y1, x2, y2, color=INK, width=1.6, dash=None):
@@ -46,8 +62,8 @@ def fig_graph():
     d.label((p.right + s.x) / 2, p.cy - 14, "similar to")
     d.arrow([c.t(), p.b()])
     d.label(p.cx, (p.bottom + c.y) / 2 + 5, "belongs to")
-    d.arrow(vh(a.b(), c.l()))
-    d.label(a.cx, (a.bottom + c.cy) / 2 + 5, "authored")
+    d.arrow([a.b(), (a.cx, c.cy), c.l()])         # straight down, then straight into the commit's side
+    d.label((a.cx + c.x) / 2, c.cy - 14, "authored")
     ym = (c.bottom + fa.y) / 2
     d.arrow([(fa.cx, fa.y), (fa.cx, ym), (c.cx - 50, ym), (c.cx - 50, c.bottom)])
     d.arrow([(fb.cx, fb.y), (fb.cx, ym), (c.cx + 50, ym), (c.cx + 50, c.bottom)])

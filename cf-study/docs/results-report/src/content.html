@@ -63,7 +63,8 @@
   <ul class="plain">
     <li><b>The model</b> is PR_Risk_Main's configuration E_kafka: the previous team's graph neural network (GNN) for PR risk, in its version with code embeddings and without our new method and syntax tree nodes. It is trained on Kafka alone (seed 42) and reads its score from the PR node. On the test PRs its AUC is 0.747. It is our development model; the six-repository model comes next.</li>
     <li><b>The graph</b> of each PR has four kinds of node and six kinds of link (Figure 1). Each node carries numbers, and the PR, commit and file nodes also carry an embedding: a CodeBERT summary of the PR's title and description, a commit's message or a file's diff.</li>
-    <li><b>The PRs</b> are the <b>313 test PRs</b> the model flags, with a score at or above its threshold of 0.5804. Of these, 229 are true defects (a later bug fix was traced back to them) and 84 are false alarms. One more test PR, 13247, has no graph, so no method can score it and it is left out.</li>
+    <li><b>The PRs</b> are the 313 test PRs the model flags, with a score at or above its threshold of 0.5804. One more test PR, 13247, has no graph, so no method can score it and it is left out.</li>
+    <li><b>True defects and false alarms.</b> Our dataset labels each PR by what happened after it was merged. A true defect is a flagged PR that a later bug fix was traced back to, so the flag was right. A false alarm is a flagged PR that no later bug fix was traced back to, so as far as the data shows, the flag was wrong. In machine learning terms they are the model's true positives and false positives. Of the 313 flagged PRs, 229 are true defects and 84 are false alarms.</li>
     <li><b>A flip</b> is a change that takes the score below the threshold, so the model no longer flags the PR. A counterfactual explanation is a flip, ideally a small one.</li>
   </ul>
   <figure>
@@ -142,7 +143,7 @@
     <div class="frame"><!--FIG:labels--></div>
     <figcaption><b>Figure 3.</b> Validity among flagged true defects and flagged false alarms. <span class="how"><b>How to read it:</b> for CF&sup2; the two intervals do not overlap (0.22 to 0.33 against 0.36 to 0.57). For CFExplainer and OBS/OFS they overlap a little.</span></figcaption>
   </figure></div>
-  <p>The edge methods flip false alarms more often than true defects. <b>False alarms sit closer to the threshold</b>: their median flagged score is 0.622, against 0.665 for true defects, and 15.5% of them are within 0.01 of the threshold, against 8.3% of true defects (measured on the same 313 PRs). A smaller push is enough to clear them.</p>
+  <p>The edge methods flip false alarms (flagged PRs that no later fix was traced back to) more often than true defects. <b>False alarms sit closer to the threshold</b>: their median flagged score is 0.622, against 0.665 for true defects, and 15.5% of them are within 0.01 of the threshold, against 8.3% of true defects (measured on the same 313 PRs). A smaller push is enough to clear them.</p>
   <div class="callout green">
     <div class="cl">How we read the result</div>
     <p>Validity says how often a method finds any flip, not whether the flip means anything. Hiding a whole embedding is a large change that no developer could make, so CF&sup2; + inputs' perfect score is easy to reach. The fair comparison of size is among CF&sup2;, CFExplainer and OBS/OFS, which share a unit (Section 7).</p>
