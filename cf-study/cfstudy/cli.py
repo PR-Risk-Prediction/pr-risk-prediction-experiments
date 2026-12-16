@@ -9,6 +9,8 @@
                                                             serve a model and score a few instances
     python -m cfstudy run experiments/<file>.toml           run an experiment's pairs
     python -m cfstudy summary runs/experiments/<name>       first numbers, one row per pair
+    python -m cfstudy windows scoring/<file>.toml           save the code each flagged PR shows the model
+    python -m cfstudy score scoring/<file>.toml             score every method the same way (Phase F)
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 
-from cfstudy import envs, runner, summary
+from cfstudy import envs, runner, score, summary, windows
 from cfstudy.config import (
     STUDY,
     ConfigError,
@@ -134,6 +136,31 @@ def cmd_summary(args, local: Local) -> int:
     return 0
 
 
+def cmd_windows(args, local: Local) -> int:
+    """Serve the scoring file's model, as the runner would, and save the code each flagged PR shows it."""
+    spec = score.load_spec(Path(args.spec), local)
+    if not spec.model.get("ref") or not spec.model.get("run") or not spec.windows:
+        raise ConfigError(f"{spec.path.name} needs a [model] table with ref and run, and windows = ...")
+    model = get_component(spec.model["ref"], "model")
+    dataset = get_component(spec.dataset, "dataset")
+    instances = (STUDY / dataset.section["instances"]).resolve()
+    pair = Pair(name="windows", model=model, explainer=None, run=spec.model["run"], params={},
+                options=dict(spec.model.get("options", {})), coupling="protocol")
+    try:
+        windows.write_windows(runner.model_spec(pair, local, instances), score.flagged_keys(spec), spec.windows,
+                              view=spec.model.get("view", "code"))
+    except (ModelError, ProtocolError) as exc:
+        print(f"the model failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_score(args, local: Local) -> int:
+    spec = score.load_spec(Path(args.spec), local)
+    score.run(spec, Path(args.out) if args.out else STUDY / "runs" / "scores" / spec.name)
+    return 0
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m cfstudy", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -166,11 +193,16 @@ def make_parser() -> argparse.ArgumentParser:
     report = sub.add_parser("summary", help="first numbers, one row per pair")
     report.add_argument("paths", nargs="+")
     report.add_argument("--csv", default=None, help="also write the table as CSV")
+    read = sub.add_parser("windows", help="save the code each flagged PR shows the model, for score")
+    read.add_argument("spec")
+    scoring = sub.add_parser("score", help="score every method's explanations the same way (Phase F)")
+    scoring.add_argument("spec")
+    scoring.add_argument("--out", default=None, help="the folder for the tables (default runs/scores/<name>)")
     return parser
 
 
 COMMANDS = {"list": cmd_list, "check": cmd_check, "env": cmd_env, "exec": cmd_exec, "probe": cmd_probe,
-            "run": cmd_run, "summary": cmd_summary}
+            "run": cmd_run, "summary": cmd_summary, "windows": cmd_windows, "score": cmd_score}
 
 
 def main(argv: list[str] | None = None) -> int:

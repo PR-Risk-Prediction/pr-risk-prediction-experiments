@@ -1,0 +1,9 @@
+{
+  "title": "What counterfactual methods say about the Kafka model",
+  "footer": "Counterfactual results on the Kafka development model",
+  "author": "PR risk prediction FYP team",
+  "subject": "First results of eight explanation methods on the 313 test PRs the Kafka development model flags, scored the same way",
+  "keywords": "counterfactual explanations, graph neural networks, defect prediction, pull requests, Kafka",
+  "output": "../CF_Results_Report.pdf",
+  "cover": true
+}

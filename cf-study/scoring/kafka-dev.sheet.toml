@@ -1,0 +1,85 @@
+# The Google Sheet of the kafka-dev scores. After cfstudy score, from cf-study/:
+#     <python with openpyxl> scoring/workbook.py scoring/kafka-dev.sheet.toml
+# then upload the .xlsx to Google Drive, converted to a Google Sheet. The findings are written by hand:
+# check them against the tables after every new run.
+scores = "runs/scores/kafka-dev"
+out = "runs/scores/kafka-dev/kafka-dev.xlsx"
+source = "Source: python -m cfstudy score scoring/kafka-dev.toml (pr-risk-prediction-experiments, branch cf-study-scoring), run 2026-12-14."
+
+[readme]
+title = "Counterfactual explanations of the Kafka development model, scored the same way"
+methods = ["method", "explains by", "note"]
+rows = [
+  ["Model", "PR_Risk_Main config E_kafka: the previous team's PR GNN with code embeddings and without method or AST nodes, trained on Kafka, seed 42, pr_only readout. A PR is flagged at a score of 0.5804 or more."],
+  ["PRs", "The 313 test PRs the model flags, of 880. PR 13247 is left out because the model has no graph for it."],
+  ["True defects and false alarms", "A true defect (a true positive) is a flagged PR that a later bug fix was traced back to, so the flag was right. A false alarm (a false positive) is a flagged PR that no later bug fix was traced back to, so as far as the data shows, the flag was wrong. Of the 313 flagged PRs, 229 are true defects and 84 are false alarms."],
+  ["Answer key", "Stage 2's S10: the lines each PR added that a later bug fix changed, and the PR's files those fixes changed. 220 of the 229 flagged true defects have one."],
+  ["Validity", "Share of flagged PRs where the method found a change that takes the score below the threshold (a flip), with a 95% Wilson interval."],
+  ["Size", "Edits in a flip: edges for the graph methods, edges plus masked inputs for CF2 + inputs, replaced subwords for MLM. Sizes are compared only between methods with the same unit."],
+  ["Score drop", "The score before the change minus the score after it."],
+  ["Cost", "Wall-clock seconds and model evaluations per PR. Methods that run inside the model count forward passes."],
+  ["Actionability", "Which kinds of input a flip changes (Categories tab). For LIME and KernelSHAP, each kind's share of the attribution that raises the score."],
+  ["Fix proximity", "Whether a flip points at a file a later fix changed (hit rate, precision, recall), next to the precision of a random file of the same PR."],
+  ["Code window", "How many of the fixed lines fall inside the 128 tokens per file that the model reads."],
+  ["Paired", "Two methods on the same PRs, with 95% percentile bootstrap intervals (2,000 resamples, seed 0)."],
+  ["Caveats", "LIME and KernelSHAP rank inputs and make no counterfactual, so validity and size do not apply to them. MLM text failed on PR 11837 (two edits overlapped in the description), counted as no flip. Stage 2 found that the model barely reacts to real fixes, so fix proximity is read next to validity and score drop."],
+  ["Not yet measured", "Minimality, necessity and sufficiency for every method, stability across seeds, and counterfactuals built from the LIME and KernelSHAP rankings."],
+]
+
+[[tabs]]
+name = "Summary"
+title = "Validity, size and cost on the 313 flagged test PRs"
+finding = "CF2 + inputs flips all 313 PRs and MLM on the code flips none. CFExplainer and OBS/OFS flip with a median of one edge, CF2 with eight."
+tables = ["summary.csv"]
+wrap = ["note"]
+
+[[tabs]]
+name = "By label"
+title = "Validity on true defects and false alarms"
+finding = "CF2, CFExplainer and OBS/OFS flip false alarms more often than true defects."
+tables = ["by_label.csv"]
+
+[[tabs]]
+name = "Actionability"
+title = "What the explanations change"
+finding = "No counterfactual changes the code. The graph methods remove the author-PR link in 76% to 99% of their flips. LIME and KernelSHAP give the PR text a third of the attribution that raises the score, and rank it first in 71% of PRs."
+tables = ["actionability.csv"]
+
+[[tabs]]
+name = "Per input"
+title = "Which inputs the explanations use, input by input"
+finding = "The PR text embedding is used most: CF2 + inputs hides it in every flip, all 7 MLM text flips change it, and LIME and KernelSHAP rank it first in 69% of PRs. No flip changes the file code embedding, which gets 0.1% of the attribution."
+tables = ["inputs.csv"]
+wrap = ["what it is"]
+
+[[tabs]]
+name = "Fix proximity"
+title = "Explanations against what a later fix changed"
+finding = "Only CF2 and CFExplainer point at files: 11 and 19 flips on true defects, of which 6 and 10 hit a file a later fix changed. Only 231 of the 5,398 fixed lines (4.3%) are inside the code the model reads."
+tables = [
+  { file = "fix_proximity.csv", caption = "Fix proximity, on flagged true defects that have an answer" },
+  { file = "windows.csv", caption = "Code window: the fixed lines the model can read" },
+]
+
+[[tabs]]
+name = "Paired"
+title = "Each two counterfactual methods on the same 313 PRs"
+finding = "CF2 flips every PR that CFExplainer flips. On the 76 PRs that CF2 and OBS/OFS both flip, OBS/OFS uses fewer edges every time (median 1 against 7)."
+tables = ["paired.csv"]
+
+[[tabs]]
+name = "Examples"
+title = "Worked examples: the PRs most methods flip"
+finding = "The PRs most methods flip sit just above the threshold of 0.5804."
+tables = ["examples.csv"]
+wrap = ["explanation", "files a fix changed"]
+
+[[tabs]]
+name = "Per PR"
+title = "Every flagged PR: each counterfactual's size or no flip, and each attribution's top input"
+tables = ["per_pr.csv"]
+
+[[tabs]]
+name = "Categories"
+title = "The kind of every input and relation, used for actionability"
+tables = ["categories.csv"]
