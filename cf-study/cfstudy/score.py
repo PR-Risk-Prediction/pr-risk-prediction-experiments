@@ -12,6 +12,7 @@ every input and relation an explanation can change. score writes, by default to 
     summary.csv           validity, size, score drop and cost (Phase F step 1)
     by_label.csv          validity and size for true defects and false alarms (step 5)
     actionability.csv     which kinds of input the explanations change (step 4)
+    inputs.csv            the same per input and relation, with each attribution method's share of it
     fix_proximity.csv     whether they point at the files and lines a later fix changed (step 3)
     windows.csv           how much of the fixed code the model reads at all (step 3)
     paired.csv            each two methods on the same PRs, with bootstrap intervals (step 5)
@@ -87,6 +88,8 @@ class Spec:
     windows: Path | None
     model: dict
     study: Path = STUDY
+    edit_inputs: dict = field(default_factory=dict)     # a raw edit (code-token) and the one input it reaches
+    descriptions: dict = field(default_factory=dict)    # each input in plain words, for the per-input table
 
 
 def load_spec(path: Path, local: Local | None = None, study: Path | None = None) -> Spec:
@@ -115,6 +118,10 @@ def load_spec(path: Path, local: Local | None = None, study: Path | None = None)
         problems.append(f"categories must be one of {list(CATEGORIES)}, not {unknown}")
     if "dataset" not in data:
         problems.append("no dataset")
+    edit_inputs = dict(data.get("edit_inputs", {}))
+    strays = sorted(v for v in edit_inputs.values() if v not in categories)
+    if strays:
+        problems.append(f"edit_inputs names inputs that have no category: {strays}")
     if problems:
         raise ConfigError(f"{path.name}: " + "; ".join(problems))
     model = dict(data.get("model", {}))
@@ -123,7 +130,8 @@ def load_spec(path: Path, local: Local | None = None, study: Path | None = None)
     return Spec(name=data.get("name", path.stem), path=path, dataset=data["dataset"],
                 exclude=set(data.get("exclude", [])), methods=methods, categories=categories,
                 answer_key={k: where(v) for k, v in data.get("answer_key", {}).items()},
-                windows=where(data["windows"]) if data.get("windows") else None, model=model, study=study)
+                windows=where(data["windows"]) if data.get("windows") else None, model=model, study=study,
+                edit_inputs=edit_inputs, descriptions=dict(data.get("describe", {})))
 
 
 # --------------------------------------------------------------------------- inputs
@@ -488,6 +496,47 @@ def actionability_table(spec: Spec, rows, keys: list[str]) -> list[dict]:
     return table
 
 
+def inputs_table(spec: Spec, rows, keys: list[str]) -> list[dict]:
+    """Per input and relation: the share of each counterfactual method's flips that change it, and each
+    attribution method's mean share of the positive attribution and share of PRs where it is the top input.
+    A raw edit counts under the input it reaches (spec.edit_inputs): MLM's text edits under the PR text."""
+    reaches = spec.edit_inputs
+    inputs = [p for p in spec.categories if p not in reaches]
+    columns = []
+    for method in spec.methods:
+        prs = [rows[method.name][k] for k in keys]
+        if is_attribution(rows[method.name]):
+            explained = [r for r in prs if r.status == "attribution"]
+            shares = []
+            for r in explained:
+                positive = {p: v for p, v in r.attributions.items() if v > 0}
+                total = sum(positive.values())
+                shares.append({p: v / total for p, v in positive.items()} if total else {})
+            tops = Counter(t[0] for t in map(top_input, explained) if t)
+            columns.append((f"{method.name}: share of the attribution",
+                            {p: mean([s.get(p, 0.0) for s in shares]) for p in inputs}))
+            columns.append((f"{method.name}: PRs where it is the top input",
+                            {p: share(tops[p], len(explained)) for p in inputs}))
+        else:
+            flips = [r for r in prs if r.flipped]
+            changed = [{reaches.get(p, p) for p in r.players} for r in flips]
+            columns.append((f"{method.name}: flips that change it ({len(flips)} flips)",
+                            {p: share(sum(p in c for c in changed), len(flips)) for p in inputs}))
+    order = {c: i for i, c in enumerate(CATEGORIES)}
+
+    def rank(p):
+        values = [v[p] for _, v in columns if v[p] is not None]
+        return (order[spec.categories[p]], -max(values, default=0), p)
+
+    table = []
+    for p in sorted(inputs, key=rank):
+        entry = {"input": p, "what it is": spec.descriptions.get(p, ""),
+                 "kind of input": CATEGORIES[spec.categories[p]]}
+        entry.update({name: rounded(values[p], 3) for name, values in columns})
+        table.append(entry)
+    return table
+
+
 def window_lines(files: list[dict]) -> set[tuple[str, int]]:
     return {(f["path"], n) for f in files for n in f.get("lines", [])}
 
@@ -569,6 +618,7 @@ def windows_table(rows, keys: list[str], key: AnswerKey, windows) -> list[dict]:
         "PRs with a fixed line inside": with_inside,
         "median share inside, per PR": rounded(median(per_pr), 3),
         "embedded files cut at 128 tokens": rounded(share(cut, files), 3),
+        "files the model embeds": files, "files cut at 128 tokens": cut,
     }]
 
 
@@ -764,6 +814,7 @@ def run(spec: Spec, out: Path, echo=print) -> dict[str, list[dict]]:
         "summary": summary_table(spec, rows, keys),
         "by_label": by_label_table(spec, rows, keys),
         "actionability": actionability_table(spec, rows, keys),
+        "inputs": inputs_table(spec, rows, keys),
         "fix_proximity": fix_proximity_table(spec, rows, keys, key, windows) if spec.answer_key else [],
         "windows": windows_table(rows, keys, key, windows) if windows and key.lines else [],
         "paired": paired_table(spec, rows, keys),

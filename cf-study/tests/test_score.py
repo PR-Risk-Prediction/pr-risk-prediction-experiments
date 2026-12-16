@@ -166,6 +166,29 @@ def test_the_tables_agree_with_a_count_by_hand(toy, tmp_path):
     assert "## PR 1: true defect" in (out / "examples.md").read_text(encoding="utf-8")
 
 
+def test_the_per_input_table_counts_each_input(toy, tmp_path):
+    rows = {r["input"]: r for r in score.run(toy, tmp_path / "out", **QUIET)["inputs"]}
+    a, b = "A: flips that change it (3 flips)", "B: flips that change it (1 flips)"
+    assert (rows["author,created,pr"][a], rows["file,modified_by,commit"][a]) == (1.0, 0.333)
+    assert (rows["author,created,pr"][b], rows["pr.text_embedding"][b]) == (1.0, 0.0)
+    text = rows["pr.text_embedding"]
+    assert (text["Attr: share of the attribution"], text["Attr: PRs where it is the top input"]) == (
+        pytest.approx(0.554), 1.0)
+
+
+def test_a_raw_edit_counts_under_the_input_it_reaches(toy, tmp_path):
+    toy.edit_inputs = {"text-token": "pr.text_embedding"}
+    toy.categories["text-token"] = "text"
+    record = {"key": "r#3", "original_score": 0.6, "threshold": 0.5, "view": "text", "found": True,
+              "final_score": 0.4, "edits": [{"op": "replace", "old": "a", "text": "b"}]}
+    path = toy.methods[1].records
+    path.write_text(path.read_text(encoding="utf-8").replace('"key": "r#3"', '"key": "r#9"') + json.dumps(record)
+                    + "\n", encoding="utf-8")
+    rows = {r["input"]: r for r in score.run(toy, tmp_path / "out", **QUIET)["inputs"]}
+    assert "text-token" not in rows
+    assert rows["pr.text_embedding"]["B: flips that change it (2 flips)"] == 0.5
+
+
 def test_an_input_without_a_category_stops_the_scoring(toy, tmp_path):
     del toy.categories["file,modified_by,commit"]
     with pytest.raises(ConfigError, match="file,modified_by,commit"):
