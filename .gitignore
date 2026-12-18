@@ -23,6 +23,10 @@ cf-study/data/*
 !cf-study/data/README.md
 cf-study/runs/*
 !cf-study/runs/README.md
+model-study/data/*
+!model-study/data/README.md
+model-study/runs/*
+!model-study/runs/README.md
 
 # Third-party code cloned for a component (docs/setup.md, step 2). A committed copy goes in vendor/
 cf-study/models/*/upstream/

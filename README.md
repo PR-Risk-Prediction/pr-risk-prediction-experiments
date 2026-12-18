@@ -8,6 +8,7 @@ studies, comparisons and side experiments that need their own code, data and sof
 | Folder | What it holds | State |
 |---|---|---|
 | [cf-study/](cf-study/) | Stage 3. Defect prediction models paired with counterfactual (CF) explanation methods, scored on how actionable the explanations are and whether they land on code | structure, harness and our model's adapter ready. Other models and methods come after the shortlist |
+| [model-study/](model-study/) | Data models and structures for PR risk: other code graphs (PDG, DFG), other PR graphs, non-graph models and feature sets, trained on one corpus export, scored one way and judged by Stage 2's rule. The winner goes to cf-study | harness, Kafka export, references and Stage 1 reproduction ready. New structures come next |
 | [active-learning/](active-learning/) | active learning experiments | to be moved in from a teammate's repository |
 | [topic-modeling/](topic-modeling/) | topic modeling experiments | to be moved in from a teammate's repository |
 
@@ -32,7 +33,7 @@ imports code from another area, so one can be changed or removed without breakin
 
 ## Tooling environment
 
-The checks and the cf-study command line run in one small environment, with Python 3.11 or later
+The checks and the cf-study and model-study command lines run in one small environment, with Python 3.11 or later
 (the command line reads TOML with the standard library).
 
 ```bash

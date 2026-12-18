@@ -1,0 +1,112 @@
+# Writing a representation or a model
+
+A component is a folder with a `component.toml`, a script and a README. The harness starts the script in
+the component's environment as `<command> --spec <spec.json>`, from the component's folder. The kit
+(`kit/mskit/`) and the component's own folder are on `PYTHONPATH`. `PRRISK_MAIN` names the PR_Risk_Main
+checkout from local.toml. The kit needs Python 3.8 or later and the standard library only.
+
+## component.toml
+
+```toml
+description = "one line for python -m modelstudy list"
+
+[env]                             # leave it out to run with the tooling interpreter (standard library only)
+manager = "venv"                  # venv, conda, external (an interpreter named in local.toml) or current
+python = "3.11"                   # venv: the Python version
+requirements = "env/requirements.txt"
+java = "17"                       # optional: a JDK from local.toml [java], for example for Joern
+
+[representation]                  # or [model]
+build = ["python", "build.py"]    # a model has train = ["python", "train.py"]
+```
+
+Environments are the same as cf-study's ([cf-study/docs/environments.md](../../cf-study/docs/environments.md)).
+They are created under `.envs/ms-<kind>-<name>/` by `python -m modelstudy env create <kind>s/<name>`. A
+component that uses PR_Risk_Main's environment names its interpreter in local.toml:
+
+```toml
+[model-study.components."models/my-model"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+```
+
+## A representation builder
+
+**The spec** (`mskit.spec.load()`):
+
+| Key | Holds |
+|---|---|
+| `params` | the experiment's `params` for this representation, with `{pr_risk_main}` filled in |
+| `export` | the export folder. Read it with `mskit.corpus.Export` |
+| `keys` | the export's `index.csv`. `spec.key_rows()` gives its rows |
+| `out` | the build folder. Write everything there |
+
+**It writes:**
+
+- its own files, in any format: `table.csv` (key, then columns) for tables, one file per PR for graphs,
+  and so on;
+- `index.csv`, one row per export PR: `key`, `status` (`ok`, or why not) and `file`. Use
+  `mskit.outputs.write_index`;
+- `build.json` with `"status": "finished"`. Use `mskit.outputs.write_build`.
+
+**Folders.** The harness names the build folder `<builder>-<id>`, where `<id>` is a digest of:
+
+- the builder's code (its folder, READMEs left out);
+- the params;
+- the export's manifest.
+
+A change to any of them gives a new folder, so no build is ever stale. An unchanged build is reused.
+
+**A code structure** starts from `mskit.code`: `changed_files` and `MethodFinder` give each changed Java
+file's two versions, changed lines and changed methods ([data.md](data.md)). Its build must not drop PRs
+silently. A PR it cannot build gets a status in `index.csv`, and the experiment's `filter.covered_by` then
+keeps every model on the PRs it covers.
+
+## A model trainer
+
+**The spec:**
+
+| Key | Holds |
+|---|---|
+| `params`, `seed` | the cell's params and this run's seed |
+| `device` | the experiment's device (`auto`, `cpu`, `cuda`) |
+| `deterministic` | true: train deterministically where the library allows it |
+| `slice` | `slice.csv`: key, repo, pr, split, label, created_at, total_churn. `spec.slice_rows()` reads it |
+| `inputs` | the cell's inputs: `name`, `builder`, `dir` (the build folder). `spec.input()` gives the only one |
+| `export` | the export folder, if the model needs more than its inputs |
+| `out` | the run folder |
+
+**Rules:**
+
+- Fit on the slice's `train` PRs only. Choose anything else, such as early stopping or hyperparameters, on
+  `val`. Never on `test`.
+- Write `predictions.csv` (key, split, label, score) for every `val` and `test` PR of the slice. Train rows
+  are optional. Use `mskit.outputs.write_predictions`.
+- Write `run.json` with `"status": "finished"`. Use `mskit.outputs.write_run`, and pass the packages that
+  matter so their versions are recorded.
+- If the model reads code, also write `predictions_code_zeroed.csv`: the same PRs scored with the code
+  input zeroed, for the code-input check ([protocol.md](protocol.md)).
+
+**Checks.** The harness checks that every validation and test PR has a score and that the splits and labels
+match the slice. It refuses the run otherwise. It records a fingerprint of the model's code, params, seed,
+inputs and slice. A finished run with the same fingerprint is skipped. A finished run with a different one
+is refused until `--force`, so old and new results are never mixed.
+
+**Tables.** `mskit.tables.load_tables(spec)` joins every table input on the key. `matrix(rows, values)`
+gives the rows in the slice's order.
+
+## An experiment
+
+See [experiments/_template.toml](../experiments/_template.toml). The tables:
+
+| Table | Holds |
+|---|---|
+| top | `description`, `dataset`, `phase` (`selection` or `test`), `seeds`, `device` |
+| `[filter]` | `change = "resolved"`; `covered_by = [representations]`; `repos = ["owner/name"]` |
+| `[[representations]]` | `name`, `builder`, `params` |
+| `[[cells]]` | `name`, `model`, `inputs`, `params`, `role` (`reference` or `candidate`), `seeds`, `note` |
+| `[[imports]]` | `name`, `runs` (a run folder pattern with `{seed}`), `seeds`, `role`, `note`: runs made elsewhere, such as PR_Risk_Main's |
+| `[rule]` | `metric`, `min_gain`, `reps`, `bootstrap_seed`, `tolerance` |
+| `[expect]` | known test ROC-AUCs per cell, checked by `score` |
+
+`--limit N` on `train`, `run`, `score` and `status` gives a smoke slice of N PRs per split, in its own runs
+folder (`runs/<experiment>-limit<N>/`).

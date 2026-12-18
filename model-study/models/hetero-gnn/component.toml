@@ -1,0 +1,7 @@
+description = "Our heterogeneous PR GNN: PR_Risk_Main's graph_training/train_gnn.py on a prgraph build"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (CUDA PyTorch and PyG). Name it in local.toml
+
+[model]
+train = ["python", "train.py"]

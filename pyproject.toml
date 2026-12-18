@@ -5,7 +5,7 @@ line-length = 120
 target-version = "py311"
 # The report kit and report sources are copied from PR_Risk_Main and kept as they were written.
 extend-exclude = [".envs", "tools/report_kit", "cf-study/docs/methods-report/src"]
-src = ["cf-study", "cf-study/tests"]
+src = ["cf-study", "cf-study/tests", "model-study", "model-study/kit", "model-study/tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
@@ -15,8 +15,12 @@ select = ["E", "F", "I", "B", "UP"]
 "cf-study/cfstudy/protocol.py" = ["UP", "B905"]
 "cf-study/models/_template/*" = ["UP", "B905"]
 "cf-study/explainers/_template/*" = ["UP", "B905"]
+# The model-study kit and components run in component environments as old as Python 3.8.
+"model-study/kit/*" = ["UP", "B905"]
+"model-study/representations/*" = ["UP", "B905"]
+"model-study/models/*" = ["UP", "B905"]
 
 [tool.pytest.ini_options]
 addopts = "-q"
-testpaths = ["cf-study/tests"]
-pythonpath = ["cf-study"]
+testpaths = ["cf-study/tests", "model-study/tests"]
+pythonpath = ["cf-study", "model-study", "model-study/kit"]

@@ -1,0 +1,6 @@
+description = "Stored features as a table, by feature set (size, every column known at review, ...)"
+
+# No [env]: it needs only the standard library (Python 3.11 for tomllib), so it runs with the tooling interpreter.
+
+[representation]
+build = ["python", "build.py"]

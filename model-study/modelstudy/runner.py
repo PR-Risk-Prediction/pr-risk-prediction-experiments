@@ -1,0 +1,462 @@
+"""Export a corpus, build representations, cut the slice every model shares, train cells and import runs.
+
+Folders (local.toml [model-study] data and runs can move both):
+
+    data/<dataset>/export/                     the corpus export (mskit.exporter)
+    data/<dataset>/reps/<builder>-<id>/        one representation build; <id> names its builder code, params
+                                               and export, so a change makes a new build instead of a stale one
+    runs/<experiment>/slice.csv                the PRs every cell trains and is scored on
+    runs/<experiment>/<cell>/seed<N>/          one training run or one imported run
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from modelstudy import envs
+from modelstudy.config import (
+    REPO,
+    SPLITS,
+    Cell,
+    Component,
+    ConfigError,
+    Experiment,
+    Local,
+    Representation,
+    dataset_sources,
+)
+
+SLICE_FIELDS = ["key", "repo", "pr", "split", "label", "created_at", "total_churn"]
+
+
+# --------------------------------------------------------------------------- small helpers
+def digest_dir(*folders: Path) -> str:
+    """A digest of the code in these folders. READMEs and caches are left out, so editing docs rebuilds nothing."""
+    h = hashlib.sha256()
+    for folder in folders:
+        for path in sorted(p for p in Path(folder).rglob("*") if p.is_file()):
+            if "__pycache__" in path.parts or path.suffix in (".pyc", ".md") or path.name == "spec.json":
+                continue
+            h.update(path.relative_to(folder).as_posix().encode() + b"\0" + path.read_bytes() + b"\0")
+    return h.hexdigest()[:12]
+
+
+def digest_text(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def write_csv(path: Path, rows: list[dict], fields: list[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def read_json(path: Path) -> dict | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def repo_version() -> dict:
+    def git(*args):
+        try:
+            done = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, timeout=30)
+            return done.stdout.strip() if done.returncode == 0 else None
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+    changes = git("status", "--porcelain")
+    return {"commit": git("rev-parse", "HEAD"), "uncommitted_changes": bool(changes) if changes is not None else None}
+
+
+def run_logged(command: list[str], cwd: Path, env: dict, log: Path, echo=print) -> int:
+    """Run a component's command, copying its output to the console and to a log file."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(f"\n=== {datetime.now(UTC).isoformat(timespec='seconds')} {' '.join(command)}\n")
+        proc = subprocess.Popen(command, cwd=cwd, env=envs.child_env(env), stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        for line in proc.stdout:
+            f.write(line)
+            echo("  " + line.rstrip())
+        return proc.wait()
+
+
+# --------------------------------------------------------------------------- export
+def export_dir(local: Local, dataset: Component) -> Path:
+    return local.data_root / dataset.name / "export"
+
+
+def manifest_digest(local: Local, dataset: Component) -> str:
+    path = export_dir(local, dataset) / "manifest.json"
+    if not path.is_file():
+        raise ConfigError(f"{dataset.name} has no export yet. Make it with: python -m modelstudy export {dataset.name}")
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+
+
+def export_dataset(dataset: Component, local: Local, limit: int | None = None, repos: list[str] | None = None,
+                   force: bool = False, dry_run: bool = False, echo=print) -> Path:
+    sources = dataset_sources(dataset, local)
+    if repos:
+        unknown = set(repos) - {s.repo for s in sources}
+        if unknown:
+            raise ConfigError(f"{dataset.name} has no repositories {sorted(unknown)}")
+        sources = [s for s in sources if s.repo in repos]
+    out = export_dir(local, dataset)
+    if (out / "manifest.json").is_file() and not force and not dry_run:
+        raise ConfigError(f"{out} holds an export already. Pass --force to replace it (every build of it is redone).")
+    for source in sources:
+        for path, what in ((source.splits, "split folder"), (source.clone, "clone")):
+            if not path.is_dir():
+                raise ConfigError(f"{source.repo}: the {what} {path} does not exist. Set it in local.toml "
+                                  f"[model-study.datasets.{dataset.name}].")
+    partial = out.with_name("export.partial")
+    spec = {"kind": "export", "dataset": dataset.name, "limit": limit,
+            "max_blob_bytes": dataset.section.get("max_blob_bytes", 1_000_000),
+            "sources": [{"repo": s.repo, "db": s.db, "splits": str(s.splits), "clone": str(s.clone)} for s in sources],
+            "out": str(partial)}
+    launch = envs.launch(dataset, local)
+    command = launch.command(["python", "-m", dataset.section.get("exporter", "mskit.exporter"),
+                              "--spec", str(partial / "spec.json")])
+    echo(f"{dataset.name}: exporting {', '.join(s.repo for s in sources)}"
+         + (f", {limit} PRs per repository" if limit else "") + f" into {out}")
+    if dry_run:
+        echo("  " + " ".join(command))
+        return out
+    if partial.exists():
+        shutil.rmtree(partial)
+    partial.mkdir(parents=True)
+    (partial / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
+    code = run_logged(command, dataset.dir, launch.env, partial / "export.log", echo)
+    if code or not (partial / "manifest.json").is_file():
+        raise ConfigError(f"the export failed (exit code {code}). Its log is {partial / 'export.log'}")
+    if out.exists():
+        shutil.rmtree(out)
+    partial.rename(out)
+    echo(f"export written to {out}")
+    return out
+
+
+# --------------------------------------------------------------------------- representations
+def build_identity(rep: Representation, local: Local, dataset: Component) -> dict:
+    return {"builder": rep.builder.name, "params": rep.params, "code": digest_dir(rep.builder.dir),
+            "export": manifest_digest(local, dataset)}
+
+
+def build_dir(rep: Representation, local: Local, dataset: Component) -> Path:
+    identity = build_identity(rep, local, dataset)
+    return local.data_root / dataset.name / "reps" / f"{rep.builder.name}-{digest_text(identity)}"
+
+
+def build_folders(experiment: Experiment, local: Local) -> dict[str, Path]:
+    """name -> the folder each representation's build has, or will have."""
+    return {name: build_dir(rep, local, experiment.dataset) for name, rep in experiment.representations.items()}
+
+
+def is_built(folder: Path) -> bool:
+    info = read_json(folder / "build.json") or {}
+    return info.get("status") == "finished" and "identity" in info and (folder / "index.csv").is_file()
+
+
+def build(experiment: Experiment, local: Local, only: list[str] | None = None, force: bool = False,
+          dry_run: bool = False, echo=print) -> dict[str, Path]:
+    """Build the experiment's representations that are missing. Returns name -> build folder."""
+    folders = {}
+    export = export_dir(local, experiment.dataset)
+    for name, rep in experiment.representations.items():
+        folder = build_dir(rep, local, experiment.dataset)
+        folders[name] = folder
+        if only and name not in only:
+            continue
+        if is_built(folder) and not force:
+            echo(f"{name}: built already ({folder.name})")
+            continue
+        launch = envs.launch(rep.builder, local)
+        command = launch.command(rep.builder.command()) + ["--spec", str(folder / "spec.json")]
+        echo(f"{name}: building with {rep.builder.ref} into {folder}")
+        if dry_run:
+            echo("  " + " ".join(command))
+            continue
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(parents=True)
+        identity = build_identity(rep, local, experiment.dataset)
+        spec = {"kind": "build", "representation": name, "builder": rep.builder.name, "params": rep.params,
+                "dataset": experiment.dataset.name, "export": str(export), "keys": str(export / "index.csv"),
+                "out": str(folder)}
+        (folder / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
+        started = time.time()
+        code = run_logged(command, rep.builder.dir, launch.env, folder / "build.log", echo)
+        info = read_json(folder / "build.json") or {}
+        if code or info.get("status") != "finished" or not (folder / "index.csv").is_file():
+            raise ConfigError(f"{name}: the build failed (exit code {code}). Its log is {folder / 'build.log'}")
+        info.update({"identity": identity, "representation": name, "harness_seconds": round(time.time() - started, 1),
+                     "experiments_repo": repo_version()})
+        (folder / "build.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+        echo(f"{name}: built {info.get('counts')}")
+    return folders
+
+
+def coverage(folder: Path) -> dict[str, str]:
+    """key -> status of one build's index.csv."""
+    return {row["key"]: row["status"] for row in read_csv(folder / "index.csv")}
+
+
+# --------------------------------------------------------------------------- the slice
+def runs_dir(experiment: Experiment, local: Local, limit: int | None = None) -> Path:
+    return local.runs_root / (experiment.name + (f"-limit{limit}" if limit else ""))
+
+
+def even_sample(rows: list[dict], limit: int) -> list[dict]:
+    if limit >= len(rows):
+        return rows
+    step = len(rows) / limit
+    return [rows[int(i * step)] for i in range(limit)]
+
+
+def make_slice(experiment: Experiment, local: Local, folders: dict[str, Path], limit: int | None = None,
+               echo=print) -> tuple[list[dict], dict]:
+    """The PRs every cell sees: the export's split, minus the experiment's filter. Writes slice.csv."""
+    rows = read_csv(export_dir(local, experiment.dataset) / "index.csv")
+    report = {"export": len(rows)}
+    flt = experiment.filter
+    if flt.get("repos"):
+        rows = [r for r in rows if r["repo"] in flt["repos"]]
+        report["after repos"] = len(rows)
+    if flt.get("change", "any") == "resolved":
+        rows = [r for r in rows if r["change_status"] == "ok"]
+        report["after change resolved"] = len(rows)
+    for name in flt.get("covered_by", []):
+        folder = folders[name]
+        if not is_built(folder):
+            raise ConfigError(f"{name} is not built yet: python -m modelstudy build {experiment.path.name}")
+        ok = {k for k, status in coverage(folder).items() if status == "ok"}
+        rows = [r for r in rows if r["key"] in ok]
+        report[f"after covered by {name}"] = len(rows)
+    if limit:
+        rows = [r for split in SPLITS for r in even_sample([r for r in rows if r["split"] == split], limit)]
+        report[f"limit {limit} per split"] = len(rows)
+    report["by split"] = {s: sum(1 for r in rows if r["split"] == s) for s in SPLITS}
+    if not all(report["by split"][s] for s in ("val", "test")):
+        raise ConfigError(f"the slice has no validation or no test PRs: {report}")
+    out = runs_dir(experiment, local, limit)
+    write_csv(out / "slice.csv", rows, SLICE_FIELDS)
+    (out / "slice.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    echo("slice: " + ", ".join(f"{k} {v}" for k, v in report.items()))
+    return rows, report
+
+
+def slice_digest(rows: list[dict]) -> str:
+    return digest_text([(r["key"], r["split"], r["label"]) for r in rows])
+
+
+# --------------------------------------------------------------------------- checking a run's predictions
+def check_predictions(path: Path, rows: list[dict]) -> list[str]:
+    """What is wrong with predictions.csv against the slice: missing PRs, wrong splits or labels."""
+    if not path.is_file():
+        return [f"{path} does not exist"]
+    found = {r["key"]: r for r in read_csv(path)}
+    problems = []
+    for row in rows:
+        if row["split"] not in ("val", "test"):
+            continue
+        got = found.get(row["key"])
+        if got is None:
+            problems.append(f"{row['key']} ({row['split']}) has no score")
+        elif got["split"] != row["split"] or int(got["label"]) != int(row["label"]):
+            problems.append(f"{row['key']}: split {got['split']} and label {got['label']}, "
+                            f"the slice says {row['split']} and {row['label']}")
+        else:
+            try:
+                float(got["score"])
+            except ValueError:
+                problems.append(f"{row['key']}: the score {got['score']!r} is not a number")
+    return problems
+
+
+def summarise_problems(problems: list[str], limit: int = 5) -> str:
+    more = f" (and {len(problems) - limit} more)" if len(problems) > limit else ""
+    return "; ".join(problems[:limit]) + more
+
+
+# --------------------------------------------------------------------------- imports
+def convert_predictions(source: Path, dataset_repos: list[str]) -> list[dict]:
+    """PR_Risk_Main's predictions.csv (split, pr_number, label, prob_buggy[, repo]) as key, split, label, score."""
+    path = source / "predictions.csv" if source.is_dir() else source
+    if not path.is_file():
+        raise ConfigError(f"{path} does not exist")
+    rows = read_csv(path)
+    if rows and "key" in rows[0]:
+        return rows
+    out = []
+    for row in rows:
+        repo = row.get("repo")
+        if not repo:
+            if len(dataset_repos) != 1:
+                raise ConfigError(f"{path} has no repo column, and the dataset holds several repositories")
+            repo = dataset_repos[0]
+        out.append({"key": f"{repo}#{int(row['pr_number'])}", "split": row["split"], "label": row["label"],
+                    "score": row["prob_buggy"]})
+    return out
+
+
+def import_run(experiment: Experiment, cell: Cell, seed: int, source: Path, rows: list[dict], local: Local,
+               limit: int | None = None) -> Path:
+    out = runs_dir(experiment, local, limit) / cell.name / f"seed{seed}"
+    converted = convert_predictions(source, experiment.dataset.section["repos"])
+    out.mkdir(parents=True, exist_ok=True)
+    write_csv(out / "predictions.csv", converted, ["key", "split", "label", "score"])
+    problems = check_predictions(out / "predictions.csv", rows)
+    if problems:
+        raise ConfigError(f"{cell.name} seed {seed}, imported from {source}: {summarise_problems(problems)}. "
+                          "Add a filter so the slice holds only PRs this run scored.")
+    source_info = read_json(source / "run.json") if source.is_dir() else None
+    (out / "run.json").write_text(json.dumps({
+        "status": "finished", "imported_from": str(source), "seed": seed,
+        "source_run": {k: source_info.get(k) for k in ("git_sha", "seed", "best_epoch", "args", "model_config")
+                       if k in source_info} if source_info else None,
+        "harness": {"fingerprint": digest_text(["import", str(source), slice_digest(rows)]),
+                    "imported_at": datetime.now(UTC).isoformat(timespec="seconds")},
+    }, indent=2, default=str), encoding="utf-8")
+    return out
+
+
+# --------------------------------------------------------------------------- training
+def fingerprint(cell: Cell, seed: int, rows: list[dict], folders: dict[str, Path], experiment: Experiment) -> str:
+    return digest_text({"model": cell.model.name, "code": digest_dir(cell.model.dir), "params": cell.params,
+                        "seed": seed, "inputs": [folders[name].name for name in cell.inputs],
+                        "slice": slice_digest(rows), "device": experiment.device})
+
+
+def run_state(out: Path, wanted: str) -> str:
+    info = read_json(out / "run.json") or {}
+    if info.get("status") != "finished":
+        return "missing"
+    return "done" if info.get("harness", {}).get("fingerprint") == wanted else "stale"
+
+
+def train(experiment: Experiment, local: Local, only: list[str] | None = None, force: bool = False,
+          dry_run: bool = False, limit: int | None = None, echo=print) -> list[str]:
+    """Train the experiment's cells and import its runs. Returns the runs that failed."""
+    folders = build_folders(experiment, local)
+    for name, folder in folders.items():
+        if not is_built(folder) and not dry_run:
+            raise ConfigError(f"{name} is not built yet: python -m modelstudy build {experiment.path.name}")
+    if dry_run and not all(is_built(f) for f in folders.values()):
+        echo("some representations are not built yet, so the slice cannot be cut. Build first.")
+        return []
+    rows, _ = make_slice(experiment, local, folders, limit, echo)
+    root = runs_dir(experiment, local, limit)
+    export = export_dir(local, experiment.dataset)
+    failed = []
+    for cell in experiment.cells:
+        if only and cell.name not in only:
+            continue
+        for seed in cell.seeds:
+            out = root / cell.name / f"seed{seed}"
+            if cell.is_import:
+                source = Path(cell.imported.format(seed=seed))
+                echo(f"{cell.name} seed {seed}: importing {source}")
+                if not dry_run:
+                    try:
+                        import_run(experiment, cell, seed, source, rows, local, limit)
+                    except ConfigError as exc:
+                        echo(f"  failed: {exc}")
+                        failed.append(f"{cell.name}/seed{seed}")
+                continue
+            wanted = fingerprint(cell, seed, rows, folders, experiment)
+            state = run_state(out, wanted)
+            if state == "done" and not force:
+                echo(f"{cell.name} seed {seed}: done already")
+                continue
+            if state == "stale" and not force:
+                echo(f"{cell.name} seed {seed}: its code, params, inputs or slice changed since it ran. "
+                     "Rerun it with --force, or keep the old result by restoring them.")
+                failed.append(f"{cell.name}/seed{seed}")
+                continue
+            launch = envs.launch(cell.model, local)
+            command = launch.command(cell.model.command()) + ["--spec", str(out / "spec.json")]
+            echo(f"{cell.name} seed {seed}: training {cell.model.ref} on {', '.join(cell.inputs)}")
+            if dry_run:
+                echo("  " + " ".join(command))
+                continue
+            if out.exists():
+                shutil.rmtree(out)
+            out.mkdir(parents=True)
+            spec = {"kind": "train", "experiment": experiment.name, "cell": cell.name, "model": cell.model.name,
+                    "params": cell.params, "seed": seed, "device": experiment.device, "deterministic": True,
+                    "dataset": experiment.dataset.name, "export": str(export), "slice": str(root / "slice.csv"),
+                    "inputs": [{"name": n, "builder": experiment.representations[n].builder.name,
+                                "dir": str(folders[n])} for n in cell.inputs],
+                    "out": str(out)}
+            (out / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
+            started = time.time()
+            code = run_logged(command, cell.model.dir, launch.env, out / "train.log", echo)
+            info = read_json(out / "run.json") or {}
+            problems = check_predictions(out / "predictions.csv", rows)
+            if code or info.get("status") != "finished" or problems:
+                echo(f"  failed (exit code {code}): {summarise_problems(problems) or 'no finished run.json'}. "
+                     f"Log: {out / 'train.log'}")
+                if info:
+                    info["status"] = "failed"
+                    (out / "run.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+                failed.append(f"{cell.name}/seed{seed}")
+                continue
+            info["harness"] = {"fingerprint": wanted, "seconds": round(time.time() - started, 1),
+                               "inputs": {n: folders[n].name for n in cell.inputs},
+                               "experiments_repo": repo_version(), "python": sys.version.split()[0]}
+            (out / "run.json").write_text(json.dumps(info, indent=2, default=str), encoding="utf-8")
+            echo(f"  finished in {time.time() - started:.0f} s")
+    return failed
+
+
+# --------------------------------------------------------------------------- status
+def status(experiment: Experiment, local: Local, limit: int | None = None, echo=print) -> None:
+    export = export_dir(local, experiment.dataset)
+    manifest = read_json(export / "manifest.json")
+    if manifest:
+        counts = manifest.get("counts", {})
+        echo(f"export   {export}: {counts.get('prs')} PRs, change {counts.get('by_change_status')}, "
+             f"made {manifest.get('created')}")
+    else:
+        echo(f"export   missing: python -m modelstudy export {experiment.dataset.name}")
+        return
+    folders = build_folders(experiment, local)
+    for name, folder in folders.items():
+        if is_built(folder):
+            statuses: dict[str, int] = {}
+            for value in coverage(folder).values():
+                statuses[value] = statuses.get(value, 0) + 1
+            echo(f"build    {name}: {folder.name}, {statuses}")
+        else:
+            echo(f"build    {name}: not built")
+    root = runs_dir(experiment, local, limit)
+    slice_path = root / "slice.csv"
+    rows = read_csv(slice_path) if slice_path.is_file() else None
+    if rows is None:
+        echo("slice    not cut yet (train cuts it)")
+    for cell in experiment.cells:
+        states = []
+        for seed in cell.seeds:
+            out = root / cell.name / f"seed{seed}"
+            if cell.is_import or rows is None:
+                info = read_json(out / "run.json") or {}
+                states.append(f"{seed}:{'done' if info.get('status') == 'finished' else 'missing'}")
+            else:
+                states.append(f"{seed}:{run_state(out, fingerprint(cell, seed, rows, folders, experiment))}")
+        echo(f"{'import' if cell.is_import else 'cell'}     {cell.name} ({cell.role}): {' '.join(states)}")

@@ -1,0 +1,10 @@
+description = "Six repositories of the prrisk_* corpus with config E's splits (24,874 PRs). On the server"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv: pymongo and the graph-building code. Name it in local.toml
+
+[dataset]
+repos = ["apache/kafka", "apache/camel", "apache/flink", "apache/beam", "apache/hbase", "apache/hadoop"]
+db = "prrisk_{name}"
+splits = "{pr_risk_main}/study/splits_prrisk/{owner}_{name}"
+clone = "{pr_risk_main}/repos/{name}"

@@ -1,0 +1,10 @@
+description = "Kafka PRs of Stages 1 and 2: prism_kafka_test with the frozen split (4,399 PRs). On the laptop"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv: pymongo and the graph-building code. Name it in local.toml
+
+[dataset]
+repos = ["apache/kafka"]
+db = "prism_{name}_test"
+splits = "{pr_risk_main}/study/splits/{owner}_{name}"
+clone = "{pr_risk_main}/repos/kafka_repo"

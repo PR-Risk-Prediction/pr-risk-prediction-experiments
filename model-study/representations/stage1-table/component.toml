@@ -1,0 +1,7 @@
+description = "The 41 inputs of our GNN, flattened from PR_Risk_Main graphs exactly as Stage 1's S2 did"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (numpy, and study/s2_tabular.py's imports). Name it in local.toml
+
+[representation]
+build = ["python", "build.py"]

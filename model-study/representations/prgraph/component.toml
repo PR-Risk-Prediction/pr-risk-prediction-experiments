@@ -1,0 +1,6 @@
+description = "Graphs PR_Risk_Main already built (A, B, S9, E): a pointer and their build records, no rebuild"
+
+# No [env]: it only checks files, with the standard library.
+
+[representation]
+build = ["python", "build.py"]

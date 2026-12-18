@@ -1,0 +1,66 @@
+# A template: one candidate against the references, on validation only. Copy it, rename it, and change the
+# candidate. Keep the references: the rule compares every candidate with all of them.
+#
+#   python -m modelstudy run experiments/<file>.toml       build what is missing, then train
+#   python -m modelstudy score experiments/<file>.toml     validation numbers and the decision
+#
+# When the rule selects a candidate, freeze the experiment, set phase = "test" and seeds = [42, 43, 44, 45, 46],
+# train again and score: that is the one time the test split is read (docs/protocol.md).
+description = "Template: does XGBoost on every feature known at review beat the references? (a feature revisit)"
+dataset = "prism-kafka"
+phase = "selection"     # "selection" reads validation only; "test" also reads the test split
+seeds = [42, 43, 44]    # selection uses three seeds
+
+[filter]
+change = "any"                  # "resolved" keeps PRs whose real change the clone could resolve
+covered_by = ["stage1-41"]      # PRs every input covers, so every cell sees the same PRs
+
+[[representations]]
+name = "stage1-41"
+builder = "stage1-table"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_A" }
+
+[[representations]]
+name = "size"
+builder = "table"
+params = { features = "size" }
+
+[[representations]]
+name = "review"
+builder = "table"
+params = { features = "review" }
+
+[[cells]]
+name = "size-only"
+model = "logreg"
+inputs = ["size"]
+role = "reference"
+seeds = [42]                    # deterministic: one seed is enough
+
+[[cells]]
+name = "lr-41"
+model = "logreg"
+inputs = ["stage1-41"]
+role = "reference"
+seeds = [42]
+
+[[cells]]
+name = "xgb-41"
+model = "xgboost"
+inputs = ["stage1-41"]
+role = "reference"
+
+[[imports]]
+name = "gnn-A"
+runs = "{pr_risk_main}/study/outputs/gnn/A/full/seed{seed}"
+role = "reference"
+
+[[cells]]
+name = "xgb-review"
+model = "xgboost"
+inputs = ["review"]
+role = "candidate"              # list candidates in the tie order: fewer parameters, then fewer node types
+
+[rule]
+metric = "roc_auc"
+min_gain = 0.02

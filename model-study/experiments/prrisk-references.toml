@@ -1,0 +1,45 @@
+# The baseline table of the six repositories: every structure experiment on prrisk cites these references.
+# Their test numbers are read once, here; candidates are chosen on validation (docs/protocol.md).
+description = "References on the six repositories: size-only, logistic regression and XGBoost on the 41 inputs, and config E"
+dataset = "prrisk"
+phase = "test"
+seeds = [42]
+
+[filter]
+covered_by = ["stage1-41-E"]    # PRs with a config E graph that has file nodes
+
+[[representations]]
+name = "stage1-41-E"
+builder = "stage1-table"
+params = { graphs = "{pr_risk_main}/study/graphs/prrisk_E" }
+
+[[representations]]
+name = "size"
+builder = "table"
+params = { features = "size" }
+
+[[cells]]
+name = "size-only"
+model = "logreg"
+inputs = ["size"]
+role = "reference"
+
+[[cells]]
+name = "lr-41"
+model = "logreg"
+inputs = ["stage1-41-E"]
+role = "reference"
+note = "the 41 numbers of the E graphs (commit and file sizes log-scaled)"
+
+[[cells]]
+name = "xgb-41"
+model = "xgboost"
+inputs = ["stage1-41-E"]
+role = "reference"
+seeds = [42, 43, 44, 45, 46]
+
+[[imports]]
+name = "gnn-E"
+runs = "{pr_risk_main}/study/outputs/gnn/E/full/seed{seed}"
+seeds = [42, 43, 44, 45, 46]
+note = "config E, the seniors' code-embedding model on six repositories (run_gnn.py --config E)"

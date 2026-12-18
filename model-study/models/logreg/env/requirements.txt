@@ -1,0 +1,4 @@
+# The versions in PR_Risk_Main's .venv on 2026-12-18, which reproduced Stage 1. Used only when local.toml
+# gives this component manager = "venv".
+numpy==2.4.6
+scikit-learn==1.9.0

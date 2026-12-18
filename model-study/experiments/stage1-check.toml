@@ -1,0 +1,62 @@
+# Reproduce Stage 1's test numbers on Kafka. If these pass, the export, the slice, the models and the scoring
+# agree with PR_Risk_Main's study/s2_tabular.py and study/evaluate.py, and every later experiment can trust them.
+description = "Reproduce Stage 1's Kafka test ROC-AUC: size-only, logistic regression and XGBoost on the 41 inputs, GNNs A and B"
+dataset = "prism-kafka"
+phase = "test"          # a reproduction check: its test numbers are Stage 1's published ones
+seeds = [42]
+
+[filter]
+covered_by = ["stage1-41"]      # S2 left out PRs whose graph has no file nodes
+
+[[representations]]
+name = "stage1-41"
+builder = "stage1-table"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_A" }
+
+[[representations]]
+name = "size"
+builder = "table"
+params = { features = "size" }
+
+[[cells]]
+name = "size-only"
+model = "logreg"
+inputs = ["size"]
+role = "reference"
+note = "churn, stored files and commits, signed log"
+
+[[cells]]
+name = "lr-41"
+model = "logreg"
+inputs = ["stage1-41"]
+role = "reference"
+
+[[cells]]
+name = "xgb-41"
+model = "xgboost"
+inputs = ["stage1-41"]
+role = "reference"
+seeds = [42, 43, 44, 45, 46]
+
+[[imports]]
+name = "gnn-A"
+runs = "{pr_risk_main}/study/outputs/gnn/A/full/seed{seed}"
+seeds = [42, 43, 44, 45, 46]
+note = "Stage 1 model A, trained by study/run_gnn.py"
+
+[[imports]]
+name = "gnn-B"
+runs = "{pr_risk_main}/study/outputs/gnn/B/full/seed{seed}"
+seeds = [42, 43, 44, 45, 46]
+note = "Stage 1 model B, trained by study/run_gnn.py"
+
+# Stage 1's study/outputs/summary.json, test ROC-AUC averaged over seeds.
+[expect]
+"size-only" = 0.734359
+"lr-41" = 0.75761
+"xgb-41" = 0.748149
+"gnn-A" = 0.736206
+"gnn-B" = 0.737874
+
+[rule]
+tolerance = 0.0001
