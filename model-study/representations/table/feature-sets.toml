@@ -1,0 +1,23 @@
+# Named feature sets for the table builder. A set either lists its columns, or selects them from the export's
+# columns.json by when they are known (known_at), by whether they describe the process (process) and by
+# whether their tag is a judgement the team has not confirmed (uncertain). Only numbers and booleans are kept.
+# Columns known only at merge or later (known_at "merge" or "later") leak the outcome: never select them in a
+# model meant to run at review, unless the experiment is about that leak.
+
+[size]
+note = "Stage 1's size-only model: churn, the stored file count and the commits (study/s2_tabular.py)"
+columns = ["total_churn", "stored_files", "num_commits"]
+
+[review]
+note = "every number known while the PR is under review"
+known_at = ["review"]
+
+[review_no_process]
+note = "every number known at review that describes the change itself, not its author, timing, text or intent"
+known_at = ["review"]
+process = false
+
+[review_confirmed]
+note = "every number known at review whose tag is not a judgement call"
+known_at = ["review"]
+uncertain = false

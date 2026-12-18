@@ -1,0 +1,6 @@
+description = "The smallest working builder: one column of the export's index as a table. Copy it to start"
+
+# No [env]: it needs only the standard library, so it runs with the tooling interpreter.
+
+[representation]
+build = ["python", "build.py"]

@@ -1,0 +1,6 @@
+description = "Ranks PRs by one column of a table, with no training. The smallest working model; copy it to start"
+
+# No [env]: it needs only the standard library, so it runs with the tooling interpreter.
+
+[model]
+train = ["python", "train.py"]

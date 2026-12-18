@@ -1,0 +1,33 @@
+# A quick check that the GNN path works on this machine: config E's model on the Kafka dev graphs, one epoch.
+#   python -m modelstudy run experiments/gnn-smoke.toml --limit 100
+#   python -m modelstudy score experiments/gnn-smoke.toml --limit 100
+description = "Smoke check of the hetero-gnn path: config E's model on kafka_E graphs, one epoch"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42]
+
+[filter]
+covered_by = ["graphs-E"]
+
+[[representations]]
+name = "graphs-E"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "size"
+builder = "table"
+params = { features = "size" }
+
+[[cells]]
+name = "size-only"
+model = "logreg"
+inputs = ["size"]
+role = "reference"
+
+[[cells]]
+name = "gnn-E"
+model = "hetero-gnn"
+inputs = ["graphs-E"]
+role = "candidate"
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers", epochs = 1 }

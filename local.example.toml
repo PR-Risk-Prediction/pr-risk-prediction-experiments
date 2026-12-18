@@ -42,3 +42,36 @@ python = "../PR_Risk_Main/.venv/Scripts/python.exe"     # Linux: "../PR_Risk_Mai
 # [components."explainers/mlm-edits-text"]
 # manager = "external"
 # python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+
+# ---------------------------------------------------------------------------------------------------------
+# model-study (model-study/README.md). [paths], [python], [java], [tools] and [env_vars] above are shared.
+
+[model-study]
+# Where exports and builds go, and where runs go. Default: model-study/data and model-study/runs. Point them
+# at a bigger disk if needed, for example on the department server:
+# data = "/disk2/cse_g2/model-study/data"
+# runs = "/disk2/cse_g2/model-study/runs"
+
+# Components that run in PR_Risk_Main's environment (manager = "external"). On Linux the interpreter is
+# "../PR_Risk_Main/.venv/bin/python".
+[model-study.components."datasets/prism-kafka"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."datasets/prrisk"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."representations/stage1-table"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."models/logreg"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."models/xgboost"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."models/hetero-gnn"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+
+# A dataset's patterns for this machine, when its clones or splits are elsewhere:
+# [model-study.datasets.prrisk]
+# clone = "/home/cse_g2/FYP_PR_Risk/PR_Risk_Main/repos/{name}"
+# clones = { kafka = "/home/cse_g2/FYP_PR_Risk/PR_Risk_Main/repos/kafka_repo" }
+
+# Tools for code structures, reported by python -m modelstudy check --tools:
+# [tools]
+# joern = "C:/tools/joern-cli"

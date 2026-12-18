@@ -1,0 +1,8 @@
+description = "Stage 1's logistic regression on tables: signed log, standardised, class-balanced"
+
+[env]
+manager = "external"            # PR_Risk_Main's .venv by default, the versions Stage 1 ran with
+requirements = "env/requirements.txt"   # for manager = "venv" in local.toml, on a machine without it
+
+[model]
+train = ["python", "train.py"]

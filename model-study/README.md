@@ -1,0 +1,113 @@
+# model-study: data models and structures for PR risk
+
+This area is where we try other ways to represent a pull request and other model structures, and judge
+them fairly against the model we have. A candidate can be:
+
+- a different code graph: an AST replaced by a PDG or a DFG, or a CFG;
+- a different PR graph, with other node or edge types;
+- a non-graph model: a table of features, token sequences, or a pretrained code model;
+- a revised feature set.
+
+Every candidate is trained on the same PRs and splits, scored the same way and judged by one fixed rule. The
+structure that wins goes to [cf-study](../cf-study/), where the counterfactual methods are run on it
+([docs/to-cf-study.md](docs/to-cf-study.md)).
+
+## Why it is built this way
+
+Stage 2 found that the AST nodes add nothing: removing them changed the Kafka test ROC-AUC by -0.001.
+The finding is broader than the AST, though, and the area is built around three lessons:
+
+1. **Simple references in every comparison.**
+   - No code-aware GNN has beaten logistic regression on the flattened inputs: 0.758 in Stage 1, 0.757 in
+     Stage 2.
+   - None has beaten Stage 1's GNN without process inputs either (0.758).
+   - Size alone gets 0.734.
+
+   A new structure only counts if it beats all of these.
+2. **Check that the model reads its code input.** Config E's model ignores code. Zeroing every file's code
+   embedding flipped 0 of 313 flagged PRs. A model like that cannot be explained by code edits, whatever its
+   AUC. Each code-aware candidate reports how its scores move when its code input is zeroed.
+3. **Only use what is known at review.**
+   - Some of ML_Features' 132 columns are known only after merge, such as time to merge.
+   - Others describe the author or the issue as they are today, such as followers or the issue's
+     resolution.
+   - The stored author bug counts use labels found later.
+
+   The export tags every column with when it is known, and feature sets use only those known at review.
+
+## How it fits together
+
+```
+datasets/<corpus>/            where the PRs are: MongoDB, the split files, the git clones
+      |  python -m modelstudy export <corpus>
+      v
+data/<corpus>/export/         every PR once: features, text, commits, the real change, both versions of
+      |                       every changed file (docs/data.md)
+      |  python -m modelstudy build experiments/<x>.toml
+      v
+representations/<builder>/  -> data/<corpus>/reps/<builder>-<id>/     a table, graphs, sequences, ...
+      |  python -m modelstudy train experiments/<x>.toml
+      v
+models/<model>/             -> runs/<x>/<cell>/seed<N>/predictions.csv
+      |  python -m modelstudy score experiments/<x>.toml
+      v
+runs/<x>/scores/summary.md    every run scored the same way, and the rule's decision (docs/protocol.md)
+```
+
+The harness (`modelstudy/`) runs in the repository's tooling environment and needs only the standard
+library. Each component runs in its own environment, as in cf-study. The ones that reuse PR_Risk_Main's code
+run in its `.venv`. The kit (`kit/mskit/`) is what components share: reading the spec and the export,
+writing outputs, and the code base every code structure starts from (`mskit/code.py`: changed files, lines
+and methods).
+
+## Folders
+
+| Folder | What it holds |
+|---|---|
+| [modelstudy/](modelstudy/) | the harness: settings, environments, export, builds, the slice, training, scoring |
+| [kit/mskit/](kit/mskit/) | shared by components: spec, export reader, outputs, tables, code base, column tags, the exporter |
+| [datasets/](datasets/) | `prism-kafka` (laptop, Stages 1 and 2) and `prrisk` (server, six repositories) |
+| [representations/](representations/) | builders: `table`, `stage1-table`, `prgraph`, `_template` |
+| [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
+| [experiments/](experiments/) | `stage1-check`, `prrisk-references`, `gnn-smoke`, `_template` |
+| [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md) |
+| [tests/](tests/) | run with `python -m pytest` from the repository root |
+| `data/`, `runs/` | exports, builds and runs. Not committed |
+
+## Quick start (laptop, Kafka)
+
+From `model-study/`, with the tooling environment's Python and `local.toml` set up (the repository
+README, and the `[model-study]` part of `local.example.toml`):
+
+```bash
+python -m modelstudy list                                   # components and their environments
+python -m modelstudy check --tools                          # files valid; git, Java, Joern, PR_Risk_Main
+python -m modelstudy export prism-kafka                     # about 17 minutes, 320 MB
+python -m modelstudy run experiments/stage1-check.toml      # builds and trains in about 3 minutes
+python -m modelstudy score experiments/stage1-check.toml    # must match Stage 1's test table
+```
+
+On the department server the corpus is `prrisk`, and `experiments/prrisk-references.toml` gives the
+reference table for the six repositories (`datasets/prrisk/README.md`).
+
+## Adding a structure
+
+1. Write a builder in `representations/` that turns the export into your structure. Start from `_template`,
+   and from `mskit/code.py` for anything built from code.
+2. Write a trainer in `models/`, or reuse one.
+3. Copy `experiments/_template.toml`. Keep its references, add your candidate, `run`, then `score`. The
+   rule decides on validation. Test is read once, for a frozen finalist.
+
+[docs/components.md](docs/components.md) has the contract for builders and trainers.
+
+## State on 18 December 2026
+
+| Part | State |
+|---|---|
+| harness, kit, templates, tests | done. 190 tests in the repository pass |
+| Kafka export (`prism-kafka`) | done: 4,399 PRs, 4,395 with a resolved change, matched to MongoDB and git |
+| Stage 1 reproduction (`stage1-check`) | passes: all five test ROC-AUCs, and the other Stage 1 measures, match |
+| GNN path (`gnn-smoke`) | works: config E's model trains through the wrapper |
+| changed methods (`mskit/code.py`) | agrees with S9's method nodes on 99.3% of them (200 PRs, [docs/data.md](docs/data.md)) |
+| six-repository export and references | commands ready, run on the server |
+| new structures (PDG, DFG, ...) | the next experiments |
