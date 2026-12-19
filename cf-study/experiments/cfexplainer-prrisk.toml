@@ -1,0 +1,15 @@
+# CFExplainer on every test PR of the six-repository model (config E, seed 42); the flagged ones (1,804) are
+# explained, with the settings of cfexplainer-kafka-dev.
+name = "cfexplainer-prrisk"
+dataset = "prrisk"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "cfexplainer"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E/full/seed42"
+options = { db_name = "prrisk_{name}" }
+explainer = "cfexplainer"
+params = { alpha = 0.5, lr = 0.05, epochs = 800, max_edits = 8, seed = 0 }

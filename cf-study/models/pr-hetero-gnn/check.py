@@ -323,13 +323,16 @@ def main() -> int:
     parser.add_argument("--instances", default=str(STUDY / "data" / "prism-kafka" / "instances.jsonl"))
     parser.add_argument("--graph-dir", default=None)
     parser.add_argument("--repos-dir", default=None)
+    parser.add_argument("--db-name", default=None,
+                        help='the MongoDB of the PRs\' ML_Features, for the text view, e.g. "prrisk_{name}"')
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--limit", type=int, default=50)
     parser.add_argument("--tolerance", type=float, default=1e-5)
     args = parser.parse_args()
 
     options = {"device": args.device, **({"graph_dir": args.graph_dir} if args.graph_dir else {}),
-               **({"repos_dir": args.repos_dir} if args.repos_dir else {})}
+               **({"repos_dir": args.repos_dir} if args.repos_dir else {}),
+               **({"db_name": args.db_name} if args.db_name else {})}
     model = LocalModel(str(HERE / "api.py"), str(args.run), args.instances, options)
     info = model.info()
     print(f"run {info['run']}, threshold {info['threshold']:.4f}, views {info['views']}, graphs {info['graph_dir']}")

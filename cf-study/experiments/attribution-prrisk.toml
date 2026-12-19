@@ -1,0 +1,23 @@
+# LIME and KernelSHAP on every test PR of the six-repository model (config E, seed 42), flagged or not
+# (4,973), with the settings of attribution-kafka.
+name = "attribution-prrisk"
+dataset = "prrisk"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "kernel-shap"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E/full/seed42"
+options = { db_name = "prrisk_{name}" }
+explainer = "kernel-shap"
+params = { only_flagged = false, seed = 0, batch_size = 64 }
+
+[[pairs]]
+name = "lime"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E/full/seed42"
+options = { db_name = "prrisk_{name}" }
+explainer = "lime"
+params = { only_flagged = false, seed = 0, batch_size = 64, samples = 2000, kernel_width = 0.25 }
