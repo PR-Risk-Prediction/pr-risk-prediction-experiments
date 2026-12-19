@@ -1,0 +1,15 @@
+# OFS followed by OBS on every test PR of the six-repository model (PR_Risk_Main config E, seed 42), of which
+# only the flagged ones are explained (1,804 of 4,973), with the settings of ofs-obs-kafka-dev.
+name = "ofs-obs-prrisk"
+dataset = "prrisk"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "ofs-obs"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E/full/seed42"
+options = { db_name = "prrisk_{name}" }
+explainer = "ofs-obs"
+params = { k = 5, eta = 2000, seed = 0 }

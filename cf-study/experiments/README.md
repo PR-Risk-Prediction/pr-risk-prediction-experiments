@@ -34,3 +34,5 @@ it again.
 | File | What it runs |
 |---|---|
 | [smoke.toml](smoke.toml) | the toy model with the toy method, in both couplings |
+| [prrisk-smoke.toml](prrisk-smoke.toml) | every tested method on 30 test PRs of the six-repository model (config E, seed 42), on the server |
+| [ofs-obs-prrisk.toml](ofs-obs-prrisk.toml), [cf2-prrisk.toml](cf2-prrisk.toml), [cfexplainer-prrisk.toml](cfexplainer-prrisk.toml), [mlm-prrisk.toml](mlm-prrisk.toml), [attribution-prrisk.toml](attribution-prrisk.toml) | the same methods on every test PR of that model, with the Kafka development settings |

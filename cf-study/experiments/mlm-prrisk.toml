@@ -1,0 +1,24 @@
+# The MLM token edits (Cito et al. 2022) on every test PR of the six-repository model (config E, seed 42), code
+# view and text view; the flagged ones (1,804) are explained, with the settings of mlm-kafka-dev. Run each pair
+# in its own window with --pair, on a free GPU: about 45 s per PR on a GPU, far slower on the CPU.
+name = "mlm-prrisk"
+dataset = "prrisk"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "mlm-code"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E/full/seed42"
+options = { db_name = "prrisk_{name}" }
+explainer = "mlm-edits"
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+
+[[pairs]]
+name = "mlm-text"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E/full/seed42"
+options = { db_name = "prrisk_{name}" }
+explainer = "mlm-edits-text"
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
