@@ -80,3 +80,19 @@ def test_a_process_gets_the_kit_and_no_foreign_environment(tmp_path, monkeypatch
     assert launch.env["PYTHONPATH"].split(";" if envs.WINDOWS else ":")[0].endswith("kit")
     assert "VIRTUAL_ENV" not in envs.child_env(launch.env)
     assert envs.prefix_of(get_component("models/logreg"), Local({}, root=tmp_path)).name == "ms-model-logreg"
+
+
+def test_local_paths_keep_symlinks(tmp_path):
+    """A Linux venv's python links to the system interpreter. Following the link loses the venv."""
+    import os
+    real = tmp_path / "system_python"
+    real.write_text("")
+    venv_bin = tmp_path / "venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    link = venv_bin / "python"
+    try:
+        os.symlink(real, link)
+    except (OSError, NotImplementedError):
+        pytest.skip("this machine cannot make symlinks")
+    local = Local({}, root=tmp_path / "repo")
+    assert local.resolve("../venv/bin/python") == link

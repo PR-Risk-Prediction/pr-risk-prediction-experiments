@@ -7,6 +7,7 @@ other too.
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -55,8 +56,10 @@ class Local:
     source: Path | None = None
 
     def resolve(self, value: str) -> Path:
+        """An absolute path, with ".." removed but symlinks kept: a Linux venv's python is a symlink to the
+        system interpreter, and following it would start Python without the venv's packages."""
         path = Path(value).expanduser()
-        return path if path.is_absolute() else (self.root / path).resolve()
+        return Path(os.path.normpath(path if path.is_absolute() else self.root / path))
 
     def path(self, name: str) -> Path | None:
         value = self.data.get("paths", {}).get(name)

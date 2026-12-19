@@ -79,3 +79,19 @@ def test_local_settings_resolve_paths_from_the_repository_root(tmp_path):
     assert local.component("models/x") == {"manager": "venv"} and local.component("models/y") == {}
     assert local.envs_root == REPO / ".envs"
     assert load_local(tmp_path / "missing.toml").data == {}
+
+
+def test_local_paths_keep_symlinks(tmp_path):
+    """A Linux venv's python links to the system interpreter. Following the link loses the venv."""
+    import os
+    real = tmp_path / "system_python"
+    real.write_text("")
+    venv_bin = tmp_path / "venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    link = venv_bin / "python"
+    try:
+        os.symlink(real, link)
+    except (OSError, NotImplementedError):
+        pytest.skip("this machine cannot make symlinks")
+    local = Local({}, root=tmp_path / "repo")
+    assert local.resolve("../venv/bin/python") == link
