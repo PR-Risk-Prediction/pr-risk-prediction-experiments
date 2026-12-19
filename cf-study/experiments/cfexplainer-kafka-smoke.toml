@@ -1,0 +1,16 @@
+# CFExplainer (Chu et al., ISSTA 2024) smoke test on the first 10 Kafka test PRs of the development
+# model (PR_Risk_Main config E_kafka), of which only the flagged ones are explained, using Chu et al.'s
+# paper defaults (lr = 0.05, epochs = 800, max_edits = 8, alpha = 0.5).
+name = "cfexplainer-kafka-smoke"
+dataset = "prism-kafka"
+
+[select]
+split = "test"
+limit = 10
+
+[[pairs]]
+name = "cfexplainer"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cfexplainer"
+params = { alpha = 0.5, lr = 0.05, epochs = 800, max_edits = 8, seed = 0 }

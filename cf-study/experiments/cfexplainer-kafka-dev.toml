@@ -1,0 +1,15 @@
+# CFExplainer (Chu et al., ISSTA 2024) on every Kafka test PR of the development model (PR_Risk_Main
+# config E_kafka), of which only the flagged ones are explained (313), over the relations the adapter
+# declares editable, with Chu et al.'s paper defaults and smallest flipping prefix up to max_edits = 8.
+name = "cfexplainer-kafka-dev"
+dataset = "prism-kafka"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "cfexplainer"
+model = "pr-hetero-gnn"
+run = "{pr_risk_main}/study/outputs/gnn/E_kafka/full/seed42"
+explainer = "cfexplainer"
+params = { alpha = 0.5, lr = 0.05, epochs = 800, max_edits = 8, seed = 0 }
