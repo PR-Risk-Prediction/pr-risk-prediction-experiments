@@ -26,7 +26,8 @@ It writes `model-study/data/tracker/Model_Study_Experiments_Kafka.xlsx` (not com
 
 **Where its content comes from.** A model's name, description and notes come from `experiments.toml`. As soon as its
 experiment file exists, its status comes from the builds and runs on this machine and its numbers from the scorer. No
-result is typed in. An experiment in its test phase is only read, never scored, so the tracker cannot read the test
+result is typed in, except an interval quoted in a check's remark. The small checks (`[[checks]]`) read their run's
+stored summary. A model marked Waiting in the plan stays so until it runs. An experiment in its test phase is only read, never scored, so the tracker cannot read the test
 split on its own.
 
 **Runs made on the server.** Copy `runs/<experiment>/` to this machine first: `slice.csv`, `slice.json`, and each

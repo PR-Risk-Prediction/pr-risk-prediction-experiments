@@ -180,11 +180,16 @@ def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments")
             continue
         experiment, summary = loaded[name]
         status, remark = state(experiment, model.get("cell"), local)
-        model["status"] = status or model["status"]
+        # "Waiting" in the plan is a person's hold. Finished builds do not lift it, a started run does.
+        if not (model["status"] == "Waiting" and status == "Ready to run"):
+            model["status"] = status or model["status"]
         model["note"] = " ".join(part for part in (model["note"], remark) if part)
         if status == "Done" and summary and model.get("cell"):
             model["results"] = results_of(summary, model["cell"])
     check = loaded.get("stage1-check")
+    for item in plan.get("checks", []):
+        summary = runner.read_json(local.runs_root / item["run"] / "scores" / "summary.json")
+        item["rows"] = [(label, results_of(summary, cell)) for cell, label in item["models"]] if summary else []
     plan["setup_check"] = (check[1] or {}).get("expect") if check else None
     return plan
 
@@ -351,6 +356,26 @@ def write(plan: dict, path: Path) -> None:
             s.put(i, 3, v["expected"], "0.0000", center=True)
             s.put(i, 4, v["got"], "0.0000", center=True)
             s.pill(i, 5, "Yes" if v["passes"] else "No", "green" if v["passes"] else "red")
+
+        row += 2 + len(plan["setup_check"])
+    else:
+        row = last + 1
+
+    for item in plan.get("checks", []):
+        rows = [(label, r) for label, r in item.get("rows", []) if r]
+        if not rows:
+            continue
+        s.section(row + 1, item["name"], col=2)
+        s.remark(row + 2, 2, item["remark"])
+        names = ["Model", "Validation ROC-AUC", "Seeds", "Decisions changed without code"]
+        s.header(row + 3, names, col=2)
+        s.ws.row_dimensions[row + 3].height = 44
+        for i, (label, r) in enumerate(rows, row + 4):
+            s.put(i, 2, label, wrap=True)
+            s.put(i, 3, r["val"], "0.000", center=True)
+            s.put(i, 4, r["seeds"], center=True)
+            s.put(i, 5, r["code_flips"], "0.0%", center=True)
+        row += 4 + len(rows)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)

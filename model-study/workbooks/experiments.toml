@@ -22,6 +22,7 @@ words = [
     ["Reads from", "What the prediction is made from. PR node only: the pull request's own node. Every node type: a summary of each kind of node as well."],
     ["Layers", "How many steps information travels along the graph. A changed method is three steps from the pull request's node, so a model that reads the PR node only needs at least three layers to use it."],
     ["PDG, DFG, CFG", "Three graphs of the lines inside a method. Program dependence graph: which lines control or feed others. Data flow graph: where values go. Control flow graph: the order in which lines can run."],
+    ["Standardised", "Each column of numbers minus its average, divided by its standard deviation, both measured on the training pull requests. Every column then varies by about 1, so none is drowned out for being small. The plain numbers always get this. S1 to S4 also give it to CodeBERT's 768 columns for the file diffs, which otherwise vary about 150 times less. It adds no information. It only lets the model see differences that were already there."],
     ["Seed", "The number that fixes a training run's random choices. Training with several seeds shows how much a result varies by chance."],
 ]
 
@@ -54,12 +55,46 @@ where = "Laptop"
 status = "Done"
 
 [[steps]]
+name = "Build the 512-token graphs"
+gives = "A builder that embeds every file diff again at 512 tokens. Tested on 300 pull requests: it repeats the stored 128-token vectors, and all seven models train and score."
+when = "20 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "Check that the GNN can see the code"
+gives = "It cannot today: the embeddings reach it about 150 times smaller than the other inputs. With each embedding column standardised, it uses the code. The numbers are at the bottom of the Results tab."
+when = "20 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "Standardise the code embeddings"
+gives = "A setting of the GNN trainer that puts every embedding column on the scale of the other inputs. S1 to S4 use it."
+when = "20 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
 name = "Choose the features"
 gives = "Keep, Maybe or Drop for every feature, picked in the feature sheet. The choices become the feature list of the repeated experiments."
 link = "https://docs.google.com/spreadsheets/d/1sCkfswI6YxKkkkwNs-37vagPvk2s-rlCoWEMQKrnTIo/edit"
 when = ""
 where = "Team"
 status = "Waiting"
+
+# ---------------------------------------------------------------------------------------------- checks
+# Small runs that answered a question along the way. Their numbers are read from runs/<run>/scores/summary.json.
+[[checks]]
+name = "Can the GNN see the code? R4's design with its file embeddings rescaled (exploratory, validation only)"
+run = "scale-probe"
+remark = "Logistic regression is shown for comparison. The gain from standardising (0.011 on average over three seeds) is not certain: its 95% interval is -0.003 to 0.026. These runs do not select a model."
+models = [
+    ["lr-41", "Logistic regression on the 41 inputs"],
+    ["raw-pr_only", "Embeddings as they are today"],
+    ["block-pr_only", "Embeddings scaled together, to the spread of the numbers"],
+    ["z-pr_only", "Each embedding column standardised"],
+]
 
 # ---------------------------------------------------------------------------------------------- the experiments
 [[groups]]
@@ -158,6 +193,51 @@ cell = "files512-per_type"
 code = "First 512 tokens of each file diff"
 reads_from = "Every node type"
 note = "Becomes a reference for the method nodes and the code graphs."
+
+[[groups]]
+name = "1b. Standardised"
+question = "Does the model use the code, and predict better, when its embeddings are on the scale of the other inputs?"
+experiment = "code-512"
+beats = ["R1", "R2", "R3", "R4"]
+role = "Candidate"
+nodes = "PR, commits, files, author"
+layers = 2
+features = "Seniors' 41"
+seeds = "42, 43, 44"
+where = "Laptop"
+status = "Planned"
+
+[[groups.models]]
+id = "S1"
+name = "File diffs, 128 tokens, standardised"
+cell = "files128-pr_only-std"
+code = "First 128 tokens of each file diff"
+reads_from = "PR node only"
+note = "R4 with standardised code embeddings."
+
+[[groups.models]]
+id = "S2"
+name = "File diffs, 128 tokens, standardised"
+cell = "files128-per_type-std"
+code = "First 128 tokens of each file diff"
+reads_from = "Every node type"
+note = "F1 with standardised code embeddings."
+
+[[groups.models]]
+id = "S3"
+name = "File diffs, 512 tokens, standardised"
+cell = "files512-pr_only-std"
+code = "First 512 tokens of each file diff"
+reads_from = "PR node only"
+note = "F2 with standardised code embeddings."
+
+[[groups.models]]
+id = "S4"
+name = "File diffs, 512 tokens, standardised"
+cell = "files512-per_type-std"
+code = "First 512 tokens of each file diff"
+reads_from = "Every node type"
+note = "F3 with standardised code embeddings."
 
 [[groups]]
 name = "2. Method nodes"

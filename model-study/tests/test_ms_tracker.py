@@ -54,7 +54,8 @@ def test_status_follows_the_builds_and_runs(setup):
     tmp, local, experiment = setup
     assert follow(tmp, local, status="Waiting")["status"] == "Waiting"         # nothing has started: the plan's word
     runner.build(experiment, local, echo=quiet)
-    assert follow(tmp, local, status="Waiting")["status"] == "Ready to run"
+    assert follow(tmp, local)["status"] == "Ready to run"
+    assert follow(tmp, local, status="Waiting")["status"] == "Waiting"         # a person's hold stays until it runs
     out = runner.runs_dir(experiment, local) / "by-size" / "seed42"
     out.mkdir(parents=True)
     log = out / "train.log"
