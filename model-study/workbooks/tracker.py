@@ -1,0 +1,376 @@
+"""Write the experiment tracker: every planned model, how far it is, and its results once it has been scored.
+
+    ../PR_Risk_Main/.venv/Scripts/python.exe model-study/workbooks/tracker.py          (from the repository root)
+
+experiments.toml holds the plan in plain words. Once a model's experiment file exists, its status comes from its
+builds and runs on this machine and its numbers from the harness's scorer, so no result is ever typed in. Runs made
+on another machine count once their folders are copied into runs/<experiment>/.
+
+The tracker never scores an experiment in its test phase: reading the test split stays a decision for the person who
+runs `modelstudy score`. Their numbers show up here after that.
+
+The workbook goes to model-study/data/tracker/, which git ignores. It is made in PR_Risk_Main's environment
+(openpyxl). Everything but write() needs the standard library only, so the tests run in the tooling environment.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+import tomllib
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+STUDY = HERE.parent
+sys.path[:0] = [p for p in (str(STUDY), str(HERE)) if p not in sys.path]
+from modelstudy import runner  # noqa: E402
+from modelstudy import score as scoring  # noqa: E402
+from modelstudy.config import Cell, ConfigError, Experiment, Local, load_experiment, load_local  # noqa: E402
+
+STATUS = {                                  # word: (pill, what it means)
+    "Planned": ("gray", "Not started."),
+    "Waiting": ("amber", "Needs something else first. The note says what."),
+    "Building": ("blue", "Its graphs or tables are being made."),
+    "Ready to run": ("purple", "Its graphs or tables are made. Training has not started or is not complete."),
+    "Running": ("blue", "Training."),
+    "Done": ("green", "Trained with every seed."),
+    "Failed": ("red", "Stopped with an error."),
+}
+ROLE_PILL = {"Reference": "blue", "Candidate": "purple"}        # any other role is gray
+ACTIVE = 30 * 60                            # seconds: a log written this recently belongs to a job still running
+MODEL_KEYS = {"id", "name", "experiment", "cell", "beats", "role", "code", "nodes", "reads_from", "layers", "features",
+              "seeds", "where", "status", "note"}
+STAGE1_NAMES = {"size-only": "Logistic regression on size", "lr-41": "Logistic regression on the 41 inputs",
+                "xgb-41": "XGBoost on the 41 inputs", "gnn-A": "GNN on the numbers only (Stage 1 model A)",
+                "gnn-B": "GNN with CodeBERT embeddings (Stage 1 model B)"}
+
+
+# --------------------------------------------------------------------------- the plan
+def read_plan(path: Path = HERE / "experiments.toml") -> dict:
+    """The plan, with every model holding its group's values and its group's name."""
+    with open(path, "rb") as f:
+        plan = tomllib.load(f)
+    plan["models"] = [{"status": "Planned", "note": "", "beats": [],
+                       **{k: v for k, v in group.items() if k not in ("name", "question", "models")},
+                       **model, "group": group["name"]}
+                      for group in plan["groups"] for model in group["models"]]
+    return plan
+
+
+def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: Local | None = None) -> list[str]:
+    """What is wrong with the plan, as messages for a person."""
+    found, ids = [], [m["id"] for m in plan["models"]]
+    if len(ids) != len(set(ids)):
+        found.append("two models have the same id")
+    for step in plan["steps"]:
+        if step["status"] not in STATUS:
+            found.append(f"step {step['name']!r}: unknown status {step['status']!r}")
+    for model in plan["models"]:
+        where = f"{model['id']}:"
+        if set(model) - MODEL_KEYS - {"group"}:
+            found.append(f"{where} unknown keys {sorted(set(model) - MODEL_KEYS - {'group'})}")
+        if model["status"] not in STATUS:
+            found.append(f"{where} unknown status {model['status']!r}")
+        for ref in model["beats"]:
+            if ref not in ids:
+                found.append(f"{where} is compared with {ref}, which is not a model of the plan")
+        path = experiments / f"{model.get('experiment')}.toml"
+        if model.get("cell") and path.is_file():
+            names = [c.name for c in load_experiment(path, local=local).cells]
+            if model["cell"] not in names:
+                found.append(f"{where} {path.name} has no cell called {model['cell']}")
+    return found
+
+
+# --------------------------------------------------------------------------- how far a model is
+def active(folder: Path) -> bool:
+    """Whether a log in this folder was written recently enough to belong to a running job."""
+    return any(time.time() - log.stat().st_mtime < ACTIVE for log in folder.rglob("*.log"))
+
+
+def cell_state(experiment: Experiment, cell: Cell, local: Local) -> tuple[str | None, str]:
+    """(status, remark) of one cell from its builds and runs on this machine. Status None: nothing has started."""
+    root = runner.runs_dir(experiment, local)
+    try:
+        folders = runner.build_folders(experiment, local)
+    except ConfigError:                                         # the export is on another machine
+        folders = {}
+    builds = [folders[n] for n in experiment.build_order(cell.inputs)] if folders and cell.inputs else []
+    built = bool(builds) and all(runner.is_built(folders[n]) for n in cell.inputs)
+    rows = runner.read_csv(root / "slice.csv") if (root / "slice.csv").is_file() else []
+    count = dict.fromkeys(("done", "changed", "running", "failed"), 0)
+    for seed in cell.seeds:
+        out = root / cell.name / f"seed{seed}"
+        if (runner.read_json(out / "run.json") or {}).get("status") == "finished":
+            changed = built and not cell.is_import and runner.run_state(
+                out, runner.fingerprint(cell, seed, rows, folders, experiment)) == "stale"
+            count["changed" if changed else "done"] += 1
+        elif out.is_dir():
+            count["running" if active(out) else "failed"] += 1
+
+    progress = f"{count['done']} of {len(cell.seeds)} seeds done."
+    if count["done"] == len(cell.seeds):
+        return "Done", ""
+    if count["running"]:
+        return "Running", progress
+    if count["failed"]:
+        return "Failed", f"See train.log in runs/{root.name}/{cell.name}. {progress}"
+    if count["changed"]:
+        return "Ready to run", "Its settings or code changed after it ran, so it has to run again."
+    if count["done"]:
+        return "Ready to run", progress
+    if built:
+        return "Ready to run", ""
+    if any(b.is_dir() and not runner.is_built(b) and active(b) for b in builds):
+        return "Building", ""
+    return None, ""
+
+
+def state(experiment: Experiment, cell: str | None, local: Local) -> tuple[str | None, str]:
+    """The state of one cell, or of a whole experiment: Done when every cell is, else the first that is not."""
+    states = [cell_state(experiment, c, local) for c in experiment.cells if cell in (None, c.name)]
+    return next((s for s in states if s[0] != "Done"), ("Done", ""))
+
+
+# --------------------------------------------------------------------------- results
+def summary_of(experiment: Experiment, local: Local) -> dict | None:
+    """The scorer's summary, scored again when a run is newer than it. A test-phase one is only read."""
+    root = runner.runs_dir(experiment, local)
+    path = root / "scores" / "summary.json"
+    found = runner.read_json(path)
+    runs = [p.stat().st_mtime for p in root.glob("*/seed*/run.json")]
+    current = found and found.get("phase") == experiment.phase and path.stat().st_mtime >= max(runs, default=0)
+    if current or experiment.phase == "test":
+        return found
+    try:
+        return scoring.score(experiment, local, echo=lambda *_: None)
+    except ConfigError:                                         # nothing has run yet
+        return None
+
+
+def results_of(summary: dict, cell: str) -> dict | None:
+    """One cell's numbers: means over seeds, and the share of decisions that change without the code text."""
+    item = summary["cells"].get(cell)
+    if item is None:
+        return None
+    checks = [c["flips"] / c["n"] for c in item["code_check"].values()]
+    found = {"seeds": len(item["seeds"]), "val": item["val"]["roc_auc"]["mean"],
+             "val_sd": item["val"]["roc_auc"]["sd"] if len(item["seeds"]) > 1 else None,
+             "code_flips": sum(checks) / len(checks) if checks else None}
+    if summary["phase"] == "test":
+        low, high = (summary.get("intervals") or {}).get(cell) or (None, None)
+        found.update({"test": item["test"]["roc_auc"]["mean"], "low": low, "high": high,
+                      "pr_auc": item["test"]["pr_auc"]["mean"], "mcc": item["test"]["mcc"]["mean"],
+                      "recall20": item["test"]["recall_at_20_effort"]["mean"]})
+    return found
+
+
+def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments") -> dict:
+    """Fill the plan's models with their status, a remark and their results from the harness."""
+    loaded: dict[str, tuple[Experiment, dict | None] | None] = {}
+    for model in plan["models"]:
+        name = model.get("experiment")
+        if name not in loaded:
+            path = experiments / f"{name}.toml"
+            experiment = load_experiment(path, local=local) if name and path.is_file() else None
+            loaded[name] = (experiment, summary_of(experiment, local)) if experiment else None
+        if loaded[name] is None:
+            continue
+        experiment, summary = loaded[name]
+        status, remark = state(experiment, model.get("cell"), local)
+        model["status"] = status or model["status"]
+        model["note"] = " ".join(part for part in (model["note"], remark) if part)
+        if status == "Done" and summary and model.get("cell"):
+            model["results"] = results_of(summary, model["cell"])
+    check = loaded.get("stage1-check")
+    plan["setup_check"] = (check[1] or {}).get("expect") if check else None
+    return plan
+
+
+# --------------------------------------------------------------------------- the workbook
+COLUMNS = [("ID", 6), ("Experiment", 18), ("Model", 40), ("Code it reads", 32), ("Nodes in the graph", 27),
+           ("Reads from", 16), ("Layers", 9), ("Features", 18), ("Role", 12), ("Seeds", 12), ("Runs on", 11),
+           ("Status", 14), ("Note", 56), ("Run name", 32)]
+RESULTS = [("ID", 6), ("Model", 37), ("Reads from", 16), ("Layers", 9), ("Status", 14), ("Seeds run", 9),
+           ("Validation ROC-AUC", 12), ("Spread over seeds (SD)", 12), ("Gain over the best reference", 14),
+           ("Beats every reference by 0.02", 14), ("Decisions that change without the code text", 19),
+           ("Test ROC-AUC", 12), ("95% interval", 15), ("Test PR-AUC", 12), ("Test MCC", 10),
+           ("Recall at 20% effort", 12)]
+
+
+def column(columns: list[tuple[str, int]], name: str) -> int:
+    return [c[0] for c in columns].index(name) + 1
+
+
+def write(plan: dict, path: Path) -> None:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
+
+    from style import FONT, Sheet
+
+    pills = {word: kind for word, (kind, _) in STATUS.items()}
+    trained = [m for m in plan["models"] if m.get("cell")]
+    wb = Workbook()
+    wb.remove(wb.active)
+
+    # ---------------------------------------------------------------- Overview
+    s = Sheet(wb, "Overview", "green", (2, 25, 96, 13, 11, 14))
+    today = datetime.now()
+    s.title(plan["title"], f"Updated on {today.day} {today:%B %Y}. Made by model-study/workbooks/tracker.py in the "
+                           "experiments repository. Every result comes from the scored runs.")
+    row = 4
+    for label, text in plan["about"]:
+        s.put(row, 2, label, bold=True, wrap=True)
+        s.put(row, 3, text, wrap=True)
+        row += 1
+
+    s.section(row + 1, "Experiments", col=2)
+    s.header(row + 2, ["Experiment", "Question", "Total", "Done", "Status"], col=2)
+    row = first = row + 3
+    group_col, status_col = (get_column_letter(column(COLUMNS, n)) for n in ("Experiment", "Status"))
+    for group in plan["groups"]:
+        def count(word: str | None = None, cell: str = f"$B{row}") -> str:
+            test = f',Experiments!${status_col}:${status_col},"{word}"' if word else ""
+            return f"COUNTIFS(Experiments!${group_col}:${group_col},{cell}{test})"
+
+        s.put(row, 2, group["name"], bold=True, wrap=True)
+        s.put(row, 3, group["question"], wrap=True)
+        s.put(row, 4, f"={count()}", center=True)
+        s.put(row, 5, f"={count('Done')}", center=True)
+        s.put(row, 6, f'=IF({count("Done")}={count()},"Done",IF({count("Failed")}>0,"Failed",'
+                      f'IF({count("Running")}+{count("Building")}>0,"Running",'
+                      f'IF({count("Ready to run")}+{count("Done")}>0,"Ready to run",'
+                      f'IF({count("Waiting")}={count()},"Waiting","Planned")))))', center=True)
+        row += 1
+    s.live_pills(6, first, row - 1, pills, dropdown=False)
+
+    s.section(row + 1, "Preparation", col=2)
+    s.header(row + 2, ["Step", "What it gives", "When", "Where", "Status"], col=2)
+    row = first = row + 3
+    for step in plan["steps"]:
+        name = s.put(row, 2, step["name"], bold=True, wrap=True)
+        if step.get("link"):
+            name.hyperlink = step["link"]
+            name.font = Font(name=FONT, size=10, bold=True, underline="single", color="0B5394")
+        s.put(row, 3, step["gives"], wrap=True)
+        s.put(row, 4, step["when"] or None, center=True)
+        s.put(row, 5, step["where"], center=True)
+        s.put(row, 6, step["status"], center=True)
+        row += 1
+    s.live_pills(6, first, row - 1, pills)
+
+    s.section(row + 1, "Words used", col=2)
+    row += 2
+    for label, text in plan["words"]:
+        s.put(row, 2, label, bold=True, wrap=True)
+        s.put(row, 3, text, wrap=True)
+        row += 1
+    s.section(row + 1, "Status words", col=2)
+    row += 2
+    for word, (kind, text) in STATUS.items():
+        s.pill(row, 2, word, kind)
+        s.put(row, 3, text, wrap=True)
+        row += 1
+
+    # ---------------------------------------------------------------- Experiments
+    s = Sheet(wb, "Experiments", "blue", [w for _, w in COLUMNS])
+    s.title("Experiments", "One row per model. Every GNN also reads the PR's title and description and its commit "
+                           "messages, as CodeBERT embeddings.")
+    s.header(4, [name for name, _ in COLUMNS], filtered=True)
+    s.ws.row_dimensions[4].height = 34
+    for i, m in enumerate(plan["models"], 5):
+        s.put(i, 1, m["id"], bold=True, center=True)
+        s.put(i, 2, m["group"], wrap=True)
+        s.put(i, 3, m["name"], bold=True, wrap=True)
+        for name, key in (("Code it reads", "code"), ("Nodes in the graph", "nodes"), ("Reads from", "reads_from"),
+                          ("Features", "features"), ("Note", "note")):
+            s.put(i, column(COLUMNS, name), m.get(key) or None, wrap=True)
+        for name, key in (("Layers", "layers"), ("Seeds", "seeds"), ("Runs on", "where"), ("Status", "status")):
+            value = m.get(key) or None
+            s.put(i, column(COLUMNS, name), int(value) if str(value).isdigit() else value, center=True)
+        s.pill(i, column(COLUMNS, "Role"), m["role"], ROLE_PILL.get(m["role"], "gray"))
+        s.put(i, column(COLUMNS, "Run name"),
+              " / ".join(m[k] for k in ("experiment", "cell") if m.get(k)) or None, wrap=True)
+    last = 4 + len(plan["models"])
+    s.live_pills(column(COLUMNS, "Status"), 5, last, pills)
+    s.ws.freeze_panes = "D5"
+    s.ws.auto_filter.ref = f"A4:{get_column_letter(len(COLUMNS))}{last}"
+
+    # ---------------------------------------------------------------- Results
+    s = Sheet(wb, "Results", "purple", [w for _, w in RESULTS])
+    s.title("Results", "Means over seeds. A model passes when its validation ROC-AUC beats every reference by 0.02. "
+                       "The test columns are filled once, for the final test.")
+    s.header(4, [name for name, _ in RESULTS])
+    s.ws.row_dimensions[4].height = 58
+    place = {m["id"]: i for i, m in enumerate(trained, 5)}
+    at = {name: column(RESULTS, name) for name, _ in RESULTS}
+    val, gain = (get_column_letter(at[n]) for n in ("Validation ROC-AUC", "Gain over the best reference"))
+    id_col = get_column_letter(column(COLUMNS, "ID"))
+    for m in trained:
+        i, r = place[m["id"]], m.get("results") or {}
+
+        def cell(name: str, value, fmt: str | None = None, row: int = i) -> None:
+            s.put(row, at[name], value, fmt, center=True)
+
+        s.put(i, at["ID"], m["id"], bold=True, center=True)
+        s.put(i, at["Model"], m["name"], wrap=True)
+        s.put(i, at["Reads from"], m.get("reads_from"), wrap=True)
+        cell("Layers", m.get("layers"))
+        cell("Status", f"=INDEX(Experiments!${status_col}:${status_col},"
+                       f"MATCH($A{i},Experiments!${id_col}:${id_col},0))")
+        cell("Seeds run", r.get("seeds"))
+        cell("Validation ROC-AUC", r.get("val"), "0.000")
+        cell("Spread over seeds (SD)", r.get("val_sd"), "0.000")
+        gained = passes = None
+        if m["beats"]:                                          # blank until every reference has a score
+            refs = ",".join(f"${val}${place[ref]}" for ref in m["beats"])
+            gained = f'=IF(AND(ISNUMBER({val}{i}),COUNT({refs})={len(m["beats"])}),{val}{i}-MAX({refs}),"")'
+            passes = f'=IF(ISNUMBER({gain}{i}),IF({gain}{i}>=0.02,"Yes","No"),"")'
+        cell("Gain over the best reference", gained, "+0.0000;-0.0000;0.0000")
+        cell("Beats every reference by 0.02", passes)
+        cell("Decisions that change without the code text", r.get("code_flips"), "0.0%")
+        cell("Test ROC-AUC", r.get("test"), "0.000")
+        cell("95% interval", f"{r['low']:.3f} to {r['high']:.3f}" if r.get("low") is not None else None)
+        cell("Test PR-AUC", r.get("pr_auc"), "0.000")
+        cell("Test MCC", r.get("mcc"), "0.000")
+        cell("Recall at 20% effort", r.get("recall20"), "0.000")
+    last = 4 + len(trained)
+    s.live_pills(at["Status"], 5, last, pills, dropdown=False)
+    s.live_pills(at["Beats every reference by 0.02"], 5, last, {"Yes": "green", "No": "gray"}, dropdown=False)
+    s.ws.freeze_panes = "C5"
+
+    if plan.get("setup_check"):
+        row = last + 2
+        s.section(row, "Setup check (C1): Stage 1's test ROC-AUC, scored again", col=2)
+        s.header(row + 1, ["Model", "Stage 1", "New setup", "Same"], col=2)
+        for i, (name, v) in enumerate(plan["setup_check"].items(), row + 2):
+            s.put(i, 2, STAGE1_NAMES.get(name, name), wrap=True)
+            s.put(i, 3, v["expected"], "0.0000", center=True)
+            s.put(i, 4, v["got"], "0.0000", center=True)
+            s.pill(i, 5, "Yes" if v["passes"] else "No", "green" if v["passes"] else "red")
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", default=str(STUDY / "data" / "tracker" / "Model_Study_Experiments_Kafka.xlsx"))
+    args = parser.parse_args()
+    local = load_local()
+    plan = read_plan()
+    problems = plan_problems(plan, local=local)
+    if problems:
+        sys.exit("experiments.toml: " + "\n".join(problems))
+    collect(plan, local)
+    write(plan, Path(args.out))
+    done = sum(m["status"] == "Done" for m in plan["models"])
+    print(f"{len(plan['models'])} rows ({done} done) written to {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
