@@ -5,7 +5,7 @@ line-length = 120
 target-version = "py311"
 # The report kit and report sources are copied from PR_Risk_Main and kept as they were written.
 extend-exclude = [".envs", "tools/report_kit", "cf-study/docs/methods-report/src"]
-src = ["cf-study", "cf-study/tests", "model-study", "model-study/kit", "model-study/tests"]
+src = ["cf-study", "cf-study/tests", "model-study", "model-study/kit", "model-study/tests", "model-study/workbooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
@@ -23,4 +23,4 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.pytest.ini_options]
 addopts = "-q"
 testpaths = ["cf-study/tests", "model-study/tests"]
-pythonpath = ["cf-study", "model-study", "model-study/kit"]
+pythonpath = ["cf-study", "model-study", "model-study/kit", "model-study/workbooks"]
