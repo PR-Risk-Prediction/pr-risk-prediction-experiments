@@ -79,10 +79,110 @@ def test_builds_and_runs_are_reused_and_stale_runs_refused(setup):
 def test_a_new_param_makes_a_new_build_folder(setup):
     tmp, local = setup
     experiment = load_experiment(write_experiment(tmp), local=local)
-    rep = experiment.representations["size"]
-    before = runner.build_dir(rep, local, experiment.dataset)
-    rep.params = {"features": "review"}
-    assert runner.build_dir(rep, local, experiment.dataset) != before
+    before = runner.build_dir(experiment, "size", local)
+    experiment.representations["size"].params = {"features": "review"}
+    assert runner.build_dir(experiment, "size", local) != before
+
+
+def test_a_rebuilt_graph_folder_makes_a_new_build(setup):
+    tmp, local = setup
+    graphs = tmp / "graphs"
+    graphs.mkdir()
+    experiment = load_experiment(write_experiment(tmp), local=local)
+    experiment.representations["size"].params = {"features": "size", "graphs": str(graphs)}
+    before = runner.build_dir(experiment, "size", local)
+    (graphs / "build_config.json").write_text('{"pipeline_digest": "new"}', encoding="utf-8")
+    assert runner.build_dir(experiment, "size", local) != before
+
+
+CHAIN = """
+dataset = "prism-kafka"
+feature_spec = "{spec}"
+
+[[representations]]
+name = "graphs"
+builder = "pr-extras"
+params = {{ source = "@files" }}
+
+[[representations]]
+name = "files"
+builder = "_template"
+params = {{ column = "{column}" }}
+
+[[representations]]
+name = "table"
+builder = "stage1-table"
+params = {{ graphs = "nowhere" }}
+
+[[cells]]
+name = "gnn"
+model = "hetero-gnn"
+inputs = ["graphs"]
+role = "reference"
+"""
+
+
+def chain(tmp, spec="seniors-41", column="total_churn"):
+    path = tmp / "chain.toml"
+    path.write_text(CHAIN.format(spec=spec, column=column), encoding="utf-8")
+    return path
+
+
+def test_sources_build_first_and_a_change_upstream_reaches_downstream(setup):
+    tmp, local = setup
+    experiment = load_experiment(chain(tmp), local=local)
+    assert experiment.problems() == []
+    assert experiment.build_order(["graphs"]) == ["files", "graphs"]
+    identity, params = runner.build_job(experiment, "graphs", local)
+    source = runner.build_dir(experiment, "files", local)
+    assert params["source"] == str(source) and identity["params"]["source"] == f"@{source.name}"
+    other = load_experiment(chain(tmp, column="num_commits"), local=local)
+    assert runner.build_dir(other, "files", local) != source
+    assert runner.build_dir(other, "graphs", local) != runner.build_dir(experiment, "graphs", local)
+
+
+def test_a_circle_or_an_unknown_source_is_refused(setup):
+    tmp, local = setup
+    experiment = load_experiment(chain(tmp), local=local)
+    experiment.representations["files"].params["source"] = "@graphs"
+    assert any("in a circle" in p for p in experiment.problems())
+    experiment.representations["files"].params["source"] = "@nowhere"
+    assert any("not one of" in p for p in experiment.problems())
+
+
+def test_one_line_gives_every_component_the_spec_and_only_the_parts_it_reads(setup):
+    tmp, local = setup
+    spec = tmp / "spec.toml"
+    spec.write_text('[keep]\npr = ["total_churn"]\n[add]\npr = ["files_changed"]\n', encoding="utf-8")
+    experiment = load_experiment(chain(tmp, spec=spec.as_posix()), local=local)
+    assert "feature_spec" not in experiment.representations["files"].params        # _template reads no specs
+    identity, params = runner.build_job(experiment, "graphs", local)
+    assert identity["params"]["feature_spec"] == {"add": {"pr": ["files_changed"]}}
+    _, table = runner.build_job(experiment, "table", local)
+    assert table["feature_spec"]["keep"]["pr"] == ["total_churn", "files_changed"]
+    seen, given = runner.train_params(experiment.cell("gnn"), experiment)
+    assert given["feature_spec"]["path"] == str(spec) and "path" not in seen["feature_spec"]
+
+
+def test_removing_an_input_rebuilds_no_graph_but_changes_the_run(setup):
+    tmp, local = setup
+    spec = tmp / "spec.toml"
+    text = '[keep]\nauthor = {author}\n[add]\npr = []\n'
+    spec.write_text(text.format(author='"all"'), encoding="utf-8")
+    before = load_experiment(chain(tmp, spec=spec.as_posix()), local=local)
+    folder, seen = runner.build_dir(before, "graphs", local), runner.train_params(before.cell("gnn"), before)[0]
+    table = runner.build_dir(before, "table", local)
+    spec.write_text(text.format(author="[]"), encoding="utf-8")
+    after = load_experiment(chain(tmp, spec=spec.as_posix()), local=local)
+    assert runner.build_dir(after, "graphs", local) == folder
+    assert runner.build_dir(after, "table", local) != table
+    assert runner.train_params(after.cell("gnn"), after)[0] != seen
+
+
+def test_a_wrong_spec_is_reported(setup):
+    tmp, local = setup
+    experiment = load_experiment(chain(tmp, spec="no-such-spec"), local=local)
+    assert any("no feature spec no-such-spec" in p for p in experiment.problems())
 
 
 def test_review_set_leaves_out_merge_time_and_later_columns(setup):

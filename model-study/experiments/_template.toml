@@ -9,6 +9,7 @@
 description = "Template: does XGBoost on every feature known at review beat the references? (a feature revisit)"
 dataset = "prism-kafka"
 phase = "selection"     # "selection" reads validation only; "test" also reads the test split
+feature_spec = "seniors-41"     # the inputs every model reads (features/specs/). Other features: change this line
 seeds = [42, 43, 44]    # selection uses three seeds
 
 [filter]

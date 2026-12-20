@@ -1,0 +1,131 @@
+# Part 1 of the code representations: does it help when CodeBERT reads 512 tokens of each file diff instead of 128?
+# On Kafka, 128 tokens cover 11% of the file-diff text and 512 cover 33% (docs/decisions.md).
+#
+#   python -m modelstudy run experiments/code-512.toml       embed the diffs at 512 tokens, then train 24 GNNs
+#   python -m modelstudy score experiments/code-512.toml     validation numbers, the code check and the decision
+#
+# To repeat it with other features, copy this file under a new name and change feature_spec.
+description = "Kafka: a 512-token window on file diffs against 128, with both readouts, and with raw or standardised code embeddings"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44]
+feature_spec = "seniors-41"
+
+[filter]
+covered_by = ["files128", "files512"]
+
+# ---------------------------------------------------------------- the references' tables
+[[representations]]
+name = "size"
+builder = "table"
+params = { features = "size" }
+
+[[representations]]
+name = "table-41"               # the same graphs' 41 inputs, so the references and the GNN read the same numbers
+builder = "stage1-table"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+# ---------------------------------------------------------------- the graphs
+[[representations]]
+name = "graphs-128"             # config E on Kafka: PR, commit, file and author nodes, file diffs at 128 tokens
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "files128"               # pr-extras comes last, so a feature spec that adds features repeats no embedding
+builder = "pr-extras"
+params = { source = "@graphs-128" }
+
+[[representations]]
+name = "files512"
+builder = "pr-extras"
+params = { source = "@graphs-512" }
+
+# ---------------------------------------------------------------- references
+[[cells]]
+name = "size-only"
+model = "logreg"
+inputs = ["size"]
+role = "reference"
+seeds = [42]                    # deterministic: one seed is enough
+note = "churn, files and commits"
+
+[[cells]]
+name = "lr-41"
+model = "logreg"
+inputs = ["table-41"]
+role = "reference"
+seeds = [42]
+note = "the GNN's inputs without the graph"
+
+[[cells]]
+name = "xgb-41"
+model = "xgboost"
+inputs = ["table-41"]
+role = "reference"
+
+[[cells]]
+name = "files128-pr_only"       # the CF study's model design
+model = "hetero-gnn"
+inputs = ["files128"]
+role = "reference"
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers" }
+
+# ---------------------------------------------------------------- candidates, in the tie order
+[[cells]]
+name = "files512-pr_only"
+model = "hetero-gnn"
+inputs = ["files512"]
+role = "candidate"
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers" }
+
+[[cells]]
+name = "files128-per_type"
+model = "hetero-gnn"
+inputs = ["files128"]
+role = "candidate"
+params = { readout = "per_type", drop_groups = "method,ast,identifiers" }
+
+[[cells]]
+name = "files512-per_type"
+model = "hetero-gnn"
+inputs = ["files512"]
+role = "candidate"
+params = { readout = "per_type", drop_groups = "method,ast,identifiers" }
+
+# ---------------------------------------------------------------- the same models with standardised code embeddings
+# Every embedding column of the file diffs minus its mean, divided by its standard deviation, both measured on the
+# training PRs. The trainer does this for the plain numbers anyway. Without it the embeddings vary about 150 times
+# less than the numbers, and the model does not use the code (docs/decisions.md, 12).
+[[cells]]
+name = "files128-pr_only-std"
+model = "hetero-gnn"
+inputs = ["files128"]
+role = "candidate"
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "files512-pr_only-std"
+model = "hetero-gnn"
+inputs = ["files512"]
+role = "candidate"
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "files128-per_type-std"
+model = "hetero-gnn"
+inputs = ["files128"]
+role = "candidate"
+params = { readout = "per_type", drop_groups = "method,ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "files512-per_type-std"
+model = "hetero-gnn"
+inputs = ["files512"]
+role = "candidate"
+params = { readout = "per_type", drop_groups = "method,ast,identifiers", standardize_code_text = true }

@@ -60,6 +60,10 @@ python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 [model-study.components."representations/stage1-table"]
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."representations/pr-extras"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."representations/file-diff"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 [model-study.components."models/logreg"]
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 [model-study.components."models/xgboost"]

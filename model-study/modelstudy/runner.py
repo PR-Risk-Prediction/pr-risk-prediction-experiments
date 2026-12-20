@@ -30,8 +30,8 @@ from modelstudy.config import (
     ConfigError,
     Experiment,
     Local,
-    Representation,
     dataset_sources,
+    references,
 )
 
 SLICE_FIELDS = ["key", "repo", "pr", "split", "label", "created_at", "total_churn"]
@@ -153,19 +153,51 @@ def export_dataset(dataset: Component, local: Local, limit: int | None = None, r
 
 
 # --------------------------------------------------------------------------- representations
-def build_identity(rep: Representation, local: Local, dataset: Component) -> dict:
-    return {"builder": rep.builder.name, "params": rep.params, "code": digest_dir(rep.builder.dir),
-            "export": manifest_digest(local, dataset)}
+def build_job(experiment: Experiment, name: str, local: Local) -> tuple[dict, dict]:
+    """
+    What identifies a representation's build, and the params its builder gets.
+
+    "@other" in a param is another representation of the experiment: the identity carries that build's folder
+    name, so a change upstream makes a new build downstream, and the builder gets the folder. A feature spec
+    enters by its content, and only the parts the builder declares, so editing a spec redoes only what reads it.
+    """
+    rep = experiment.representations[name]
+    sources = {ref: build_dir(experiment, ref, local) for ref in references(rep.params)}
+    spec = experiment.feature_spec(rep.params)
+
+    def resolve(value, folder):
+        if isinstance(value, list):
+            return [resolve(v, folder) for v in value]
+        if isinstance(value, str) and value.startswith("@"):
+            path = sources[value[1:]]
+            return str(path) if folder else f"@{path.name}"
+        if not folder and isinstance(value, str):
+            # A folder of graphs built elsewhere: its own build record, so a rebuild there is noticed here.
+            record = Path(value) / "build_config.json"
+            if record.is_file():
+                return f"{value}#{hashlib.sha256(record.read_bytes()).hexdigest()[:12]}"
+        return value
+
+    identity, params = {}, {}
+    for key, value in rep.params.items():
+        if key == "feature_spec":
+            parts = {part: spec[part] for part in rep.builder.section["feature_spec"]}
+            identity[key], params[key] = parts, {"name": spec["name"], **parts}
+        else:
+            identity[key], params[key] = resolve(value, False), resolve(value, True)
+    return {"builder": rep.builder.name, "params": identity, "code": digest_dir(rep.builder.dir),
+            "export": manifest_digest(local, experiment.dataset)}, params
 
 
-def build_dir(rep: Representation, local: Local, dataset: Component) -> Path:
-    identity = build_identity(rep, local, dataset)
-    return local.data_root / dataset.name / "reps" / f"{rep.builder.name}-{digest_text(identity)}"
+def build_dir(experiment: Experiment, name: str, local: Local) -> Path:
+    identity, _ = build_job(experiment, name, local)
+    builder = experiment.representations[name].builder
+    return local.data_root / experiment.dataset.name / "reps" / f"{builder.name}-{digest_text(identity)}"
 
 
 def build_folders(experiment: Experiment, local: Local) -> dict[str, Path]:
     """name -> the folder each representation's build has, or will have."""
-    return {name: build_dir(rep, local, experiment.dataset) for name, rep in experiment.representations.items()}
+    return {name: build_dir(experiment, name, local) for name in experiment.representations}
 
 
 def is_built(folder: Path) -> bool:
@@ -175,15 +207,13 @@ def is_built(folder: Path) -> bool:
 
 def build(experiment: Experiment, local: Local, only: list[str] | None = None, force: bool = False,
           dry_run: bool = False, echo=print) -> dict[str, Path]:
-    """Build the experiment's representations that are missing. Returns name -> build folder."""
-    folders = {}
+    """Build the experiment's representations that are missing, sources before the builds that read them. Returns
+    name -> build folder."""
+    folders = build_folders(experiment, local)
     export = export_dir(local, experiment.dataset)
-    for name, rep in experiment.representations.items():
-        folder = build_dir(rep, local, experiment.dataset)
-        folders[name] = folder
-        if only and name not in only:
-            continue
-        if is_built(folder) and not force:
+    for name in experiment.build_order(only):
+        rep, folder = experiment.representations[name], folders[name]
+        if is_built(folder) and not (force and (not only or name in only)):
             echo(f"{name}: built already ({folder.name})")
             continue
         launch = envs.launch(rep.builder, local)
@@ -195,8 +225,8 @@ def build(experiment: Experiment, local: Local, only: list[str] | None = None, f
         if folder.exists():
             shutil.rmtree(folder)
         folder.mkdir(parents=True)
-        identity = build_identity(rep, local, experiment.dataset)
-        spec = {"kind": "build", "representation": name, "builder": rep.builder.name, "params": rep.params,
+        identity, params = build_job(experiment, name, local)
+        spec = {"kind": "build", "representation": name, "builder": rep.builder.name, "params": params,
                 "dataset": experiment.dataset.name, "export": str(export), "keys": str(export / "index.csv"),
                 "out": str(folder)}
         (folder / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
@@ -337,8 +367,19 @@ def import_run(experiment: Experiment, cell: Cell, seed: int, source: Path, rows
 
 
 # --------------------------------------------------------------------------- training
+def train_params(cell: Cell, experiment: Experiment) -> tuple[dict, dict]:
+    """A cell's params as its fingerprint sees them (a feature spec by its content) and as its trainer gets them."""
+    spec = experiment.feature_spec(cell.params)
+    if not spec:
+        return cell.params, cell.params
+    content = {"keep": spec["keep"], "add": spec["add"]}
+    return {**cell.params, "feature_spec": content}, {**cell.params, "feature_spec": {
+        "name": spec["name"], "path": spec["path"], **content}}
+
+
 def fingerprint(cell: Cell, seed: int, rows: list[dict], folders: dict[str, Path], experiment: Experiment) -> str:
-    return digest_text({"model": cell.model.name, "code": digest_dir(cell.model.dir), "params": cell.params,
+    return digest_text({"model": cell.model.name, "code": digest_dir(cell.model.dir),
+                        "params": train_params(cell, experiment)[0],
                         "seed": seed, "inputs": [folders[name].name for name in cell.inputs],
                         "slice": slice_digest(rows), "device": experiment.device})
 
@@ -398,8 +439,10 @@ def train(experiment: Experiment, local: Local, only: list[str] | None = None, f
             if out.exists():
                 shutil.rmtree(out)
             out.mkdir(parents=True)
-            spec = {"kind": "train", "experiment": experiment.name, "cell": cell.name, "model": cell.model.name,
-                    "params": cell.params, "seed": seed, "device": experiment.device, "deterministic": True,
+            spec = {"kind": "train", "experiment": experiment.name, "phase": experiment.phase, "cell": cell.name,
+                    "model": cell.model.name,
+                    "params": train_params(cell, experiment)[1], "seed": seed, "device": experiment.device,
+                    "deterministic": True,
                     "dataset": experiment.dataset.name, "export": str(export), "slice": str(root / "slice.csv"),
                     "inputs": [{"name": n, "builder": experiment.representations[n].builder.name,
                                 "dir": str(folders[n])} for n in cell.inputs],

@@ -1,0 +1,371 @@
+# What the experiment tracker says: the plan of the model study, in plain words.
+#
+# tracker.py turns this file into the workbook the team reads. Once a model's experiment file exists
+# (experiments/<experiment>.toml), its status and results come from the harness, and a status here is ignored as soon
+# as something has been built or run. So write plans, notes and dates here, and never a result.
+#
+# [[groups]] sets values for all its models; a model's own value wins. A model with `experiment` and `cell` is one
+# that will be trained and scored. `beats` lists the references it is compared with.
+
+title = "Model study on Kafka"
+
+about = [
+    ["Goal", "Find a way to give the risk model a pull request's code so that the model uses it, and predicts better than the size of the change or a simple model on the same inputs."],
+    ["Data", "Kafka, with the corpus and split of Stages 1 and 2: 3,076 training, 440 validation and 879 test pull requests. Four more have no graph and are left out."],
+    ["How models are compared", "Each model is trained with three seeds and compared on the validation pull requests. It counts as better only if its ROC-AUC beats every reference by at least 0.02. The test pull requests are read once, at the end, with five seeds. This is the rule of Stage 2."],
+    ["Does it use the code?", "Each GNN is scored a second time with all code text blanked out. If almost no decision changes, the model is not using the code, and counterfactual code edits cannot explain it. The six-repository model of the CF study failed this check: 0 of its 313 risky flags changed."],
+]
+
+words = [
+    ["Reference, candidate", "A reference is a model that a new one has to beat. A candidate is a new model being tested."],
+    ["Window", "How much of a text CodeBERT reads, in tokens (pieces of words). On Kafka, 128 tokens cover 11% of the file-diff text and 512 cover 33%. For the diffs of single methods, 512 tokens cover 73%."],
+    ["Reads from", "What the prediction is made from. PR node only: the pull request's own node. Every node type: a summary of each kind of node as well."],
+    ["Layers", "How many steps information travels along the graph. A changed method is three steps from the pull request's node, so a model that reads the PR node only needs at least three layers to use it."],
+    ["PDG, DFG, CFG", "Three graphs of the lines inside a method. Program dependence graph: which lines control or feed others. Data flow graph: where values go. Control flow graph: the order in which lines can run."],
+    ["Standardised", "Each column of numbers minus its average, divided by its standard deviation, both measured on the training pull requests. Every column then varies by about 1, so none is drowned out for being small. The plain numbers always get this. S1 to S4 also give it to CodeBERT's 768 columns for the file diffs, which otherwise vary about 150 times less. It adds no information. It only lets the model see differences that were already there."],
+    ["Seed", "The number that fixes a training run's random choices. Training with several seeds shows how much a result varies by chance."],
+]
+
+[[steps]]
+name = "Set up the experiment area"
+gives = "One place to build, train and score every model the same way. It repeats Stage 1's test results."
+when = "18 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "List every feature"
+gives = "All 134 stored fields beside the seniors' 41 inputs, each with its statistics, a suggestion and a reason."
+when = "20 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "Make the feature list a setting"
+gives = "An experiment names its feature list in one line, so it can be repeated with other features without making the embeddings again."
+when = "20 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "Extend the GNN trainer"
+gives = "It reads diff embeddings on method nodes, extra PR features and new kinds of nodes, and checks how much a model uses the code text."
+when = "20 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "Build the 512-token graphs"
+gives = "A builder that embeds every file diff again at 512 tokens. Tested on 300 pull requests: it repeats the stored 128-token vectors, and all seven models train and score."
+when = "20 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "Check that the GNN can see the code"
+gives = "It cannot today: the embeddings reach it about 150 times smaller than the other inputs. With each embedding column standardised, it uses the code. The numbers are at the bottom of the Results tab."
+when = "20 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "Standardise the code embeddings"
+gives = "A setting of the GNN trainer that puts every embedding column on the scale of the other inputs. S1 to S4 use it."
+when = "20 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "Choose the features"
+gives = "Keep, Maybe or Drop for every feature, picked in the feature sheet. The choices become the feature list of the repeated experiments."
+link = "https://docs.google.com/spreadsheets/d/1sCkfswI6YxKkkkwNs-37vagPvk2s-rlCoWEMQKrnTIo/edit"
+when = ""
+where = "Team"
+status = "Waiting"
+
+# ---------------------------------------------------------------------------------------------- checks
+# Small runs that answered a question along the way. Their numbers are read from runs/<run>/scores/summary.json.
+[[checks]]
+name = "Can the GNN see the code? R4's design with its file embeddings rescaled (exploratory, validation only)"
+run = "scale-probe"
+remark = "Logistic regression is shown for comparison. The gain from standardising (0.011 on average over three seeds) is not certain: its 95% interval is -0.003 to 0.026. These runs do not select a model."
+models = [
+    ["lr-41", "Logistic regression on the 41 inputs"],
+    ["raw-pr_only", "Embeddings as they are today"],
+    ["block-pr_only", "Embeddings scaled together, to the spread of the numbers"],
+    ["z-pr_only", "Each embedding column standardised"],
+]
+
+# ---------------------------------------------------------------------------------------------- the experiments
+[[groups]]
+name = "Setup check"
+question = "Does the new setup repeat Stage 1's numbers?"
+
+[[groups.models]]
+id = "C1"
+name = "Stage 1's five models, scored again"
+experiment = "stage1-check"
+role = "Check"
+features = "Seniors' 41"
+seeds = "42 to 46"
+where = "Laptop"
+note = "All five test ROC-AUCs match Stage 1. The numbers are at the bottom of the Results tab."
+
+[[groups]]
+name = "References"
+question = "What does a new model have to beat?"
+experiment = "code-512"
+role = "Reference"
+features = "Seniors' 41"
+seeds = "42, 43, 44"
+where = "Laptop"
+status = "Planned"
+
+[[groups.models]]
+id = "R1"
+name = "Logistic regression on size"
+cell = "size-only"
+code = "None"
+nodes = "None, it reads a table"
+features = "Size only"
+seeds = "42"
+note = "Reads only the churn, files and commits. One seed is enough: every seed gives the same result."
+
+[[groups.models]]
+id = "R2"
+name = "Logistic regression on the 41 inputs"
+cell = "lr-41"
+code = "None"
+nodes = "None, it reads a table"
+seeds = "42"
+note = "The GNN's inputs without the graph. In Stages 1 and 2 no GNN that reads code beat it."
+
+[[groups.models]]
+id = "R3"
+name = "XGBoost on the 41 inputs"
+cell = "xgb-41"
+code = "None"
+nodes = "None, it reads a table"
+
+[[groups.models]]
+id = "R4"
+name = "Today's GNN: file diffs, 128 tokens"
+cell = "files128-pr_only"
+code = "First 128 tokens of each file diff"
+nodes = "PR, commits, files, author"
+reads_from = "PR node only"
+layers = 2
+note = "The design of the model the CF study explains, trained on Kafka."
+
+[[groups]]
+name = "1. File window"
+question = "Does it help to read 512 tokens of each file diff instead of 128?"
+experiment = "code-512"
+beats = ["R1", "R2", "R3", "R4"]
+role = "Candidate"
+nodes = "PR, commits, files, author"
+layers = 2
+features = "Seniors' 41"
+seeds = "42, 43, 44"
+where = "Laptop"
+status = "Planned"
+
+[[groups.models]]
+id = "F1"
+name = "File diffs, 128 tokens"
+cell = "files128-per_type"
+code = "First 128 tokens of each file diff"
+reads_from = "Every node type"
+note = "Same graphs as R4. Only what the prediction reads from changes."
+
+[[groups.models]]
+id = "F2"
+name = "File diffs, 512 tokens"
+cell = "files512-pr_only"
+code = "First 512 tokens of each file diff"
+reads_from = "PR node only"
+note = "Only the window changes from R4."
+
+[[groups.models]]
+id = "F3"
+name = "File diffs, 512 tokens"
+cell = "files512-per_type"
+code = "First 512 tokens of each file diff"
+reads_from = "Every node type"
+note = "Becomes a reference for the method nodes and the code graphs."
+
+[[groups]]
+name = "1b. Standardised"
+question = "Does the model use the code, and predict better, when its embeddings are on the scale of the other inputs?"
+experiment = "code-512"
+beats = ["R1", "R2", "R3", "R4"]
+role = "Candidate"
+nodes = "PR, commits, files, author"
+layers = 2
+features = "Seniors' 41"
+seeds = "42, 43, 44"
+where = "Laptop"
+status = "Planned"
+
+[[groups.models]]
+id = "S1"
+name = "File diffs, 128 tokens, standardised"
+cell = "files128-pr_only-std"
+code = "First 128 tokens of each file diff"
+reads_from = "PR node only"
+note = "R4 with standardised code embeddings."
+
+[[groups.models]]
+id = "S2"
+name = "File diffs, 128 tokens, standardised"
+cell = "files128-per_type-std"
+code = "First 128 tokens of each file diff"
+reads_from = "Every node type"
+note = "F1 with standardised code embeddings."
+
+[[groups.models]]
+id = "S3"
+name = "File diffs, 512 tokens, standardised"
+cell = "files512-pr_only-std"
+code = "First 512 tokens of each file diff"
+reads_from = "PR node only"
+note = "F2 with standardised code embeddings."
+
+[[groups.models]]
+id = "S4"
+name = "File diffs, 512 tokens, standardised"
+cell = "files512-per_type-std"
+code = "First 512 tokens of each file diff"
+reads_from = "Every node type"
+note = "F3 with standardised code embeddings."
+
+[[groups]]
+name = "2. Method nodes"
+question = "Does it help to give each changed method its own node with its own diff?"
+experiment = "code-methods"
+beats = ["R1", "R2", "R3", "R4", "F3"]
+role = "Candidate"
+code = "First 512 tokens of each file diff and of each method diff"
+nodes = "PR, commits, files, author, methods"
+features = "Seniors' 41"
+seeds = "42, 43, 44"
+where = "Laptop"
+status = "Planned"
+
+[[groups.models]]
+id = "M1"
+name = "Method diffs, 512 tokens"
+cell = "methods-pr_only-3"
+reads_from = "PR node only"
+layers = 3
+note = "No AST nodes. A method node holds its diff embedding and its 39 numbers from Stage 2."
+
+[[groups.models]]
+id = "M2"
+name = "Method diffs, 512 tokens"
+cell = "methods-pr_only-4"
+reads_from = "PR node only"
+layers = 4
+
+[[groups.models]]
+id = "M3"
+name = "Method diffs, 512 tokens"
+cell = "methods-per_type-2"
+reads_from = "Every node type"
+layers = 2
+
+[[groups.models]]
+id = "M4"
+name = "Method diffs, 512 tokens"
+cell = "methods-per_type-3"
+reads_from = "Every node type"
+layers = 3
+
+[[groups]]
+name = "3. Code graphs"
+question = "Does it help to connect the lines inside a method by control and data flow?"
+experiment = "code-graphs"
+beats = ["R1", "R2", "R3", "R4", "F3", "M3", "M4"]
+role = "Candidate"
+code = "File and method diffs as in M1 to M4, and the text of each kept line"
+nodes = "PR, commits, files, author, methods, lines"
+reads_from = "Every node type"
+features = "Seniors' 41"
+seeds = "42, 43, 44"
+where = "Server"
+status = "Planned"
+
+[[groups.models]]
+id = "G1"
+name = "Program dependence graph (PDG)"
+cell = "pdg-per_type-2"
+layers = 2
+note = "Keeps the changed lines and the lines within two steps of them. Also compared with M3 and M4, the same graphs without lines."
+
+[[groups.models]]
+id = "G2"
+name = "Program dependence graph (PDG)"
+cell = "pdg-per_type-3"
+layers = 3
+
+[[groups.models]]
+id = "G3"
+name = "Data flow graph (DFG)"
+cell = "dfg-per_type-2"
+layers = 2
+note = "The same lines as G1, joined by data flow only."
+
+[[groups.models]]
+id = "G4"
+name = "Data flow graph (DFG)"
+cell = "dfg-per_type-3"
+layers = 3
+
+[[groups.models]]
+id = "G5"
+name = "Control flow graph (CFG)"
+cell = "cfg-per_type-2"
+layers = 2
+note = "The same lines as G1, joined by control flow only."
+
+[[groups.models]]
+id = "G6"
+name = "Control flow graph (CFG)"
+cell = "cfg-per_type-3"
+layers = 3
+
+[[groups]]
+name = "4. Chosen features"
+question = "Do the answers stay the same with the features we choose?"
+role = "Repeat"
+features = "The team's choice"
+seeds = "42, 43, 44"
+status = "Waiting"
+
+[[groups.models]]
+id = "N1"
+name = "File window again: R1 to R4 and F1 to F3"
+where = "Laptop"
+note = "Waits for the feature choices. Changing the feature list repeats the training, not the embeddings."
+
+[[groups.models]]
+id = "N2"
+name = "Method nodes again: M1 to M4"
+where = "Laptop"
+
+[[groups.models]]
+id = "N3"
+name = "Code graphs again: G1 to G6"
+where = "Server"
+
+[[groups]]
+name = "5. Final test"
+question = "How good is the chosen model on pull requests it has never been compared on?"
+
+[[groups.models]]
+id = "T1"
+name = "The chosen model and the references"
+role = "Test"
+seeds = "42 to 46"
+status = "Waiting"
+note = "Starts when a model beats every reference on validation. If none does, the test is not read, as in Stage 2."

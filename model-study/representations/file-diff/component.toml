@@ -1,0 +1,7 @@
+description = "A graph build's file diffs, embedded again with a longer CodeBERT window"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (PyTorch, transformers and its diff cleaning). Name it in local.toml
+
+[representation]
+build = ["python", "build.py"]

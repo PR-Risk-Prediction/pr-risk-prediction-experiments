@@ -1,0 +1,303 @@
+# A suggestion for every stored feature and every input of the seniors' model, with the reason. The team decides;
+# these only start the discussion. inventory.py puts them beside the measured statistics in the workbook.
+#
+# Suggestions: Keep, Maybe, Drop, Not a feature. The principles (also on the workbook's Read me tab):
+#   1. A leak is dropped: known only once the PR is merged or closed, or measured long after the PR, or built from
+#      labels found after the PR.
+#   2. Identity and free text are dropped as columns. Who wrote a PR cannot be changed and does not generalise, and
+#      text reaches the model through its embeddings.
+#   3. A value derived from another kept value (a threshold of churn, a second count of the same words) is dropped.
+#   4. An input about the author, the timing or the presentation is "Maybe": the supervisors asked whether the model
+#      should judge the change or the author, and Stages 1 and 2 found these inputs add no prediction.
+#   5. An input about the change itself is kept.
+
+[fields]
+# ------------------------------------------------------------------ size and shape of the change
+total_churn = { suggest = "Keep", reason = "Lines added plus deleted: the size of the change, the strongest single signal. The seniors use it." }
+additions = { suggest = "Maybe", reason = "Lines added. Almost the same as total churn (Spearman 0.95), so keep it only to tell additions from deletions." }
+deletions = { suggest = "Maybe", reason = "Lines deleted. Part of total churn; worth keeping only with additions, as the added and deleted split." }
+src_churn = { suggest = "Keep", reason = "Lines changed in source files. The seniors use it." }
+src_files_count = { suggest = "Keep", reason = "Source files changed. The seniors use it." }
+files_changed = { suggest = "Keep", reason = "Files changed of any kind, including documentation and configuration." }
+files_added = { suggest = "Keep", reason = "New files in the change." }
+files_modified = { suggest = "Keep", reason = "Files edited in place." }
+files_deleted = { suggest = "Keep", reason = "Files removed. Weak alone, but it describes the change and costs nothing." }
+files_renamed = { suggest = "Keep", reason = "Files moved or renamed. Weak alone, but it describes the change." }
+num_commits = { suggest = "Keep", reason = "Commits that make up the PR. Stage 1 grouped it with how the PR was assembled; it is also a size. The seniors use it." }
+is_large_pr = { suggest = "Drop", reason = "A threshold of total churn: no information churn does not already give." }
+is_medium_pr = { suggest = "Drop", reason = "A threshold of total churn." }
+is_small_pr = { suggest = "Drop", reason = "A threshold of total churn." }
+raw_diff_length = { suggest = "Drop", reason = "Characters in the diff text: the same as churn (Spearman 0.94)." }
+cleaned_diff_length = { suggest = "Drop", reason = "Characters in the cleaned diff: the same as churn (Spearman 0.92)." }
+has_raw_diff = { suggest = "Drop", reason = "True for almost every PR: carries nothing." }
+
+# ------------------------------------------------------------------ tests
+test_inclusion = { suggest = "Keep", reason = "Whether the PR touches tests. The seniors use it." }
+test_churn = { suggest = "Keep", reason = "Lines changed in test files. The seniors use it." }
+test_files_count = { suggest = "Keep", reason = "Test files changed. The seniors use it." }
+test_to_src_ratio = { suggest = "Keep", reason = "Test lines per source line. The seniors use it." }
+
+# ------------------------------------------------------------------ file types
+has_java_files = { suggest = "Keep", reason = "The change touches Java." }
+has_scala_files = { suggest = "Keep", reason = "The change touches Scala (Kafka's core is Scala)." }
+has_python_files = { suggest = "Keep", reason = "The change touches Python (system tests)." }
+has_config_files = { suggest = "Keep", reason = "The change touches configuration." }
+has_doc_files = { suggest = "Maybe", reason = "The change touches documentation. No signal alone." }
+
+# ------------------------------------------------------------------ how the PR is written
+title_word_count = { suggest = "Maybe", reason = "Length of the title. About the presentation, not the code; weak. The seniors use it." }
+title_length = { suggest = "Drop", reason = "Characters in the title: the same as the word count." }
+title_unique_words = { suggest = "Drop", reason = "Distinct words in the title: the same as the word count." }
+title_avg_word_length = { suggest = "Drop", reason = "Writing style; no signal." }
+title_capital_ratio = { suggest = "Drop", reason = "Writing style; no signal." }
+description_word_count = { suggest = "Maybe", reason = "How much the author wrote. Some signal, but about the presentation. The seniors use it." }
+description_length = { suggest = "Drop", reason = "Characters in the description: the same as the word count." }
+description_unique_words = { suggest = "Drop", reason = "Distinct words in the description: the same as the word count." }
+description_avg_word_length = { suggest = "Drop", reason = "Writing style; no signal." }
+description_capital_ratio = { suggest = "Drop", reason = "Writing style; no signal." }
+description_is_detailed = { suggest = "Drop", reason = "A threshold of the description length." }
+description_is_short = { suggest = "Drop", reason = "A threshold of the description length." }
+has_description = { suggest = "Drop", reason = "Almost always true; the word count covers it." }
+readability_cli = { suggest = "Drop", reason = "Readability score of the description: no signal. The seniors use it." }
+technical_keyword_count = { suggest = "Maybe", reason = "Technical words in the PR text. Some signal, but it describes the text, not the code. The seniors use it." }
+has_code_blocks = { suggest = "Drop", reason = "The description holds code: no signal." }
+has_checklist = { suggest = "Drop", reason = "The description holds a checklist: no signal." }
+has_urls = { suggest = "Drop", reason = "The description holds links: no signal." }
+has_stack_trace = { suggest = "Drop", reason = "The description holds a stack trace: weak, about the text." }
+has_version_numbers = { suggest = "Drop", reason = "The description names versions: weak, about the text." }
+has_exception_keywords = { suggest = "Drop", reason = "The text mentions exceptions: weak, about the text." }
+has_log_keywords = { suggest = "Drop", reason = "The text mentions logging: weak, about the text." }
+has_screenshots = { suggest = "Drop", reason = "Always false in this corpus." }
+
+# ------------------------------------------------------------------ intent
+bug_fix = { suggest = "Maybe", reason = "The PR says it fixes a bug: its intent, known at review. Weak. The seniors use it." }
+
+# ------------------------------------------------------------------ timing
+pr_created_day_of_week = { suggest = "Drop", reason = "When the PR was opened: no signal, and not about the change." }
+pr_created_hour = { suggest = "Drop", reason = "When the PR was opened: no signal, and not about the change." }
+pr_created_is_business_hours = { suggest = "Drop", reason = "When the PR was opened: weak, and not about the change." }
+pr_created_is_weekend = { suggest = "Drop", reason = "When the PR was opened: no signal, and not about the change." }
+
+# ------------------------------------------------------------------ the author
+author_login = { suggest = "Drop", reason = "Who wrote the PR (anonymised). A model that learns names cannot generalise, and nobody can act on it." }
+author_bio = { suggest = "Drop", reason = "Profile text (anonymised): identity, and the profile as it was when collected." }
+author_company = { suggest = "Drop", reason = "Employer (anonymised): identity, and the profile as it was when collected." }
+author_location = { suggest = "Drop", reason = "Location (anonymised): identity, and the profile as it was when collected." }
+author_has_bio = { suggest = "Drop", reason = "Profile when the corpus was collected, not at the PR." }
+author_has_company = { suggest = "Drop", reason = "Profile when the corpus was collected, not at the PR." }
+author_has_location = { suggest = "Drop", reason = "Profile when the corpus was collected, not at the PR." }
+author_followers = { suggest = "Drop", reason = "Followers when the corpus was collected, years after many PRs." }
+author_following = { suggest = "Drop", reason = "Profile when the corpus was collected, not at the PR." }
+author_follower_following_ratio = { suggest = "Drop", reason = "Profile when the corpus was collected, not at the PR." }
+author_public_repos = { suggest = "Drop", reason = "Profile when the corpus was collected, not at the PR." }
+author_total_repos = { suggest = "Drop", reason = "Profile when the corpus was collected, not at the PR." }
+author_total_gists = { suggest = "Drop", reason = "Profile when the corpus was collected, not at the PR." }
+author_account_age_days = { suggest = "Maybe", reason = "Account age at the PR (checked: the PR date minus the account's creation, on every PR), so no leak. About the author; weak." }
+author_prior_prs_in_project = { suggest = "Maybe", reason = "PRs the author opened before this one, known at review. About the author, not the change." }
+author_prior_avg_pr_size = { suggest = "Maybe", reason = "Average size of the author's earlier PRs, known at review. About the author." }
+author_prior_buggy_prs = { suggest = "Drop", reason = "Leak: counts earlier PRs by their final label, which was found after this PR (Stage 1, S0). The seniors use it." }
+author_prior_non_buggy_prs = { suggest = "Drop", reason = "Leak: counts earlier PRs by their final label (S0). The seniors use it." }
+author_prior_bug_rate = { suggest = "Drop", reason = "Leak: the share of earlier PRs whose bug was found after this PR (S0). The seniors use it." }
+author_is_first_pr = { suggest = "Maybe", reason = "The author's first PR here, known at review. About the author, the supervisors' concern." }
+author_is_core_contributor = { suggest = "Maybe", reason = "A core contributor, known at review as far as we know; how its window is computed is not documented. The seniors use it." }
+author_is_frequent_contributor = { suggest = "Drop", reason = "How it is computed is not documented and it may use the whole history; no signal." }
+author_created_at = { suggest = "Not a feature", reason = "A date. Its information is already in author_account_age_days." }
+
+# ------------------------------------------------------------------ the linked JIRA issue
+has_linked_issue = { suggest = "Maybe", reason = "The PR names a JIRA issue: how the work was organised. Some signal." }
+issue_key = { suggest = "Drop", reason = "The issue's identifier: identity, not a property." }
+linked_issue_type = { suggest = "Drop", reason = "The issue type as text; the is_bug, is_task and similar flags carry it as numbers." }
+linked_issue_is_bug = { suggest = "Maybe", reason = "The PR answers a reported bug. Issue types are set when filed and rarely change." }
+linked_issue_is_enhancement = { suggest = "Maybe", reason = "Issue type, set when filed." }
+linked_issue_is_improvement = { suggest = "Maybe", reason = "Issue type, set when filed." }
+linked_issue_is_task = { suggest = "Maybe", reason = "Issue type, set when filed." }
+linked_issue_components_count = { suggest = "Maybe", reason = "Components the issue names, usually set when filed." }
+linked_issue_title_word_count = { suggest = "Maybe", reason = "Length of the issue title; some signal. Issue text can be edited after the PR." }
+linked_issue_title_length = { suggest = "Drop", reason = "The same as the issue title's word count." }
+linked_issue_title_unique_words = { suggest = "Drop", reason = "The same as the issue title's word count." }
+linked_issue_title_avg_word_length = { suggest = "Drop", reason = "Writing style of the issue title." }
+linked_issue_description_word_count = { suggest = "Maybe", reason = "Length of the issue description; issue text can be edited after the PR." }
+linked_issue_description_length = { suggest = "Drop", reason = "The same as the issue description's word count." }
+linked_issue_description_unique_words = { suggest = "Drop", reason = "The same as the issue description's word count." }
+linked_issue_description_avg_word_length = { suggest = "Drop", reason = "Writing style of the issue description." }
+linked_issue_readability_cli = { suggest = "Drop", reason = "Readability of the issue description: style." }
+linked_issue_technical_keyword_count = { suggest = "Maybe", reason = "Technical words in the issue; some signal." }
+linked_issue_has_performance_keywords = { suggest = "Maybe", reason = "The issue mentions performance; slight signal." }
+linked_issue_has_code_blocks = { suggest = "Drop", reason = "No signal." }
+linked_issue_has_data_loss_keywords = { suggest = "Drop", reason = "No signal." }
+linked_issue_has_error_keywords = { suggest = "Drop", reason = "Weak." }
+linked_issue_has_exception_keywords = { suggest = "Drop", reason = "Weak." }
+linked_issue_has_log_keywords = { suggest = "Drop", reason = "Weak." }
+linked_issue_has_security_keywords = { suggest = "Drop", reason = "No signal." }
+linked_issue_has_stack_trace = { suggest = "Drop", reason = "Weak." }
+linked_issue_has_urls = { suggest = "Drop", reason = "Weak." }
+linked_issue_has_version_numbers = { suggest = "Drop", reason = "Weak." }
+linked_issue_has_reporter = { suggest = "Drop", reason = "True whenever there is an issue: the same as has_linked_issue." }
+linked_issue_age_days = { suggest = "Drop", reason = "Measured long after the PR (checked: years more than the issue's age at the PR, on every linked PR). The age at the PR is a candidate to add." }
+linked_issue_priority = { suggest = "Drop", reason = "Priority as text, as it was when collected; priorities change after filing." }
+linked_issue_severity_score = { suggest = "Drop", reason = "A number made from the priority when collected." }
+linked_issue_has_assignee = { suggest = "Drop", reason = "The issue's state when collected." }
+linked_issue_status = { suggest = "Drop", reason = "Leak: the issue's state when collected (Resolved, Closed)." }
+linked_issue_resolution = { suggest = "Drop", reason = "Leak: how the issue ended (Fixed, ...)." }
+linked_issue_comments_count = { suggest = "Drop", reason = "Activity up to collection, after the PR." }
+linked_issue_total_interactions = { suggest = "Drop", reason = "Activity up to collection, after the PR." }
+linked_issue_attachments_count = { suggest = "Drop", reason = "Activity up to collection, after the PR." }
+linked_issue_subtasks_count = { suggest = "Drop", reason = "Activity up to collection, after the PR." }
+
+# ------------------------------------------------------------------ the outcome (known only after merge)
+pr_merged_at = { suggest = "Not a feature", reason = "The merge date: the outcome." }
+pr_closed_at = { suggest = "Not a feature", reason = "The close date: the outcome (always empty here)." }
+pr_lifespan_days = { suggest = "Drop", reason = "Leak: open to close, known only when the PR closes." }
+pr_lifespan_hours = { suggest = "Drop", reason = "Leak: open to close, in hours." }
+pr_time_to_merge_days = { suggest = "Drop", reason = "Leak: open to merge, known only at merge." }
+pr_was_merged_quickly = { suggest = "Drop", reason = "Leak: from the time to merge." }
+pr_was_merged_slowly = { suggest = "Drop", reason = "Leak: from the time to merge." }
+has_merge_conflicts = { suggest = "Drop", reason = "Always false in this corpus, and known only while merging." }
+
+# ------------------------------------------------------------------ not features
+pr_number = { suggest = "Not a feature", reason = "The PR's identifier." }
+is_buggy = { suggest = "Not a feature", reason = "The label." }
+label = { suggest = "Not a feature", reason = "The label as text." }
+pr_title = { suggest = "Not a feature", reason = "Text: it reaches the model through the PR text embedding." }
+pr_description = { suggest = "Not a feature", reason = "Text: it reaches the model through the PR text embedding." }
+raw_diff = { suggest = "Not a feature", reason = "The diff text: it reaches the model through the code embeddings." }
+cleaned_diff = { suggest = "Not a feature", reason = "The cleaned diff text: it reaches the model through the code embeddings." }
+pr_created_at = { suggest = "Not a feature", reason = "A date: a model reading it learns the era, not the change. The timing fields come from it." }
+data_source = { suggest = "Not a feature", reason = "How the corpus was collected." }
+extraction_date = { suggest = "Not a feature", reason = "When the corpus was collected." }
+
+# The seniors' 41 inputs, by node and column, in the order the graph stores them.
+[inputs]
+"pr:total_churn" = { suggest = "Keep", reason = "The size of the change." }
+"pr:num_commits" = { suggest = "Keep", reason = "Commits in the PR. Stage 1 counted it as assembly; it is also a size." }
+"pr:test_inclusion" = { suggest = "Keep", reason = "The PR touches tests." }
+"pr:test_churn" = { suggest = "Keep", reason = "Lines changed in tests." }
+"pr:test_files_count" = { suggest = "Keep", reason = "Test files changed." }
+"pr:test_to_src_ratio" = { suggest = "Keep", reason = "Test lines per source line." }
+"pr:src_churn" = { suggest = "Keep", reason = "Lines changed in source files." }
+"pr:src_files_count" = { suggest = "Keep", reason = "Source files changed." }
+"pr:title_word_count" = { suggest = "Maybe", reason = "About the presentation, not the code; weak." }
+"pr:description_word_count" = { suggest = "Maybe", reason = "About the presentation; some signal." }
+"pr:readability_cli" = { suggest = "Drop", reason = "No signal." }
+"pr:technical_keyword_count" = { suggest = "Maybe", reason = "About the text; some signal." }
+"pr:bug_fix" = { suggest = "Maybe", reason = "The PR's stated intent; weak." }
+"author:prior_prs" = { suggest = "Maybe", reason = "About the author, known at review." }
+"author:prior_buggy_prs" = { suggest = "Drop", reason = "Leak: counts labels found after the PR (S0)." }
+"author:prior_clean_prs" = { suggest = "Drop", reason = "Leak: counts labels found after the PR (S0)." }
+"author:prior_bug_rate" = { suggest = "Drop", reason = "Leak: the share of earlier PRs whose bug was found after this PR (S0)." }
+"author:prior_avg_pr_size" = { suggest = "Maybe", reason = "About the author, known at review." }
+"author:is_core_contributor" = { suggest = "Maybe", reason = "About the author; its window is not documented." }
+"author:is_first_pr" = { suggest = "Maybe", reason = "About the author, the supervisors' concern." }
+"author:commit_count_in_pr" = { suggest = "Maybe", reason = "How many of the PR's commits this author made: how the PR was assembled." }
+"commit:additions" = { suggest = "Keep", reason = "Lines added per commit: the change itself." }
+"commit:deletions" = { suggest = "Keep", reason = "Lines deleted per commit." }
+"commit:total" = { suggest = "Maybe", reason = "Additions plus deletions per commit: the same information as the two." }
+"commit:position_ratio" = { suggest = "Maybe", reason = "Where the commit sits in the PR (k of n): how the PR was assembled, not the code." }
+"commit:hours_since_open" = { suggest = "Maybe", reason = "Days from the PR's opening to the commit, capped at 30: timing, not the code." }
+"commit:files" = { suggest = "Keep", reason = "Files the commit changes." }
+"commit:files_added" = { suggest = "Keep", reason = "Files the commit adds." }
+"commit:files_deleted" = { suggest = "Keep", reason = "Files the commit removes." }
+"commit:files_modified" = { suggest = "Keep", reason = "Files the commit edits." }
+"commit:files_renamed" = { suggest = "Keep", reason = "Files the commit renames." }
+"file:additions" = { suggest = "Keep", reason = "Lines added to the file." }
+"file:deletions" = { suggest = "Keep", reason = "Lines deleted from the file." }
+"file:is_test" = { suggest = "Keep", reason = "A test file." }
+"file:is_config" = { suggest = "Keep", reason = "A configuration file." }
+"file:is_source" = { suggest = "Keep", reason = "A source file." }
+"file:is_added" = { suggest = "Keep", reason = "A new file." }
+"file:is_modified" = { suggest = "Keep", reason = "An edited file." }
+"file:is_deleted" = { suggest = "Keep", reason = "A removed file." }
+"file:is_renamed" = { suggest = "Keep", reason = "A renamed file." }
+"file:extension" = { suggest = "Drop", reason = "An arbitrary index of the file extension read as a number, so its order means nothing. The type flags already say source, test or config; a one-hot of a few languages would be the clean replacement." }
+
+# Features we could compute but nobody stored. effort: small (from data we already export) or medium (needs git
+# history before each PR).
+[[candidates]]
+name = "issue_age_at_pr_days"
+node = "pr"
+how = "The PR's creation minus the linked issue's creation (Issues_KAFKA.created)."
+known_at = "review"
+effort = "small"
+suggest = "Maybe"
+reason = "The leak-free version of linked_issue_age_days: how long the issue waited before this PR."
+
+[[candidates]]
+name = "changed_methods"
+node = "pr"
+how = "Methods the PR changes, added and removed included (S9's method nodes, or mskit.code)."
+known_at = "review"
+effort = "small"
+suggest = "Keep"
+reason = "How much code structure the change touches, beyond line counts."
+
+[[candidates]]
+name = "complexity_change"
+node = "pr"
+how = "Sum and largest increase of cyclomatic complexity over the changed methods (S9's lizard numbers)."
+known_at = "review"
+effort = "small"
+suggest = "Keep"
+reason = "A classic defect signal that line counts miss."
+
+[[candidates]]
+name = "change_entropy"
+node = "pr"
+how = "Entropy of the changed lines across files (Kamei et al. 2013): high when the change is spread thin over many files."
+known_at = "review"
+effort = "small"
+suggest = "Keep"
+reason = "A standard just-in-time defect metric about how scattered the change is."
+
+[[candidates]]
+name = "directories_touched"
+node = "pr"
+how = "Distinct directories and top-level modules the change touches (Kamei's ND and NS)."
+known_at = "review"
+effort = "small"
+suggest = "Keep"
+reason = "Changes that cross modules are riskier in the just-in-time literature."
+
+[[candidates]]
+name = "lines_in_touched_files"
+node = "file"
+how = "Lines of each changed file before the change (Kamei's LT), from the base versions in the export."
+known_at = "review"
+effort = "small"
+suggest = "Keep"
+reason = "A small edit to a large file differs from a small edit to a small one."
+
+[[candidates]]
+name = "java_churn_share"
+node = "pr"
+how = "Share of the changed lines that are in Java files."
+known_at = "review"
+effort = "small"
+suggest = "Maybe"
+reason = "Says how much of the change the code embeddings and code graphs can read."
+
+[[candidates]]
+name = "file_prior_changes"
+node = "file"
+how = "Earlier commits that changed the same file, before the PR's base (Kamei's NUC), from git history."
+known_at = "review"
+effort = "medium"
+suggest = "Maybe"
+reason = "History of the code, not of the author: often-changed files tend to be riskier."
+
+[[candidates]]
+name = "file_age_days"
+node = "file"
+how = "Days since the file was last changed before the PR's base (Kamei's AGE), from git history."
+known_at = "review"
+effort = "medium"
+suggest = "Maybe"
+reason = "History of the code: recently changed code is riskier in the literature."
+
+[[candidates]]
+name = "author_file_experience"
+node = "author"
+how = "The author's earlier commits to the files this PR touches (Kamei's REXP and SEXP), from git history."
+known_at = "review"
+effort = "medium"
+suggest = "Maybe"
+reason = "About the author, but tied to the code being changed. The supervisors' concern applies."

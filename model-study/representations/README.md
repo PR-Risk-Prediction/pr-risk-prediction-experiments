@@ -9,6 +9,13 @@ sequences, anything. Each folder is one builder with a `component.toml`, a build
 | [table](table/) | stored features by feature set (size, every column known at review, ...) | standard library |
 | [stage1-table](stage1-table/) | the 41 inputs of our GNN, flattened as Stage 1's S2 did | PR_Risk_Main's |
 | [prgraph](prgraph/) | a pointer to graphs PR_Risk_Main already built (A, B, S9, E) | standard library |
+| [file-diff](file-diff/) | a graph build with every file's diff embedded again at a longer CodeBERT window | PR_Risk_Main's |
+| [pr-extras](pr-extras/) | a graph build with a feature spec's extra stored columns on the PR node; the last step of every graph chain | PR_Risk_Main's |
+
+A build can read another one: `params = { source = "@files512" }` names a representation of the same experiment.
+The harness builds the source first, and a change in it makes a new build here. Graph builders read and write
+pickles through [mskit/graphs.py](../kit/mskit/graphs.py), which keeps each graph's build record and declares what
+was added, as PR_Risk_Main's loader requires.
 
 New code structures (AST, CFG, PDG, DFG, a different PR graph) start from the kit's
 [mskit/code.py](../kit/mskit/code.py): the changed files, lines and methods of each PR.

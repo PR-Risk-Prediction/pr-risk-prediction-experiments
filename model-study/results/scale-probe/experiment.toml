@@ -1,0 +1,48 @@
+name = "scale-probe"
+description = "Scratch, exploratory: does the model use the code when the file embeddings are rescaled?"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44]
+[filter]
+covered_by = ["raw"]
+[[representations]]
+name = "table"
+builder = "stage1-table"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+[[representations]]
+name = "raw"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+[[representations]]
+name = "block"
+builder = "prgraph"
+params = { graphs = "<scratch copies, see README.md>/kafka_E_block" }
+[[representations]]
+name = "z"
+builder = "prgraph"
+params = { graphs = "<scratch copies, see README.md>/kafka_E_z" }
+[[cells]]
+name = "lr-41"
+model = "logreg"
+inputs = ["table"]
+role = "reference"
+[[cells]]
+name = "raw-pr_only"
+model = "hetero-gnn"
+inputs = ["raw"]
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers" }
+[[cells]]
+name = "block-pr_only"
+model = "hetero-gnn"
+inputs = ["block"]
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers" }
+[[cells]]
+name = "z-pr_only"
+model = "hetero-gnn"
+inputs = ["z"]
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers" }
+[[cells]]
+name = "block-per_type"
+model = "hetero-gnn"
+inputs = ["block"]
+params = { readout = "per_type", drop_groups = "method,ast,identifiers" }

@@ -33,7 +33,6 @@ MERGE = {
     "pr_was_merged_slowly": "from the time to merge",
 }
 LATER = {
-    "author_account_age_days": "account age when the corpus was collected",
     "author_followers": "profile when collected",
     "author_following": "profile when collected",
     "author_follower_following_ratio": "profile when collected",
@@ -49,6 +48,8 @@ LATER = {
     "author_prior_buggy_prs": "counts earlier PRs by their final label, found after this PR (S0)",
     "author_prior_non_buggy_prs": "counts earlier PRs by their final label, found after this PR (S0)",
     "author_prior_bug_rate": "counts earlier PRs by their final label, found after this PR (S0)",
+    "linked_issue_age_days": "measured long after the PR: always years more than the issue's age at the PR (checked "
+                             "on 5,078 Kafka PRs)",
     "linked_issue_status": "issue state when collected",
     "linked_issue_resolution": "issue state when collected",
     "linked_issue_comments_count": "issue activity up to collection",
@@ -56,12 +57,14 @@ LATER = {
     "linked_issue_attachments_count": "issue activity up to collection",
     "linked_issue_subtasks_count": "issue activity up to collection",
 }
+# Checked, so neither leaky nor a judgement call: author_account_age_days is the PR's creation minus the account's
+# creation on all 9,586 Kafka PRs (Features_apache_kafka.author_created_at), so it is known at review.
+
 # Tags that are judgement calls, for the team to confirm.
 UNCERTAIN = {
     "has_merge_conflicts": ("merge", "conflicts can appear and go during review"),
     "author_is_frequent_contributor": ("later", "may be computed over the whole history"),
     "author_is_core_contributor": ("review", "S0 kept it, but its window is not documented"),
-    "linked_issue_age_days": ("later", "age at collection, or at the PR?"),
     "linked_issue_has_assignee": ("later", "issue fields change after the PR"),
     "linked_issue_priority": ("later", "issue fields change after the PR"),
     "linked_issue_severity_score": ("later", "derived from issue fields that change"),

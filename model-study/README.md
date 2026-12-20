@@ -67,9 +67,12 @@ and methods).
 | [modelstudy/](modelstudy/) | the harness: settings, environments, export, builds, the slice, training, scoring |
 | [kit/mskit/](kit/mskit/) | shared by components: spec, export reader, outputs, tables, code base, column tags, the exporter |
 | [datasets/](datasets/) | `prism-kafka` (laptop, Stages 1 and 2) and `prrisk` (server, six repositories) |
-| [representations/](representations/) | builders: `table`, `stage1-table`, `prgraph`, `_template` |
+| [representations/](representations/) | builders: `table`, `stage1-table`, `prgraph`, `file-diff`, `pr-extras`, `_template` |
+| [features/](features/) | the feature inventory workbook, its suggestions, and the feature specs a run reads |
+| [workbooks/](workbooks/) | the experiment tracker for the team: plan, status and results of every model |
 | [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
-| [experiments/](experiments/) | `stage1-check`, `prrisk-references`, `gnn-smoke`, `_template` |
+| [results/](results/) | the scores of finished experiments. Committed, so every machine has them |
+| [experiments/](experiments/) | `stage1-check`, `code-512`, `prrisk-references`, `gnn-smoke`, `_template` |
 | [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md) |
 | [tests/](tests/) | run with `python -m pytest` from the repository root |
 | `data/`, `runs/` | exports, builds and runs. Not committed |
@@ -100,14 +103,19 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 
 [docs/components.md](docs/components.md) has the contract for builders and trainers.
 
-## State on 18 December 2026
+## State on 20 December 2026
 
 | Part | State |
 |---|---|
-| harness, kit, templates, tests | done. 190 tests in the repository pass |
+| harness, kit, templates, tests | done |
 | Kafka export (`prism-kafka`) | done: 4,399 PRs, 4,395 with a resolved change, matched to MongoDB and git |
 | Stage 1 reproduction (`stage1-check`) | passes: all five test ROC-AUCs, and the other Stage 1 measures, match |
 | GNN path (`gnn-smoke`) | works: config E's model trains through the wrapper |
 | changed methods (`mskit/code.py`) | agrees with S9's method nodes on 99.3% of them (200 PRs, [docs/data.md](docs/data.md)) |
+| feature inventory | done: the 134 stored fields and the 41 inputs, with suggestions. The team picks from it |
+| feature specs and build chains | done: one line in an experiment changes the features of every run ([features/specs](features/specs/README.md)) |
+| GNN trainer extensions | done in PR_Risk_Main, branch `feature/model-study-structures`. `models/hetero-gnn` needs it for feature specs and the code-input check |
+| experiment tracker | done: [workbooks](workbooks/README.md). Scores are kept in [results](results/README.md) |
 | six-repository export and references | commands ready, run on the server |
-| new structures (PDG, DFG, ...) | the next experiments |
+| 512-token window ([code-512](experiments/code-512.toml)) | built and tested, with raw and standardised code embeddings. The full run started on 20 December |
+| method nodes, then PDG, DFG and CFG | the next experiments, in that order ([plan](workbooks/experiments.toml), [decisions](docs/decisions.md)) |
