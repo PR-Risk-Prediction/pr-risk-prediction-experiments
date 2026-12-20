@@ -11,6 +11,7 @@ Builders that touch the pickles run in PR_Risk_Main's environment: the graphs ho
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pickle
@@ -77,6 +78,18 @@ class GraphWriter:
         for folder in [self.folder, *(os.path.join(self.folder, d) for d in sorted(os.listdir(self.folder))
                                       if os.path.isdir(os.path.join(self.folder, d)))]:
             write_json(os.path.join(folder, "build_config.json"), content)
+
+
+def record_texts(build: dict, **changes) -> dict:
+    """
+    A graph's build record after its text embeddings changed. The trainer, its dataset cache and score_pr.py tell
+    builds apart by this record, so it changes in both places PR_Risk_Main keeps it, and the digest of the config is
+    made again as graph_building/pr_graph.py makes it. Graphs with other texts then never pass for the source's.
+    """
+    texts = {**(build.get("text_embeddings") or {}), **changes}
+    config = {**(build.get("config") or {}), "text_embeddings": texts}
+    digest = hashlib.sha256(repr(sorted(config.items())).encode()).hexdigest()[:16]
+    return {**build, "text_embeddings": texts, "config": config, "config_digest": digest}
 
 
 def merge_extras(old: Optional[dict], new: Optional[dict]) -> dict:

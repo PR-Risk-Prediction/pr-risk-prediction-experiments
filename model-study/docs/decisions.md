@@ -22,6 +22,29 @@ repeatable with the revised features.
 | 9 | The judging rule | Stage 2's: choose on validation with 3 seeds, a candidate must beat every reference by 0.02 ROC-AUC, test read once with 5 seeds | Report all on test | Comparable with Stage 2, and no picking on test | [protocol.md](protocol.md) |
 | 10 | What the code graphs are compared with | The references, the 512-token file model, and the method-node models with the same readout | The references only | A code graph is a method graph with lines added. If it does not beat the same graph without them, the lines add nothing | `beats` in `workbooks/experiments.toml`, and the references of the experiment file |
 | 11 | Where experiments are recorded for the team | A workbook made from the plan and the scored runs (`workbooks/tracker.py`), uploaded to the team's Drive folder | A sheet filled in by hand | The connectors were off, and results that come from the scorer cannot be mistyped | `workbooks/experiments.toml` |
+| 12 | Whether the code embeddings are standardised | Both: today's raw embeddings (R4, F1 to F3) and standardised ones (S1 to S4) | Raw only; standardised only | Raw embeddings are not used by the model, and keeping both shows what standardising changes. Decided before any run of `code-512` | `standardize_code_text` in a GNN cell's params |
+
+### Evidence behind 12: what standardising does, and why
+
+Standardising a column takes its mean away and divides by its standard deviation, both measured on the training PRs.
+Every column then varies by about 1. The trainer always did this for the plain numbers, and left CodeBERT's columns as
+they were. Across Kafka's file diffs one of those columns varies by 0.0065, about 150 times less than a number, and two
+random diffs have a cosine similarity of 0.956. The model hardly sees a difference between two diffs, and with small
+weights and early stopping it does not learn to enlarge it. Standardising adds no information and does not change
+CodeBERT. It makes the differences that are there large enough to use.
+
+An exploratory probe on config E's design (Kafka, PR node only, validation, `runs/scale-probe`):
+
+| File embeddings | Seeds | ROC-AUC | Decisions that change without the code text |
+|---|---|---|---|
+| raw | 3 | 0.754 | 0.1% |
+| all columns scaled by one number, to the total spread of the file's numbers | 1 | 0.750 | 0.0% |
+| each column standardised | 3 | 0.765 | 8.6% |
+| logistic regression on the 41 inputs | 1 | 0.766 | |
+
+The raw model ignored the code at kept epochs 1, 4 and 7, so short training is not the reason. The gain in ROC-AUC is
+0.011 with a 95% interval from -0.003 to 0.026, so it is not established. S1 repeats the probe's third row, so its
+result is not new evidence on its own.
 
 ### Evidence behind 3 and 4
 

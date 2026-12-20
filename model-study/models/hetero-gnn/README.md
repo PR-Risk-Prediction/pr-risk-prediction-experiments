@@ -30,3 +30,9 @@ reports validation only.
 
 Existing runs (Stage 1's A and B, config E's five seeds) need no retraining: an experiment imports their
 `predictions.csv` with `[[imports]]`.
+
+## Standardised code embeddings
+
+`params = { ..., standardize_code_text = true }` puts each embedding column of the code's text (file diffs, method
+diffs, code lines) on the scale of the other inputs: minus its mean, divided by its standard deviation, both from the
+training PRs. Without it the model does not use the code. The evidence is in [decisions](../../docs/decisions.md), 12.

@@ -67,11 +67,11 @@ and methods).
 | [modelstudy/](modelstudy/) | the harness: settings, environments, export, builds, the slice, training, scoring |
 | [kit/mskit/](kit/mskit/) | shared by components: spec, export reader, outputs, tables, code base, column tags, the exporter |
 | [datasets/](datasets/) | `prism-kafka` (laptop, Stages 1 and 2) and `prrisk` (server, six repositories) |
-| [representations/](representations/) | builders: `table`, `stage1-table`, `prgraph`, `pr-extras`, `_template` |
+| [representations/](representations/) | builders: `table`, `stage1-table`, `prgraph`, `file-diff`, `pr-extras`, `_template` |
 | [features/](features/) | the feature inventory workbook, its suggestions, and the feature specs a run reads |
 | [workbooks/](workbooks/) | the experiment tracker for the team: plan, status and results of every model |
 | [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
-| [experiments/](experiments/) | `stage1-check`, `prrisk-references`, `gnn-smoke`, `_template` |
+| [experiments/](experiments/) | `stage1-check`, `code-512`, `prrisk-references`, `gnn-smoke`, `_template` |
 | [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md) |
 | [tests/](tests/) | run with `python -m pytest` from the repository root |
 | `data/`, `runs/` | exports, builds and runs. Not committed |
