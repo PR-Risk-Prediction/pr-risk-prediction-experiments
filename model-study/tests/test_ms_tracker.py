@@ -1,6 +1,7 @@
 """The experiment tracker: the plan is sound, and statuses and results come from the harness, never from the plan."""
 
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -30,7 +31,7 @@ def setup(tmp_path):
 
 
 def follow(tmp, local, **model):
-    return tracker.collect(plan_for(**model), local, experiments=tmp)["models"][0]
+    return tracker.collect(plan_for(**model), local, experiments=tmp, results=tmp / "results")["models"][0]
 
 
 def test_the_plan_is_sound():
@@ -95,6 +96,21 @@ def test_the_tracker_never_scores_a_test_phase(setup):
     score.score(final, local, reps=20, echo=quiet)                             # the person's decision
     model = follow(tmp, local)
     assert 0 <= model["results"]["low"] <= model["results"]["test"] <= model["results"]["high"] <= 1
+
+
+def test_scores_kept_in_git_stand_in_for_runs_made_elsewhere(setup):
+    tmp, local, experiment = setup
+    runner.build(experiment, local, echo=quiet)
+    runner.train(experiment, local, echo=quiet)
+    root, summary = runner.runs_dir(experiment, local), score.score(experiment, local, echo=quiet)
+    assert not (tmp / "results").exists()                                      # only this area's experiments are kept
+    assert score.publish(experiment, root, {**summary, "missing_runs": ["by-size/seed43"]}, tmp / "results") is None
+    kept = score.publish(experiment, root, summary, tmp / "results")
+    assert (kept / "predictions" / "by-size" / "seed42.csv").is_file()
+    here = follow(tmp, local)
+    shutil.rmtree(root)                                                        # a machine that never ran it
+    there = follow(tmp, local)
+    assert there["status"] == "Done" and there["results"]["val"] == pytest.approx(here["results"]["val"])
 
 
 def test_runs_copied_from_another_machine_count(setup):

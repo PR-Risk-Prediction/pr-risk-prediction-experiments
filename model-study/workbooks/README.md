@@ -17,7 +17,8 @@ From the repository root, with PR_Risk_Main's environment:
 ../PR_Risk_Main/.venv/Scripts/python.exe model-study/workbooks/tracker.py
 ```
 
-It writes `model-study/data/tracker/Model_Study_Experiments_Kafka.xlsx` (not committed). The tabs:
+It writes `workbooks/Model_Study_Experiments_Kafka.xlsx`, which is committed, so everyone has the latest one after a
+pull. Upload the same file to the shared Google Sheet. The tabs:
 
 - **Overview**: the goal, how models are compared, how far each experiment is, and the words used;
 - **Experiments**: one row per model, with its inputs, role, seeds, machine, status and notes;
@@ -30,9 +31,12 @@ result is typed in, except an interval quoted in a check's remark. The small che
 stored summary. A model marked Waiting in the plan stays so until it runs. An experiment in its test phase is only read, never scored, so the tracker cannot read the test
 split on its own.
 
-**Runs made on the server.** Copy `runs/<experiment>/` to this machine first: `slice.csv`, `slice.json`, and each
-seed's `run.json`, `predictions.csv` and `predictions_code_zeroed.csv`. The `gnn/` folders hold the models and are
-not needed.
+**Runs made on another machine.** Scoring a finished experiment copies its scores to [results/](../results/), which git
+keeps. Commit that folder there and pull it here. A model that has not run on this machine then takes its status and
+numbers from it. So score, refresh the tracker, and commit `model-study/results` and `model-study/workbooks` together.
+
+**Conflicts.** The workbook is a binary file. If two people refreshed it, take either version, pull both results, and
+run `tracker.py` again.
 
 **Editing the uploaded sheet.** Statuses can be picked from a dropdown there, and the colours and the Overview follow.
 A new upload replaces the sheet, so a note that should stay belongs in `experiments.toml`.

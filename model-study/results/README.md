@@ -1,0 +1,28 @@
+# results
+
+The scores of every finished experiment, one folder each. Git keeps them, while `runs/` stays on the machine that
+trained the models.
+
+| File | What it is |
+|---|---|
+| `summary.md`, `summary.json` | the scorer's tables and every number behind them |
+| `runs.csv` | one row per run and split, with its threshold |
+| `predictions/<cell>/seed<N>.csv` | each run's score per PR, for selection-phase experiments |
+
+`python -m modelstudy score experiments/<file>.toml` writes the folder once every run of the experiment is there.
+Commit it together with the refreshed tracker ([workbooks](../workbooks/README.md)).
+
+**Using a model again.** A later experiment can import a reference instead of training it, so one model has one number
+everywhere. From `model-study/`:
+
+```toml
+[[imports]]
+name = "files128-pr_only"
+runs = "results/code-512/predictions/files128-pr_only/seed{seed}.csv"
+role = "reference"
+```
+
+**The test split.** The prediction files hold scores for validation and test PRs, because the harness checks both.
+Do not compute test measures from them before a model is selected ([protocol](../docs/protocol.md)).
+
+`scale-probe` is an exploratory check, not an experiment of the plan: see its README.

@@ -1,0 +1,355 @@
+{
+  "experiment": "scale-probe",
+  "dataset": "prism-kafka",
+  "phase": "selection",
+  "rule": {
+    "metric": "roc_auc",
+    "min_gain": 0.02,
+    "reps": 1000,
+    "bootstrap_seed": 0
+  },
+  "slice": {
+    "export": 4399,
+    "after covered by raw": 4395,
+    "by split": {
+      "train": 3076,
+      "val": 440,
+      "test": 879
+    }
+  },
+  "missing_runs": [
+    "lr-41/seed43",
+    "lr-41/seed44",
+    "block-pr_only/seed43",
+    "block-pr_only/seed44",
+    "block-per_type/seed43",
+    "block-per_type/seed44"
+  ],
+  "cells": {
+    "lr-41": {
+      "role": "reference",
+      "seeds": [
+        42
+      ],
+      "note": "",
+      "thresholds": {
+        "42": 0.59399441
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7661203095099426,
+          "sd": 0.0
+        },
+        "pr_auc": {
+          "mean": 0.7183787065050496,
+          "sd": 0.0
+        },
+        "mcc": {
+          "mean": 0.4360111526298699,
+          "sd": 0.0
+        },
+        "recall_at_20_effort": {
+          "mean": 0.6039603960396039,
+          "sd": 0.0
+        },
+        "flag_rate": {
+          "mean": 0.3704545454545455,
+          "sd": 0.0
+        },
+        "precision": {
+          "mean": 0.7423312883435583,
+          "sd": 0.0
+        },
+        "recall": {
+          "mean": 0.599009900990099,
+          "sd": 0.0
+        },
+        "buggy_share": {
+          "mean": 0.4590909090909091,
+          "sd": 0.0
+        },
+        "n": 440
+      },
+      "code_check": {}
+    },
+    "raw-pr_only": {
+      "role": "candidate",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "note": "",
+      "thresholds": {
+        "42": 0.58039308,
+        "43": 0.50019532,
+        "44": 0.51746222
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7535360678925036,
+          "sd": 0.003294615171515659
+        },
+        "pr_auc": {
+          "mean": 0.7167707403378502,
+          "sd": 0.004861382458377908
+        },
+        "mcc": {
+          "mean": 0.4168209744659861,
+          "sd": 0.009565483506729774
+        },
+        "recall_at_20_effort": {
+          "mean": 0.5957095709570956,
+          "sd": 0.002333685746490258
+        },
+        "flag_rate": {
+          "mean": 0.4121212121212121,
+          "sd": 0.04966601031237504
+        },
+        "precision": {
+          "mean": 0.7088944871508923,
+          "sd": 0.02548758332577019
+        },
+        "recall": {
+          "mean": 0.6336633663366337,
+          "sd": 0.05301114984887462
+        },
+        "buggy_share": {
+          "mean": 0.45909090909090916,
+          "sd": 5.551115123125783e-17
+        },
+        "n": 440
+      },
+      "code_check": {
+        "42": {
+          "mean_abs_change": 1.0243181818180518e-05,
+          "max_abs_change": 4.499999999996174e-05,
+          "flips": 1,
+          "n": 440
+        },
+        "43": {
+          "mean_abs_change": 4.545454545585253e-09,
+          "max_abs_change": 1.0000000000287557e-06,
+          "flips": 0,
+          "n": 440
+        },
+        "44": {
+          "mean_abs_change": 9.090909091044345e-09,
+          "max_abs_change": 1.0000000000287557e-06,
+          "flips": 0,
+          "n": 440
+        }
+      }
+    },
+    "block-pr_only": {
+      "role": "candidate",
+      "seeds": [
+        42
+      ],
+      "note": "",
+      "thresholds": {
+        "42": 0.5785493549999999
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7495423912139113,
+          "sd": 0.0
+        },
+        "pr_auc": {
+          "mean": 0.7119448973245899,
+          "sd": 0.0
+        },
+        "mcc": {
+          "mean": 0.40233822736177477,
+          "sd": 0.0
+        },
+        "recall_at_20_effort": {
+          "mean": 0.599009900990099,
+          "sd": 0.0
+        },
+        "flag_rate": {
+          "mean": 0.38636363636363635,
+          "sd": 0.0
+        },
+        "precision": {
+          "mean": 0.711764705882353,
+          "sd": 0.0
+        },
+        "recall": {
+          "mean": 0.599009900990099,
+          "sd": 0.0
+        },
+        "buggy_share": {
+          "mean": 0.4590909090909091,
+          "sd": 0.0
+        },
+        "n": 440
+      },
+      "code_check": {
+        "42": {
+          "mean_abs_change": 2.8709090909093884e-05,
+          "max_abs_change": 0.00022299999999997322,
+          "flips": 0,
+          "n": 440
+        }
+      }
+    },
+    "z-pr_only": {
+      "role": "candidate",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "note": "",
+      "thresholds": {
+        "42": 0.561488785,
+        "43": 0.547549995,
+        "44": 0.510608835
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7645117452921761,
+          "sd": 0.008037398006991067
+        },
+        "pr_auc": {
+          "mean": 0.7258544402362359,
+          "sd": 0.006205831751481082
+        },
+        "mcc": {
+          "mean": 0.4244253366844111,
+          "sd": 0.009665403080994447
+        },
+        "recall_at_20_effort": {
+          "mean": 0.599009900990099,
+          "sd": 0.0
+        },
+        "flag_rate": {
+          "mean": 0.4424242424242424,
+          "sd": 0.05262834676654061
+        },
+        "precision": {
+          "mean": 0.6978963035273004,
+          "sd": 0.023157978200286245
+        },
+        "recall": {
+          "mean": 0.66996699669967,
+          "sd": 0.05663697129283998
+        },
+        "buggy_share": {
+          "mean": 0.45909090909090916,
+          "sd": 5.551115123125783e-17
+        },
+        "n": 440
+      },
+      "code_check": {
+        "42": {
+          "mean_abs_change": 0.03887374090909088,
+          "max_abs_change": 0.23980400000000002,
+          "flips": 38,
+          "n": 440
+        },
+        "43": {
+          "mean_abs_change": 0.005179322727272726,
+          "max_abs_change": 0.034462999999999966,
+          "flips": 8,
+          "n": 440
+        },
+        "44": {
+          "mean_abs_change": 0.04685863409090909,
+          "max_abs_change": 0.32086400000000004,
+          "flips": 67,
+          "n": 440
+        }
+      }
+    },
+    "block-per_type": {
+      "role": "candidate",
+      "seeds": [
+        42
+      ],
+      "note": "",
+      "thresholds": {
+        "42": 0.5642650100000001
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7552313004409684,
+          "sd": 0.0
+        },
+        "pr_auc": {
+          "mean": 0.711424777265047,
+          "sd": 0.0
+        },
+        "mcc": {
+          "mean": 0.4304380400664067,
+          "sd": 0.0
+        },
+        "recall_at_20_effort": {
+          "mean": 0.594059405940594,
+          "sd": 0.0
+        },
+        "flag_rate": {
+          "mean": 0.38636363636363635,
+          "sd": 0.0
+        },
+        "precision": {
+          "mean": 0.7294117647058823,
+          "sd": 0.0
+        },
+        "recall": {
+          "mean": 0.6138613861386139,
+          "sd": 0.0
+        },
+        "buggy_share": {
+          "mean": 0.4590909090909091,
+          "sd": 0.0
+        },
+        "n": 440
+      },
+      "code_check": {
+        "42": {
+          "mean_abs_change": 0.00035755454545454703,
+          "max_abs_change": 0.0018019999999999703,
+          "flips": 3,
+          "n": 440
+        }
+      }
+    }
+  },
+  "selection": {
+    "metric": "roc_auc",
+    "min_gain": 0.02,
+    "references": [
+      "lr-41"
+    ],
+    "decisions": {
+      "raw-pr_only": {
+        "gains": {
+          "lr-41": -0.012584241617438985
+        },
+        "passes": false
+      },
+      "block-pr_only": {
+        "gains": {
+          "lr-41": -0.01657791829603128
+        },
+        "passes": false
+      },
+      "z-pr_only": {
+        "gains": {
+          "lr-41": -0.0016085642177664505
+        },
+        "passes": false
+      },
+      "block-per_type": {
+        "gains": {
+          "lr-41": -0.010889009068974165
+        },
+        "passes": false
+      }
+    },
+    "selected": null,
+    "missing_references": []
+  }
+}

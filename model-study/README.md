@@ -71,6 +71,7 @@ and methods).
 | [features/](features/) | the feature inventory workbook, its suggestions, and the feature specs a run reads |
 | [workbooks/](workbooks/) | the experiment tracker for the team: plan, status and results of every model |
 | [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
+| [results/](results/) | the scores of finished experiments. Committed, so every machine has them |
 | [experiments/](experiments/) | `stage1-check`, `code-512`, `prrisk-references`, `gnn-smoke`, `_template` |
 | [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md) |
 | [tests/](tests/) | run with `python -m pytest` from the repository root |
@@ -114,6 +115,7 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | feature inventory | done: the 134 stored fields and the 41 inputs, with suggestions. The team picks from it |
 | feature specs and build chains | done: one line in an experiment changes the features of every run ([features/specs](features/specs/README.md)) |
 | GNN trainer extensions | done in PR_Risk_Main, branch `feature/model-study-structures`. `models/hetero-gnn` needs it for feature specs and the code-input check |
-| experiment tracker | done: [workbooks](workbooks/README.md) |
+| experiment tracker | done: [workbooks](workbooks/README.md). Scores are kept in [results](results/README.md) |
 | six-repository export and references | commands ready, run on the server |
-| 512-token window, method nodes, PDG, DFG and CFG | the next experiments, in that order ([plan](workbooks/experiments.toml), [decisions](docs/decisions.md)) |
+| 512-token window ([code-512](experiments/code-512.toml)) | built and tested, with raw and standardised code embeddings. The full run started on 20 December |
+| method nodes, then PDG, DFG and CFG | the next experiments, in that order ([plan](workbooks/experiments.toml), [decisions](docs/decisions.md)) |

@@ -12,19 +12,22 @@ A run folder may hold predictions_code_zeroed.csv: the same model rescored with 
 score then reports how far the scores moved and how many flags flipped, on the phase's split, because a model
 that ignores its code input cannot be explained by code edits (the Stage 3 finding on config E).
 
-Writes runs/<experiment>/scores/summary.json, summary.md and runs.csv.
+Writes runs/<experiment>/scores/summary.json, summary.md and runs.csv. When every run of an experiment of this area
+is there, the same files also go to results/<experiment>/, which git keeps, so the scores reach the other machines.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import shutil
 from pathlib import Path
 
 from modelstudy import metrics as M
-from modelstudy.config import ConfigError, Experiment, Local
+from modelstudy.config import STUDY, ConfigError, Experiment, Local
 from modelstudy.runner import read_csv, runs_dir, write_csv
 
+RESULTS = STUDY / "results"
 MEASURES = ("roc_auc", "pr_auc", "mcc", "recall_at_20_effort", "flag_rate", "precision", "recall")
 
 
@@ -82,6 +85,27 @@ def code_check(folder: Path, data: SplitData, scores: list[float], threshold: fl
     moves = [abs(a - b) for a, b in zip(scores, zeroed, strict=True)]
     flips = sum(1 for a, b in zip(scores, zeroed, strict=True) if (a >= threshold) != (b >= threshold))
     return {"mean_abs_change": M.mean(moves), "max_abs_change": max(moves), "flips": flips, "n": len(scores)}
+
+
+def publish(experiment: Experiment, root: Path, summary: dict, results: Path = RESULTS) -> Path | None:
+    """
+    Copy an experiment's scores to results/<experiment>/. A selection-phase experiment also keeps each run's score per
+    PR, so a later experiment can import a model instead of training it again. Nothing is copied while a run is missing:
+    a part of an experiment must not replace the whole of it.
+    """
+    if summary["missing_runs"]:
+        return None
+    out = results / experiment.name
+    out.mkdir(parents=True, exist_ok=True)
+    for name in ("summary.json", "summary.md", "runs.csv"):
+        shutil.copyfile(root / "scores" / name, out / name)
+    if experiment.phase == "selection":
+        for cell in (c for c in experiment.cells if not c.is_import):
+            for seed in cell.seeds:
+                target = out / "predictions" / cell.name / f"seed{seed}.csv"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(root / cell.name / f"seed{seed}" / "predictions.csv", target)
+    return out
 
 
 def score(experiment: Experiment, local: Local, limit: int | None = None, reps: int | None = None,
@@ -185,6 +209,9 @@ def score(experiment: Experiment, local: Local, limit: int | None = None, reps: 
     (out / "summary.md").write_text(markdown(experiment, summary), encoding="utf-8")
     echo(markdown(experiment, summary))
     echo(f"written to {out}")
+    if limit is None and experiment.path.parent == (STUDY / "experiments").resolve():
+        kept = publish(experiment, root, summary)
+        echo(f"copied to {kept}, for git" if kept else f"not copied to {RESULTS}: {len(missing)} runs are missing")
     return summary
 
 

@@ -3,14 +3,14 @@
     ../PR_Risk_Main/.venv/Scripts/python.exe model-study/workbooks/tracker.py          (from the repository root)
 
 experiments.toml holds the plan in plain words. Once a model's experiment file exists, its status comes from its
-builds and runs on this machine and its numbers from the harness's scorer, so no result is ever typed in. Runs made
-on another machine count once their folders are copied into runs/<experiment>/.
+builds and runs on this machine and its numbers from the harness's scorer, so no result is ever typed in. A model
+that has not run here but was scored on another machine takes its numbers from results/<experiment>/, which git keeps.
 
 The tracker never scores an experiment in its test phase: reading the test split stays a decision for the person who
 runs `modelstudy score`. Their numbers show up here after that.
 
-The workbook goes to model-study/data/tracker/, which git ignores. It is made in PR_Risk_Main's environment
-(openpyxl). Everything but write() needs the standard library only, so the tests run in the tooling environment.
+The workbook goes beside this script and is committed. It is made in PR_Risk_Main's environment (openpyxl).
+Everything but write() needs the standard library only, so the tests run in the tooling environment.
 """
 
 from __future__ import annotations
@@ -150,6 +150,22 @@ def summary_of(experiment: Experiment, local: Local) -> dict | None:
         return None
 
 
+def has_run_here(experiment: Experiment, cell: str | None, local: Local) -> bool:
+    root = runner.runs_dir(experiment, local)
+    return any(any((root / c.name).glob("seed*")) for c in experiment.cells if cell in (None, c.name))
+
+
+def kept_summary(name: str, experiment: Experiment | None = None, cell: str | None = None,
+                 results: Path = STUDY / "results") -> dict | None:
+    """The scores git keeps of an experiment, when they hold every seed of the cell (or of all its cells)."""
+    summary = runner.read_json(results / name / "summary.json")
+    if summary and experiment:
+        for c in experiment.cells:
+            if cell in (None, c.name) and not set(c.seeds) <= set(summary["cells"].get(c.name, {}).get("seeds", [])):
+                return None
+    return summary
+
+
 def results_of(summary: dict, cell: str) -> dict | None:
     """One cell's numbers: means over seeds, and the share of decisions that change without the code text."""
     item = summary["cells"].get(cell)
@@ -167,7 +183,8 @@ def results_of(summary: dict, cell: str) -> dict | None:
     return found
 
 
-def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments") -> dict:
+def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments",
+            results: Path = STUDY / "results") -> dict:
     """Fill the plan's models with their status, a remark and their results from the harness."""
     loaded: dict[str, tuple[Experiment, dict | None] | None] = {}
     for model in plan["models"]:
@@ -180,6 +197,10 @@ def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments")
             continue
         experiment, summary = loaded[name]
         status, remark = state(experiment, model.get("cell"), local)
+        if status != "Done" and not has_run_here(experiment, model.get("cell"), local):
+            kept = kept_summary(experiment.name, experiment, model.get("cell"), results)
+            if kept:                                            # scored on another machine
+                status, remark, summary = "Done", "", kept
         # "Waiting" in the plan is a person's hold. Finished builds do not lift it, a started run does.
         if not (model["status"] == "Waiting" and status == "Ready to run"):
             model["status"] = status or model["status"]
@@ -188,9 +209,11 @@ def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments")
             model["results"] = results_of(summary, model["cell"])
     check = loaded.get("stage1-check")
     for item in plan.get("checks", []):
-        summary = runner.read_json(local.runs_root / item["run"] / "scores" / "summary.json")
+        summary = runner.read_json(local.runs_root / item["run"] / "scores" / "summary.json") \
+            or kept_summary(item["run"], results=results)
         item["rows"] = [(label, results_of(summary, cell)) for cell, label in item["models"]] if summary else []
-    plan["setup_check"] = (check[1] or {}).get("expect") if check else None
+    plan["setup_check"] = (check[1] or kept_summary("stage1-check", results=results) or {}).get("expect") \
+        if check else None
     return plan
 
 
@@ -383,7 +406,7 @@ def write(plan: dict, path: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default=str(STUDY / "data" / "tracker" / "Model_Study_Experiments_Kafka.xlsx"))
+    parser.add_argument("--out", default=str(HERE / "Model_Study_Experiments_Kafka.xlsx"))
     args = parser.parse_args()
     local = load_local()
     plan = read_plan()
