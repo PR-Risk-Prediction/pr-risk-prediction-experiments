@@ -18,6 +18,10 @@ builder = "stage1-table"
 params = { graphs = "{pr_risk_main}/study/graphs/kafka_A" }
 ```
 
+With a feature spec the table drops the inputs the spec removes (a commit or file column is the PR's total of
+that input) and adds its stored columns as `pr_<name>`, so logistic regression and XGBoost read the same inputs as
+the GNN.
+
 The E graphs (config E, six repositories) carry the same 41 numbers before their embeddings, so the same
 builder gives "LR on the current model's inputs" there. Their commit and file sizes are log-scaled where
 A's are raw, so tables from A and E are not the same numbers.

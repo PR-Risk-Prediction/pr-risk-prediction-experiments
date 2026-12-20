@@ -47,12 +47,16 @@ split:
 The bootstrap draws with Python's random module, so its intervals differ a little from Stage 1's numpy
 draws. The point estimates are identical.
 
-The GNN trainer logs its own test numbers while it trains. Do not read them before selection.
+The GNN trainer evaluates test itself after training. In a selection-phase experiment its output stops on the
+screen before those numbers; they go to the run's `gnn/trainer.log` and `gnn/run.json`. Do not open them before
+selection.
 
 ## Code-input check
 
-A candidate that reads code writes `predictions_code_zeroed.csv` next to its predictions: the same PRs
-scored with its code input zeroed. The scorer reports the mean and the largest score change, and how many
+A candidate that reads code writes `predictions_code_zeroed.csv` next to its predictions: the same PRs scored with
+its code input zeroed. The GNN trainer does this for every run on version 6 graphs: it reloads the model, checks
+that it repeats its own scores, and zeroes the embeddings of the file diffs, method diffs and statements (the
+numbers, such as a method's complexity, stay). The scorer reports the mean and the largest score change, and how many
 flags flip at the run's threshold. It uses the phase's split, so validation during selection.
 
 Few flips mean the model barely reads code. Config E's model flipped 0 of 313 flagged PRs, so code-edit

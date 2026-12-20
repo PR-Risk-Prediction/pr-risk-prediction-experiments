@@ -1,0 +1,8 @@
+description = "Adds a feature spec's extra stored columns to the PR node of a graph build. No columns, no copy"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (numpy, for the graph pickles). Name it in local.toml
+
+[representation]
+build = ["python", "build.py"]
+feature_spec = ["add"]          # only what the spec adds: removing inputs is the trainer's mask, so it rebuilds nothing

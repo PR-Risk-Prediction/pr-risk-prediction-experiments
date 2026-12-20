@@ -5,3 +5,4 @@ manager = "external"    # PR_Risk_Main's .venv (numpy, and study/s2_tabular.py's
 
 [representation]
 build = ["python", "build.py"]
+feature_spec = ["keep", "add"]      # the same inputs as the GNN

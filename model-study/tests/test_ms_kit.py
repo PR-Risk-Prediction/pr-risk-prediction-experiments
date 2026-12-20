@@ -124,3 +124,24 @@ def test_changed_methods_keep_a_method_whose_signature_changed():
     found = {m.signature: m for m in code.MethodFinder().changed_methods(changed)}
     assert set(found) == {"A.f(int, int)", "A.g()"}
     assert found["A.f(int, int)"].kind == "modified" and found["A.f(int, int)"].base.signature == "A.f(int)"
+
+
+def test_graph_writer_keeps_the_source_record_and_declares_the_extras(tmp_path):
+    from mskit import graphs
+    source = {"graph_version": "6.0-code-nodes", "build": {"schema_digest": "s", "extras": {"pr_columns": ["a"]}}}
+    writer = graphs.GraphWriter(str(tmp_path), "pr-extras", {"pr_columns": ["b"]})
+    row = writer.write("apache/kafka#12", dict(source))
+    assert row["file"] == "graphs/apache_kafka/PR_12.pkl"
+    build = graphs.load_graph(str(tmp_path / row["file"]))["build"]
+    assert build["extras"] == {"pr_columns": ["a", "b"]} and build["schema_digest"] == "s"
+    assert build["model_study"] == [{"step": "pr-extras"}]
+    writer.record({"graph_builds": {".": {"code": "x"}}})
+    assert (tmp_path / "graphs" / "apache_kafka" / "build_config.json").is_file()
+
+
+def test_extras_never_repeat():
+    from mskit.graphs import merge_extras
+    assert merge_extras({"pr_columns": ["a"]}, {"method_embedding_dim": 768}) == {"pr_columns": ["a"],
+                                                                                 "method_embedding_dim": 768}
+    with pytest.raises(SystemExit):
+        merge_extras({"pr_columns": ["a"]}, {"pr_columns": ["a"]})

@@ -42,9 +42,9 @@ def write_build(out: str, counts: Dict[str, int], started: float, **extra) -> No
         "python": sys.version.split()[0], "platform": platform.platform(), **extra})
 
 
-def write_predictions(out: str, rows: Sequence[Dict[str, object]]) -> None:
-    """rows: dicts with key, split, label and score."""
-    with open(os.path.join(out, "predictions.csv"), "w", newline="", encoding="utf-8") as f:
+def write_predictions(out: str, rows: Sequence[Dict[str, object]], name: str = "predictions.csv") -> None:
+    """rows: dicts with key, split, label and score. predictions_code_zeroed.csv is the code-input check."""
+    with open(os.path.join(out, name), "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["key", "split", "label", "score"])
         for row in rows:

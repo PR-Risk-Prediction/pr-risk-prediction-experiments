@@ -6,6 +6,7 @@ The feature revisit: what is stored, what the seniors' model reads, what we coul
 |---|---|
 | [suggestions.toml](suggestions.toml) | a suggestion and its reason for every stored field, every input of the seniors' model and every candidate |
 | [inventory.py](inventory.py) | measures each one on the training split and writes the workbook beside the suggestions |
+| [specs/](specs/) | feature specs: the inputs a run uses. `seniors-41.toml` is today's set, and the team's picks become the next one |
 
 ## The workbook
 

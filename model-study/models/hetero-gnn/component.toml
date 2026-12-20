@@ -5,3 +5,4 @@ manager = "external"    # PR_Risk_Main's .venv (CUDA PyTorch and PyG). Name it i
 
 [model]
 train = ["python", "train.py"]
+feature_spec = true         # train_gnn.py masks the inputs the spec removes

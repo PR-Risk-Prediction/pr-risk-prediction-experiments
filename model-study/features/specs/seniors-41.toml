@@ -1,0 +1,18 @@
+# Today's inputs: the 41 numbers of the seniors' graphs, on the PR (13), author (8), commit (10) and file (10) nodes.
+# Method nodes keep all 39 of S9's numbers when a graph has them, and embeddings are never part of a spec.
+#
+# To try other features, copy this file, list the columns to keep per node type and the stored features to add, and
+# name the copy in an experiment: feature_spec = "<name>". Column names are PR_Risk_Main's graph_schema.*_COLUMNS
+# (the "Seniors' 41 inputs" tab of the feature inventory shows them all, and the "All 134 fields" tab the features
+# that can be added).
+description = "The seniors' 41 inputs"
+
+[keep]
+pr = "all"
+author = "all"
+commit = "all"
+file = "all"
+method = "all"
+
+[add]
+pr = []

@@ -17,8 +17,16 @@ inputs = ["graphs-E"]
 params = { readout = "pr_only", drop_groups = "method,ast,identifiers" }
 ```
 
-`train_gnn.py` evaluates the test split itself and writes it to `gnn/run.json` and the log. In a
-selection-phase experiment those numbers must not be read; the scorer reports validation only.
+**Features.** The experiment's `feature_spec` masks the inputs it removes (`train_gnn.py --feature_spec`). Stored
+features it adds must already be on the PR nodes, so give the cell a `pr-extras` build.
+
+**Code-input check.** After training, the wrapper reloads the model, checks that it repeats the run's own scores, and
+scores every validation and test PR again with the embeddings of the code's text zeroed, into
+`predictions_code_zeroed.csv`. Set `code_check = false` to skip it.
+
+`train_gnn.py` evaluates the test split itself. In a selection-phase experiment the wrapper stops showing its
+output there, and the numbers stay in `gnn/run.json` and `gnn/trainer.log`: do not read them, because the scorer
+reports validation only.
 
 Existing runs (Stage 1's A and B, config E's five seeds) need no retraining: an experiment imports their
 `predictions.csv` with `[[imports]]`.

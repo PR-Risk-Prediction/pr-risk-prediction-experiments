@@ -18,6 +18,7 @@ java = "17"                       # optional: a JDK from local.toml [java], for 
 
 [representation]                  # or [model]
 build = ["python", "build.py"]    # a model has train = ["python", "train.py"]
+feature_spec = ["keep", "add"]    # the parts of a feature spec a builder reads; a model has feature_spec = true
 ```
 
 Environments are the same as cf-study's ([cf-study/docs/environments.md](../../cf-study/docs/environments.md)).
@@ -35,7 +36,7 @@ python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 
 | Key | Holds |
 |---|---|
-| `params` | the experiment's `params` for this representation, with `{pr_risk_main}` filled in |
+| `params` | the experiment's `params` for this representation, with `{pr_risk_main}` filled in. `"@name"` values arrive as the named build's folder, and `feature_spec` as the parts the builder declares |
 | `export` | the export folder. Read it with `mskit.corpus.Export` |
 | `keys` | the export's `index.csv`. `spec.key_rows()` gives its rows |
 | `out` | the build folder. Write everything there |
@@ -51,7 +52,8 @@ python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 **Folders.** The harness names the build folder `<builder>-<id>`, where `<id>` is a digest of:
 
 - the builder's code (its folder, READMEs left out);
-- the params;
+- the params, with the folder names of the builds it reads and the content of its feature spec;
+- the `build_config.json` of a graph folder a param names, so graphs rebuilt in PR_Risk_Main are noticed;
 - the export's manifest.
 
 A change to any of them gives a new folder, so no build is ever stale. An unchanged build is reused.
@@ -67,7 +69,8 @@ keeps every model on the PRs it covers.
 
 | Key | Holds |
 |---|---|
-| `params`, `seed` | the cell's params and this run's seed |
+| `params`, `seed` | the cell's params and this run's seed. `feature_spec` holds its name, path, `keep` and `add` |
+| `phase` | `selection` or `test`. In selection, a trainer does not show test results |
 | `device` | the experiment's device (`auto`, `cpu`, `cuda`) |
 | `deterministic` | true: train deterministically where the library allows it |
 | `slice` | `slice.csv`: key, repo, pr, split, label, created_at, total_churn. `spec.slice_rows()` reads it |
@@ -100,9 +103,9 @@ See [experiments/_template.toml](../experiments/_template.toml). The tables:
 
 | Table | Holds |
 |---|---|
-| top | `description`, `dataset`, `phase` (`selection` or `test`), `seeds`, `device` |
+| top | `description`, `dataset`, `phase` (`selection` or `test`), `seeds`, `device`, `feature_spec` (filled into every component that reads one) |
 | `[filter]` | `change = "resolved"`; `covered_by = [representations]`; `repos = ["owner/name"]` |
-| `[[representations]]` | `name`, `builder`, `params` |
+| `[[representations]]` | `name`, `builder`, `params`; `"@name"` in a param is another representation of the experiment |
 | `[[cells]]` | `name`, `model`, `inputs`, `params`, `role` (`reference` or `candidate`), `seeds`, `note` |
 | `[[imports]]` | `name`, `runs` (a run folder pattern with `{seed}`), `seeds`, `role`, `note`: runs made elsewhere, such as PR_Risk_Main's |
 | `[rule]` | `metric`, `min_gain`, `reps`, `bootstrap_seed`, `tolerance` |

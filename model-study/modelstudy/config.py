@@ -21,9 +21,12 @@ MANAGERS = ("venv", "conda", "external", "current")
 ENV_KEYS = {"manager", "python", "requirements", "file", "java"}
 SECTION_KEYS = {
     "dataset": {"repos", "db", "splits", "clone", "exporter", "max_blob_bytes"},
-    "representation": {"build", "reads_export"},
-    "model": {"train"},
+    # feature_spec: the parts of a feature spec a builder reads ("keep", "add"), or true for a model. A component
+    # that declares it takes the experiment's feature_spec without naming it in its params.
+    "representation": {"build", "reads_export", "feature_spec"},
+    "model": {"train", "feature_spec"},
 }
+SPEC_PARTS = ("keep", "add")
 SPLITS = ("train", "val", "test")
 ROLES = ("reference", "candidate")
 PHASES = ("selection", "test")
@@ -204,6 +207,12 @@ class Component:
             elif command[0] == "python" and len(command) > 1 and command[1].endswith(".py") \
                     and not self.file(command[1]).is_file():
                 found.append(f"[{self.kind}] {key} runs {command[1]}, which does not exist")
+        declared = section.get("feature_spec")
+        if self.kind == "representation" and declared is not None and not (
+                isinstance(declared, list) and declared and set(declared) <= set(SPEC_PARTS)):
+            found.append(f"[representation] feature_spec must list the parts it reads, some of {SPEC_PARTS}")
+        if self.kind == "model" and declared not in (None, True, False):
+            found.append("[model] feature_spec must be true or false")
         if self.kind == "dataset":
             repos = section.get("repos")
             if not (isinstance(repos, list) and repos and all(isinstance(r, str) and r.count("/") == 1 for r in repos)):
@@ -282,7 +291,54 @@ def dataset_sources(dataset: Component, local: Local) -> list[RepoSource]:
     return sources
 
 
+# --------------------------------------------------------------------------- feature specs
+def load_feature_spec(name: str, study: Path | None = None) -> dict:
+    """
+    A feature spec: the inputs a run uses, from features/specs/<name>.toml or a .toml path.
+
+        description = "The seniors' 41 inputs"
+        [keep]                                   # node type -> "all" or the column names to keep
+        pr = ["total_churn", "num_commits"]      # a node type left out keeps everything
+        author = []                              # an empty list removes every number of that node type
+        [add]
+        pr = ["files_changed"]                   # stored features for the PR node, added by pr-extras
+
+    The same rules as PR_Risk_Main's graph_training/feature_groups.py read_feature_spec, which the GNN trainer
+    reads the file with: added PR columns are kept without being named again.
+    """
+    study = study or STUDY
+    path = Path(name) if name.endswith(".toml") else study / "features" / "specs" / f"{name}.toml"
+    if not path.is_absolute():
+        path = study / path
+    if not path.is_file():
+        raise ConfigError(f"no feature spec {name}: {path} does not exist")
+    data = read_toml(path)
+    unknown = sorted(set(data) - {"description", "keep", "add"}) + sorted(set(data.get("add", {})) - {"pr"})
+    if unknown:
+        raise ConfigError(f"{path.name}: unknown keys {unknown} (description, [keep], [add] pr)")
+    added = list(data.get("add", {}).get("pr", []))
+    keep = {}
+    for node_type, wanted in data.get("keep", {}).items():
+        if wanted != "all" and not (isinstance(wanted, list) and all(isinstance(n, str) for n in wanted)):
+            raise ConfigError(f'{path.name}: keep.{node_type} must be "all" or a list of column names')
+        keep[node_type] = wanted if wanted == "all" else list(wanted)
+    if keep.get("pr", "all") != "all":
+        keep["pr"] += [n for n in added if n not in keep["pr"]]
+    return {"name": path.stem, "path": str(path), "description": data.get("description", ""), "keep": keep,
+            "add": {"pr": added}}
+
+
 # --------------------------------------------------------------------------- experiments
+def references(params: dict) -> list[str]:
+    """The representations a build's params point at, as "@name" values."""
+    found = []
+    for value in params.values():
+        for item in value if isinstance(value, list) else [value]:
+            if isinstance(item, str) and item.startswith("@"):
+                found.append(item[1:])
+    return found
+
+
 @dataclass
 class Representation:
     name: str
@@ -319,6 +375,35 @@ class Experiment:
     rule: dict
     expect: dict
     device: str = "auto"
+    study: Path = STUDY
+
+    def build_order(self, names: list[str] | None = None) -> list[str]:
+        """The given representations (all by default) and every build they depend on, sources first."""
+        order: list[str] = []
+        visiting: list[str] = []
+
+        def visit(name: str) -> None:
+            if name in order:
+                return
+            if name in visiting:
+                raise ConfigError(f"representations depend on each other in a circle: {' -> '.join(visiting + [name])}")
+            if name not in self.representations:
+                raise ConfigError(f"{visiting[-1] if visiting else self.name} uses @{name}, which is not one of "
+                                  "this experiment's representations")
+            visiting.append(name)
+            for source in references(self.representations[name].params):
+                visit(source)
+            visiting.pop()
+            order.append(name)
+
+        for name in names or list(self.representations):
+            visit(name)
+        return order
+
+    def feature_spec(self, params: dict) -> dict | None:
+        """The feature spec a component's params name, read."""
+        name = params.get("feature_spec")
+        return load_feature_spec(name, self.study) if name else None
 
     def cell(self, name: str) -> Cell:
         for cell in self.cells:
@@ -347,6 +432,22 @@ class Experiment:
             for name in cell.inputs:
                 if name not in self.representations:
                     found.append(f"{cell.name}: input {name!r} is not one of this experiment's representations")
+        try:
+            self.build_order()
+        except ConfigError as exc:
+            found.append(str(exc))
+        parts = [(rep.name, rep.builder, rep.params) for rep in self.representations.values()]
+        parts += [(cell.name, cell.model, cell.params) for cell in self.cells if not cell.is_import]
+        for name, component, params in parts:
+            if "feature_spec" not in params:
+                continue
+            if not component.section.get("feature_spec"):
+                found.append(f"{name}: {component.ref} does not read feature specs")
+                continue
+            try:
+                self.feature_spec(params)
+            except ConfigError as exc:
+                found.append(f"{name}: {exc}")
         for name in self.filter.get("covered_by", []):
             if name not in self.representations:
                 found.append(f"filter covered_by names {name!r}, which is not one of this experiment's representations")
@@ -373,7 +474,7 @@ def load_experiment(path: Path, study: Path | None = None, local: Local | None =
     path = Path(path).resolve()
     data = read_toml(path)
     known = {"name", "description", "dataset", "phase", "seeds", "filter", "representations", "cells",
-             "imports", "rule", "expect", "device"}
+             "imports", "rule", "expect", "device", "feature_spec"}
     if set(data) - known:
         raise ConfigError(f"{path.name}: unknown keys {sorted(set(data) - known)}")
     if "dataset" not in data:
@@ -413,8 +514,16 @@ def load_experiment(path: Path, study: Path | None = None, local: Local | None =
             imported=fill(runs.replace("{seed}", "\0seed\0"), local).replace("\0seed\0", "{seed}"),
             note=table.get("note", "")))
 
+    # One line chooses the features of the whole experiment: every component that reads feature specs gets it.
+    spec = data.get("feature_spec")
+    if spec:
+        for component, params in [(rep.builder, rep.params) for rep in representations.values()] + \
+                [(cell.model, cell.params) for cell in cells if not cell.is_import]:
+            if component.section.get("feature_spec"):
+                params.setdefault("feature_spec", spec)
+
     return Experiment(
         name=data.get("name") or path.stem, path=path, description=data.get("description", ""),
         dataset=dataset, phase=data.get("phase", "selection"), filter=dict(data.get("filter", {})),
         representations=representations, cells=cells, rule={**DEFAULT_RULE, **data.get("rule", {})},
-        expect=dict(data.get("expect", {})), device=data.get("device", "auto"))
+        expect=dict(data.get("expect", {})), device=data.get("device", "auto"), study=study)
