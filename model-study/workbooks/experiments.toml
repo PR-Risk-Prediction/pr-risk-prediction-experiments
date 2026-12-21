@@ -22,7 +22,7 @@ words = [
     ["Reads from", "What the prediction is made from. PR node only: the pull request's own node. Every node type: a summary of each kind of node as well."],
     ["Layers", "How many steps information travels along the graph. A changed method is three steps from the pull request's node, so a model that reads the PR node only needs at least three layers to use it."],
     ["PDG, DFG, CFG", "Three graphs of the lines inside a method. Program dependence graph: which lines control or feed others. Data flow graph: where values go. Control flow graph: the order in which lines can run."],
-    ["Standardised", "Each column of numbers minus its average, divided by its standard deviation, both measured on the training pull requests. Every column then varies by about 1, so none is drowned out for being small. The plain numbers always get this. S1 to S4 also give it to CodeBERT's 768 columns for the file diffs, which otherwise vary about 150 times less. It adds no information. It only lets the model see differences that were already there."],
+    ["Standardised", "Each column of numbers minus its average, divided by its standard deviation, both measured on the training pull requests. Every column then varies by about 1, so none is drowned out for being small. The plain numbers always get this. S1 to S4 and M1 to M4 also give it to CodeBERT's 768 columns for the file diffs, which otherwise vary about 150 times less. It adds no information. It only lets the model see differences that were already there."],
     ["Seed", "The number that fixes a training run's random choices. Training with several seeds shows how much a result varies by chance."],
 ]
 
@@ -243,7 +243,7 @@ note = "F3 with standardised code embeddings."
 name = "2. Method nodes"
 question = "Does it help to give each changed method its own node with its own diff?"
 experiment = "code-methods"
-beats = ["R1", "R2", "R3", "R4", "F3"]
+beats = ["R1", "R2", "R3", "R4", "F3", "S3", "S4"]
 role = "Candidate"
 code = "First 512 tokens of each file diff and of each method diff"
 nodes = "PR, commits, files, author, methods"
@@ -254,29 +254,29 @@ status = "Planned"
 
 [[groups.models]]
 id = "M1"
-name = "Method diffs, 512 tokens"
+name = "Method diffs, 512 tokens, standardised"
 cell = "methods-pr_only-3"
 reads_from = "PR node only"
 layers = 3
-note = "No AST nodes. A method node holds its diff embedding and its 39 numbers from Stage 2."
+note = "No AST nodes. A method node holds its diff embedding and its 39 numbers from Stage 2. The code embeddings of files and methods are standardised (decisions 12 and 13)."
 
 [[groups.models]]
 id = "M2"
-name = "Method diffs, 512 tokens"
+name = "Method diffs, 512 tokens, standardised"
 cell = "methods-pr_only-4"
 reads_from = "PR node only"
 layers = 4
 
 [[groups.models]]
 id = "M3"
-name = "Method diffs, 512 tokens"
+name = "Method diffs, 512 tokens, standardised"
 cell = "methods-per_type-2"
 reads_from = "Every node type"
 layers = 2
 
 [[groups.models]]
 id = "M4"
-name = "Method diffs, 512 tokens"
+name = "Method diffs, 512 tokens, standardised"
 cell = "methods-per_type-3"
 reads_from = "Every node type"
 layers = 3
