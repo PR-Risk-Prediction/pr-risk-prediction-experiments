@@ -12,6 +12,7 @@
                    data folder, so the three edge choices and any later regrouping share one Joern run
       memory       Joern's heap, for example "12G". Left out: Joern's own default
       timeout      seconds one Joern call may take (3600)
+      trial        build only this many evenly spaced PRs, to look at the result by hand. Left out: all of them
 
 For each PR the builder takes the source graph (PR, commit, file, author and method nodes) and, for each changed Java
 file whose head version is stored, Joern's record of that version (cpg.py). A line is a node when Joern has an
@@ -170,6 +171,10 @@ def main():
               "changed_lines": 0, "changed_lines_without_node": 0, "lines_without_method": 0, "blank": 0,
               "edges": {name: 0 for name in kept}}
     done, left_out, file_rows, keys = [], [], [], sorted(files)
+    trial = spec.param("trial")
+    if trial:
+        keys = keys[::max(1, len(keys) // int(trial))][:int(trial)]
+        print(f"Trial: {len(keys)} PRs, evenly spaced. This is not a build to train on.", flush=True)
 
     with Export(spec["export"]) as export:
         for first in range(0, len(keys), batch_prs):

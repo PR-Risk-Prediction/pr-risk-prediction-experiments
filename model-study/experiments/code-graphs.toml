@@ -2,7 +2,7 @@
 # Phase 6 of the model study (the handover's section 7, step 4). It runs on the department server.
 #
 #   python -m modelstudy check --tools                           Joern, a JDK and PR_Risk_Main must show up
-#   python -m modelstudy build experiments/code-graphs.toml --limit 20   a 20 PR trial: look at it with show.py
+#   python -m modelstudy build experiments/code-graphs-trial.toml       a 20 PR trial: look at it with show.py
 #   python -m modelstudy run   experiments/code-graphs.toml      build what is missing, then train 18 GNNs
 #   python -m modelstudy score experiments/code-graphs.toml      validation numbers, the code check and the decision
 #

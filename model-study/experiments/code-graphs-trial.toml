@@ -1,0 +1,43 @@
+# A trial of the Phase 6 builder: 20 PRs through the real Joern, to look at by hand with show.py. It trains nothing.
+# The first three graphs have the parameters of code-graphs.toml, so their builds are shared with it.
+#
+#   python -m modelstudy build experiments/code-graphs-trial.toml
+description = "Phase 6 trial: the code-graph builder on 20 PRs"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42]
+feature_spec = "seniors-41"
+
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "trial-pdg"
+builder = "code-graph"
+params = { source = "@graphs-methods", edges = "pdg", granularity = "line", hops = 2, max_length = 64, trial = 20 }
+
+# The checker wants a reference and a cell. This trial trains neither.
+[[imports]]
+name = "xgb-41"
+runs = "results/code-512/predictions/xgb-41/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[cells]]
+name = "trial-pdg-per_type-2"
+model = "hetero-gnn"
+inputs = ["trial-pdg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers", standardize_code_text = true }
