@@ -3,6 +3,25 @@
 Choices that shape the model study, with what else was possible, the evidence and how to change them later.
 Newest first.
 
+## 21 December 2026: Phase 6, the code-graph builder
+
+Written before any Phase 6 run, on the laptop, with Joern's output stood in for. Joern itself has not run yet, so the first
+20 PR trial on the server is also the test of how the builder reads Joern's export (`representations/code-graph/cpg.py`).
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 14 | How Joern's output is read and kept | `joern-parse --language javasrc`, then `joern-export --repr=all --format=neo4jcsv`, read with the standard library. Joern's expression-level nodes and the CFG, CDG and REACHING_DEF edges are kept per file, in a cache named by the SHA-1 of the head version | A Joern script in Scala; dot files per method | The CSV layout is a documented, stable interface; a script depends on Joern's version. A cache per file means the three edge choices, other hops and a finer node never run Joern again | `cpg.py`; the cache folder is `cache` of `representations/code-graph` |
+| 15 | When a PR is left out | When Joern cannot read one of its changed Java files (after halving the batch down to that file). The reason is in `index.csv`, every file's status is in `files.csv`, and `filter.covered_by` keeps all models on the same PRs | Build the PR without that file | A graph with a silently missing file is a different input. Failures are not cached, so a rerun tries again | `build.py` |
+| 16 | What a line node is | A line with an expression node that takes part in control flow, control dependence or data flow, or is a method's signature. Its edges are Joern's edges between nodes on different lines. Edges to a method's return node are dropped | Every line of the method; all of Joern's nodes | Comments and braces carry nothing; return nodes would join every return to the signature | `linegraph.py` |
+| 17 | Which method a line belongs to | The innermost method node of the Phase 5 graph whose head span holds the line, else the file's `<file-scope>` node. A line no node owns is dropped and counted | Joern's method | Keeps `in_method` on the nodes the graph already has, so a method node is the same node in Phase 5 and Phase 6 | `owner_of` in `build.py` |
+| 18 | What a line node holds | `changed`, `added`, `modified`, `distance` (0 to 2), and one of five kinds (signature, control, return, assignment, call), then the 64-token CodeBERT embedding of the physical line | The whole statement's text; more kinds | Matches decision 6. A statement that spans lines is cut at its first line, because Joern gives each node its start line | `COLUMNS` of `linegraph.py` |
+
+Known approximations. `added` and `modified` pair a replaced block's new lines with its old lines by position, since git's
+hunks do not say which old line a new one replaces. A deletion with no new line (a pure deletion) leaves no changed line
+in the head version, so it adds no node. Changed lines outside any method (imports, fields, comments) have no node, and
+the build counts them (`changed_lines_without_node`), as Phase 5 counted the lines outside its method nodes. The builder
+stops if Joern's export has methods but no data flow edge, so a graph without data flow is never built by accident.
+
 ## 21 December 2026: Phase 5, method nodes with diff embeddings
 
 Decided after the `code-512` results (`results/code-512/summary.md`) and before any method cell was trained.

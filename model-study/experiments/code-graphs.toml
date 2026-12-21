@@ -1,0 +1,155 @@
+# Part 3 of the code representations: the lines inside a method, joined by Joern's control flow and data flow.
+# Phase 6 of the model study (the handover's section 7, step 4). It runs on the department server.
+#
+#   python -m modelstudy check --tools                           Joern, a JDK and PR_Risk_Main must show up
+#   python -m modelstudy build experiments/code-graphs.toml --limit 20   a 20 PR trial: look at it with show.py
+#   python -m modelstudy run   experiments/code-graphs.toml      build what is missing, then train 18 GNNs
+#   python -m modelstudy score experiments/code-graphs.toml      validation numbers, the code check and the decision
+#
+# The three graphs differ only in their edges: they share the lines and one Joern run (representations/code-graph).
+# The cells were planned in workbooks/experiments.toml (G1 to G6). The references are those of code-methods, and the two
+# method-node models with the same readout (M3 and M4): a code graph is a method graph with lines added, and if it does
+# not beat the same graph without them the lines add nothing (docs/decisions.md, number 10). All of them are imported
+# from results/, so one model has one number everywhere.
+description = "Kafka: statement nodes, one per line, joined by control flow, data flow or both, against the method-node models"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44]
+feature_spec = "seniors-41"
+
+[filter]
+covered_by = ["pdg", "dfg", "cfg"]
+
+# ---------------------------------------------------------------- the graphs
+# The first three are the ones of code-methods, so their builds are reused when they exist.
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "graphs-pdg"             # control and data dependence
+builder = "code-graph"
+params = { source = "@graphs-methods", edges = "pdg", granularity = "line", hops = 2, max_length = 64 }
+
+[[representations]]
+name = "graphs-dfg"             # data dependence only
+builder = "code-graph"
+params = { source = "@graphs-methods", edges = "dfg", granularity = "line", hops = 2, max_length = 64 }
+
+[[representations]]
+name = "graphs-cfg"             # control flow only
+builder = "code-graph"
+params = { source = "@graphs-methods", edges = "cfg", granularity = "line", hops = 2, max_length = 64 }
+
+[[representations]]
+name = "pdg"                    # pr-extras comes last, so a feature spec that adds features repeats no embedding
+builder = "pr-extras"
+params = { source = "@graphs-pdg" }
+
+[[representations]]
+name = "dfg"
+builder = "pr-extras"
+params = { source = "@graphs-dfg" }
+
+[[representations]]
+name = "cfg"
+builder = "pr-extras"
+params = { source = "@graphs-cfg" }
+
+# ---------------------------------------------------------------- references, imported
+[[imports]]
+name = "size-only"
+runs = "results/code-512/predictions/size-only/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[imports]]
+name = "lr-41"
+runs = "results/code-512/predictions/lr-41/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[imports]]
+name = "xgb-41"
+runs = "results/code-512/predictions/xgb-41/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files128-pr_only"
+runs = "results/code-512/predictions/files128-pr_only/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files512-per_type-std"
+runs = "results/code-512/predictions/files512-per_type-std/seed{seed}.csv"
+role = "reference"
+note = "the file-diff model with the same readout as the code graphs, standardised"
+
+[[imports]]
+name = "methods-per_type-2"
+runs = "results/code-methods/predictions/methods-per_type-2/seed{seed}.csv"
+role = "reference"
+note = "M3: the method nodes of the code graphs, without their lines, 2 layers and the same readout"
+
+[[imports]]
+name = "methods-per_type-3"
+runs = "results/code-methods/predictions/methods-per_type-3/seed{seed}.csv"
+role = "reference"
+note = "M4: the same with 3 layers; the best of code-methods, 0.779 on validation"
+
+# ---------------------------------------------------------------- candidates
+# Every node type is read (per_type), with 2 and 3 layers, as M3 and M4. A line is four steps from the PR node (line,
+# method, file, commit, PR), so only the readout of every node type lets the lines count at these depths.
+# The code embeddings are standardised, as in every code cell since code-512.
+[[cells]]
+name = "pdg-per_type-2"
+model = "hetero-gnn"
+inputs = ["pdg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "pdg-per_type-3"
+model = "hetero-gnn"
+inputs = ["pdg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "dfg-per_type-2"
+model = "hetero-gnn"
+inputs = ["dfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "dfg-per_type-3"
+model = "hetero-gnn"
+inputs = ["dfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "cfg-per_type-2"
+model = "hetero-gnn"
+inputs = ["cfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "cfg-per_type-3"
+model = "hetero-gnn"
+inputs = ["cfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers", standardize_code_text = true }

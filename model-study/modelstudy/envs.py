@@ -128,6 +128,9 @@ def launch(component: Component, local: Local, extra_paths: tuple[Path, ...] = (
     # Replaces any PYTHONPATH from outside on purpose: a component sees the kit and its own folder only.
     env["PYTHONPATH"] = os.pathsep.join([str(KIT), str(component.dir), *map(str, extra_paths)])
     env["PYTHONNOUSERSITE"] = "1"
+    joern = local.tool("joern")
+    if joern:
+        env["JOERN_HOME"] = joern
     env["MODELSTUDY_ROOT"] = str(STUDY)
     main_repo = local.path("pr_risk_main")
     if main_repo:

@@ -1,0 +1,8 @@
+description = "One node per source line of the changed Java methods, joined by Joern's control flow, control dependence and data flow edges"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (PyTorch, transformers, tree-sitter). Name it in local.toml
+java = "21"             # Joern needs a JDK: name it in local.toml [java], and Joern itself under [tools] joern
+
+[representation]
+build = ["python", "build.py"]
