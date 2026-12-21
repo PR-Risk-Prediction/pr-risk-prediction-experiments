@@ -1,0 +1,111 @@
+# Part 2 of the code representations: method nodes that carry the embedding of their own diff, and no AST.
+# Phase 5 of the model study (the handover's section 7, step 3).
+#
+#   python -m modelstudy build experiments/code-methods.toml     the graphs only: 30 to 50 minutes for the method diffs
+#   python -m modelstudy run   experiments/code-methods.toml     build what is missing, then train 12 GNNs
+#   python -m modelstudy score experiments/code-methods.toml     validation numbers, the code check and the decision
+#
+# The references are imported from results/code-512/, so one model has one number everywhere. The four cells below
+# were planned in workbooks/experiments.toml (M1 to M4). Their code embeddings are standardised, and the references
+# are fixed before any of them trains (docs/decisions.md, number 13).
+description = "Kafka: method nodes with the embedding of their own 512-token diff, no AST, against the file-diff models"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44]
+feature_spec = "seniors-41"
+
+[filter]
+covered_by = ["methods"]
+
+# ---------------------------------------------------------------- the graphs
+[[representations]]
+name = "graphs-128"             # config E on Kafka: PR, commit, file and author nodes, file diffs at 128 tokens
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "methods"                # pr-extras comes last, so a feature spec that adds features repeats no embedding
+builder = "pr-extras"
+params = { source = "@graphs-methods" }
+
+# ---------------------------------------------------------------- references, imported from code-512
+[[imports]]
+name = "size-only"
+runs = "results/code-512/predictions/size-only/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[imports]]
+name = "lr-41"
+runs = "results/code-512/predictions/lr-41/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[imports]]
+name = "xgb-41"
+runs = "results/code-512/predictions/xgb-41/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files128-pr_only"
+runs = "results/code-512/predictions/files128-pr_only/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files512-per_type"
+runs = "results/code-512/predictions/files512-per_type/seed{seed}.csv"
+role = "reference"
+note = "the file-diff model with the same readout as M3 and M4, raw embeddings"
+
+[[imports]]
+name = "files512-pr_only-std"
+runs = "results/code-512/predictions/files512-pr_only-std/seed{seed}.csv"
+role = "reference"
+note = "the same files as M1 and M2, standardised, with the same readout: the best of code-512, 0.772 on validation"
+
+[[imports]]
+name = "files512-per_type-std"
+runs = "results/code-512/predictions/files512-per_type-std/seed{seed}.csv"
+role = "reference"
+note = "the same files and readout as M3 and M4, standardised: what the method nodes must beat"
+
+# ---------------------------------------------------------------- candidates
+# Standardised code embeddings (file and method), as in code-512's S cells. With the PR node readout a method is
+# three steps from the PR node, so fewer than 3 layers cannot use it.
+[[cells]]
+name = "methods-pr_only-3"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { readout = "pr_only", num_layers = 3, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "methods-pr_only-4"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { readout = "pr_only", num_layers = 4, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "methods-per_type-2"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "methods-per_type-3"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers", standardize_code_text = true }

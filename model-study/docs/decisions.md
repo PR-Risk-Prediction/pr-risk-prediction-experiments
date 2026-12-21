@@ -3,6 +3,25 @@
 Choices that shape the model study, with what else was possible, the evidence and how to change them later.
 Newest first.
 
+## 21 December 2026: Phase 5, method nodes with diff embeddings
+
+Decided after the `code-512` results (`results/code-512/summary.md`) and before any method cell was trained.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 13 | The code embeddings and the references of M1 to M4 | M1 to M4 train with standardised file and method embeddings. Their references are R1 to R4, F3, S3 and S4, imported from `results/code-512/` | Raw embeddings; the references the plan listed (R1 to R4 and F3) | In `code-512` the raw models flipped 0 to 2 of 440 flags when the code was blanked out, and the standardised ones 12 to 81, so only standardised embeddings are read. S3 and S4 are the same files with the same readouts as M1 to M4, so the method nodes must beat them to show that methods add something. No `code-512` candidate passed the rule, so none is added as a reference for passing it | `standardize_code_text` of the cells and `[[imports]]` of `experiments/code-methods.toml`, and `beats` of the group in `workbooks/experiments.toml` |
+
+The method diffs come from the real change, as the files' diffs do, so a method edited in several commits has one diff
+of the whole PR. About 14.6% of the method texts fill the 512-token window (16,065 of 109,674), and 226 are blank and
+get zero embeddings.
+
+**What the method nodes do not cover.** Stage 2's graphs hold only changed methods and, for some files, a
+`<file-scope>` node. In 20 PRs, 14% of the changed non-blank lines of Java files (965 of 6,803 in the build's own check,
+885 of 5,509 in a second count) are in no node's diff text. Most are comments and imports, and they sit in files where
+S9 gave no file scope node. The builder does not add nodes: that would change the node counts and the 39 numbers
+against Stage 2. If the team wants them, `representations/method-diff` needs a file scope node for every file with a
+changed line outside its methods, and the build is made again (31 minutes).
+
 ## 20 December 2026: feature revisit and code representations on Kafka
 
 The task: list every stored feature beside the seniors' inputs so they can be hand-picked; then represent the code

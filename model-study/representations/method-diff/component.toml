@@ -1,0 +1,7 @@
+description = "A graph build's method nodes from Stage 2's graphs, each with an embedding of its own diff and no AST"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (PyTorch, transformers, tree-sitter and its diff cleaning). Name it in local.toml
+
+[representation]
+build = ["python", "build.py"]
