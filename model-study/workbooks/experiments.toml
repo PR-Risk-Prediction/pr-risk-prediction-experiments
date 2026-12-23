@@ -314,7 +314,7 @@ id = "G1"
 name = "Program dependence graph (PDG)"
 cell = "pdg-per_type-2"
 layers = 2
-note = "Keeps the changed lines and the lines within two steps of them. Must beat M3 and M4, the same graphs without lines, so the bar is 0.799. Runs on the department server, with its data on /disk2."
+note = "Keeps the changed lines and the lines within two steps of them. Must beat M3 and M4, the same graphs without lines, so the bar is 0.799. No cell passed: the best, the CFG with 2 layers, reached 0.781. Trained on the department server."
 
 [[groups.models]]
 id = "G2"
@@ -451,7 +451,7 @@ status = "Known limit"
 [[issues.rows]]
 problem = "Some lines of code have no node of their own"
 seen = "Catch and finally clauses get only a block. The later lines of a call written over several lines get nothing, because Joern dates a call to its first line."
-effect = "In 20 PRs, 295 of the 5,606 changed lines (5%) look like code but have no node. Comments, imports, braces and blank lines (35%) are meant to have none."
+effect = "In all of Kafka, 51,014 of the 830,972 changed lines (6%) look like code but have no node. Comments, blank lines, braces, imports and annotations (39%) are meant to have none."
 done = "Counted by type in every build, and the lines that look like code are listed in other_lines.csv. Their text is still in the method's diff embedding."
 where = "code-lines: build.json, other_lines.csv"
 status = "Counted"
@@ -460,7 +460,7 @@ status = "Counted"
 problem = "Warnings about invalid control flow"
 seen = "While parsing, Joern warned \"Found CDG edge starting at BLOCK node. This is most likely caused by an invalid CFG\" for some methods, mostly ones with try and catch."
 effect = "Some control-dependence edges start at a block. Blocks are not statement nodes, so those edges are not used, but the methods' control flow may be wrong elsewhere too."
-done = "The build counts the methods Joern warns about (joern_invalid_cfg_methods), to report with the full run."
+done = "Counted in every build. The full build: 148 methods, in the 2,932 PRs Joern read then (the 225 PRs read during the trials came from the cache and are not in the count)."
 where = "code-lines/joern.py, build.json"
 status = "Counted"
 

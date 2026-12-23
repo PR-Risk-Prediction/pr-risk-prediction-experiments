@@ -41,6 +41,21 @@ his request and not reused: Phase 6 was written again from the plan.
 - **The full run**, scaled from these: about 1.3 million lines, a build of 1 to 1.5 hours, about 10 minutes per GNN run
   (18 runs), and about 33 GB of disk with the training caches.
 
+### The full run (23 December)
+
+- **The build**, on the department server, took about 40 minutes: Joern and the line embeddings 28 of them. 4,395 PRs
+  with 24,077 changed Java files kept 928,161 lines (211 per PR, at most 7,326), with 833,729 control-flow, 207,064
+  control-dependence and 1,744,621 data-dependence edges. 9,174 lines (1%) are in no method node.
+- **Changed lines.** 55% of the 830,972 changed head lines of Java files have a statement node. The rest are comments
+  (13%), blank lines (10%), punctuation such as braces (8%), imports (6%), annotations (0.4%) and lines that look like code
+  (6%, listed in `other_lines.csv`).
+- **Joern's warnings.** It warned about an invalid control-flow graph in 148 methods, among the 2,932 PRs it read in this
+  build.
+- **The models.** The 18 runs took 4 to 7 minutes each. No cell passes the rule (`results/code-graphs/summary.md`). The
+  best is the CFG with 2 layers, 0.781 on validation, +0.002 over M4 and +0.015 over logistic regression. The graphs read
+  the code more than any earlier model: blanking the code text flipped 22% to 28% of the flags on average, against 10% to
+  19% for the method and file models with standardised embeddings. With no candidate passing, the test split is not read.
+
 ## 21 December 2026: Phase 5, method nodes with diff embeddings
 
 Decided after the `code-512` results (`results/code-512/summary.md`) and before any method cell was trained.

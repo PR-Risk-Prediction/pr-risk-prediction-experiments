@@ -103,7 +103,7 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 
 [docs/components.md](docs/components.md) has the contract for builders and trainers.
 
-## State on 23 December 2026
+## State on 24 December 2026
 
 | Part | State |
 |---|---|
@@ -119,4 +119,4 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | six-repository export and references | commands ready, run on the server |
 | 512-token window ([code-512](experiments/code-512.toml)) | done: no candidate passes. Raw code embeddings are not used, standardised ones are ([results](results/code-512/summary.md)) |
 | method nodes ([code-methods](experiments/code-methods.toml)) | done: no candidate passes. The best, M4, reaches 0.779 on validation ([results](results/code-methods/summary.md)) |
-| PDG, DFG and CFG ([code-graphs](experiments/code-graphs.toml)) | built and checked on 20 and 300 PRs on the department server. The full run is next ([decisions](docs/decisions.md), 14 to 23) |
+| PDG, DFG and CFG ([code-graphs](experiments/code-graphs.toml)) | done: no candidate passes. The best, the CFG with 2 layers, reaches 0.781 on validation ([results](results/code-graphs/summary.md), [decisions](docs/decisions.md), 14 to 23) |
