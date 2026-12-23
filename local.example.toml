@@ -64,6 +64,10 @@ python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 [model-study.components."representations/file-diff"]
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."representations/code-lines"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."representations/code-graph"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 [model-study.components."representations/method-diff"]
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 [model-study.components."models/logreg"]
@@ -78,6 +82,7 @@ python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 # clone = "/home/cse_g2/FYP_PR_Risk/PR_Risk_Main/repos/{name}"
 # clones = { kafka = "/home/cse_g2/FYP_PR_Risk/PR_Risk_Main/repos/kafka_repo" }
 
-# Tools for code structures, reported by python -m modelstudy check --tools:
+# Tools for code structures, reported by python -m modelstudy check --tools. code-lines (Phase 6) runs Joern 2.x on
+# Java 21: name the JDK under [java] "21" above, and add JOERN_HOME = "<the joern-cli folder>" to [env_vars] above.
 # [tools]
-# joern = "C:/tools/joern-cli"
+# joern = "/home/<you>/third_party/joern-cli"

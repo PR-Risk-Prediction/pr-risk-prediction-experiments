@@ -72,7 +72,7 @@ and methods).
 | [workbooks/](workbooks/) | the experiment tracker for the team: plan, status and results of every model |
 | [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
 | [results/](results/) | the scores of finished experiments. Committed, so every machine has them |
-| [experiments/](experiments/) | `stage1-check`, `code-512`, `prrisk-references`, `gnn-smoke`, `_template` |
+| [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `prrisk-references`, `gnn-smoke`, `_template` |
 | [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md) |
 | [tests/](tests/) | run with `python -m pytest` from the repository root |
 | `data/`, `runs/` | exports, builds and runs. Not committed |
@@ -103,7 +103,7 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 
 [docs/components.md](docs/components.md) has the contract for builders and trainers.
 
-## State on 20 December 2026
+## State on 23 December 2026
 
 | Part | State |
 |---|---|
@@ -117,5 +117,6 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | GNN trainer extensions | done in PR_Risk_Main, branch `feature/model-study-structures`. `models/hetero-gnn` needs it for feature specs and the code-input check |
 | experiment tracker | done: [workbooks](workbooks/README.md). Scores are kept in [results](results/README.md) |
 | six-repository export and references | commands ready, run on the server |
-| 512-token window ([code-512](experiments/code-512.toml)) | built and tested, with raw and standardised code embeddings. The full run started on 20 December |
-| method nodes, then PDG, DFG and CFG | the next experiments, in that order ([plan](workbooks/experiments.toml), [decisions](docs/decisions.md)) |
+| 512-token window ([code-512](experiments/code-512.toml)) | done: no candidate passes. Raw code embeddings are not used, standardised ones are ([results](results/code-512/summary.md)) |
+| method nodes ([code-methods](experiments/code-methods.toml)) | done: no candidate passes. The best, M4, reaches 0.779 on validation ([results](results/code-methods/summary.md)) |
+| PDG, DFG and CFG ([code-graphs](experiments/code-graphs.toml)) | built and checked on 20 and 300 PRs on the department server. The full run is next ([decisions](docs/decisions.md), 14 to 23) |

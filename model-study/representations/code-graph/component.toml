@@ -1,0 +1,7 @@
+description = "A method graph with the line nodes of code-lines added, joined by one variant's edges (PDG, DFG or CFG)"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (numpy, for the graph pickles). Name it in local.toml
+
+[representation]
+build = ["python", "build.py"]

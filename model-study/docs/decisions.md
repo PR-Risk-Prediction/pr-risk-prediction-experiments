@@ -3,6 +3,44 @@
 Choices that shape the model study, with what else was possible, the evidence and how to change them later.
 Newest first.
 
+## 23 December 2026: Phase 6, code graphs
+
+Decided before any code-graph cell was trained. Theekshana's first attempt (branch `model-study-phase6`) was set aside at
+his request and not reused: Phase 6 was written again from the plan.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 14 | What G1 to G6 are compared with | R1 to R4, F3, S3 and S4 from `results/code-512/`, and M3 and M4 from `results/code-methods/`, imported. The bar is the best of them plus 0.02: M4's 0.779, so 0.799 | Phase 5's references only (bar 0.792) | Decision 10: a code graph is the method graph with lines added, so it must beat the same graph without lines | `[[imports]]` of `experiments/code-graphs.toml`, `beats` of the G group in `workbooks/experiments.toml` |
+| 15 | The lines that Phase 5's method nodes miss | Left as they are: Phase 5 is not built again | Give every file a scope node and rerun M1 to M4 first | About 14% of changed Java lines are in no method node, mostly comments and imports outside methods (decision 13). Fixing it would change the references | `representations/method-diff`, then code-methods and this experiment again |
+| 16 | Changed lines on which Joern has no statement node | Not nodes. They are counted by what they look like, and those that look like code are listed for a check by hand | Edge-less nodes for them | Comments, braces, imports and annotations carry no control or data dependence, and the method diff already holds their text | `lines.STATEMENT_LABELS`, `lines.category` |
+| 17 | Which version of a file Joern reads | The head version only | Both versions | The plan's choice: the risk is in the new code, and Stage 2's damaged lines are head lines. Deleted code stays in the method diffs | `code-lines` |
+| 18 | Which Joern nodes make a line a node | Statement nodes: calls, identifiers, literals, locals, returns, control structures, field names, parameters, jump targets, method and type references. Not Joern's METHOD, METHOD_RETURN and METHOD_PARAMETER_OUT nodes, nor blocks and modifiers | Every node with a line | Joern puts its entry, exit and output nodes on the header line, and almost every line has a data edge to them (seen on a probe class), so a 2-step neighbourhood would hold the whole method | `lines.STATEMENT_LABELS` |
+| 19 | How edges reach lines | Each edge between statement nodes on two different lines becomes a line edge. Control flow also passes through the nodes Joern adds without a line, such as the iterator calls of a for-each loop | Only direct edges | Without it a for-each loop loses its back edge and its exit (seen on the probe class) | `lines.file_lines` |
+| 20 | The neighbourhood | Every line within 2 steps of a changed line, over CFG, CDG and REACHING_DEF edges in both directions | Forward only; one kind per graph | The plan: the three graphs then share one set of lines and differ only in their edges | `hops` of `code-lines` |
+| 21 | What a line node holds | 21 numbers (changed, added, modified as git groups the diff, distance 0, 1 or 2, and 15 statement kinds) and a 64-token CodeBERT embedding of the line's text, standardised in training as the other code embeddings | Numbers only | As Devign and ReVeal, and decision 6 | `lines.COLUMNS`, `max_length` of `code-lines` |
+| 22 | How the work is split | `code-lines` runs Joern and CodeBERT once and caches Joern's output beside the export. `code-graph` makes one build per variant from it | One builder per variant | The three variants need the same Joern run and the same embeddings | `experiments/code-graphs.toml` |
+| 23 | Where it runs | The department server, in `~/model-study-p6`, with PR_Risk_Main's environment from PyPI (torch 2.10.0 built for CUDA 12.8). The references were trained on laptops with the CUDA 12.6 build | The laptop | Joern and the line embeddings need more memory than a laptop has. The references are imported predictions, so the machine only changes the candidates, by far less than the 0.02 of the rule | `local.toml` on the server |
+
+### What the checks found, before the full run
+
+- **Joern 2.0.329.** `joern-parse` adds the control-flow, control-dependence and data-flow layers. Loading its output with
+  `importCpg` runs Joern's type recovery again, which failed on a real batch (a NullPointerException in overflowdb), so
+  the export loads it with `enhance = false`.
+- **20 PRs (154 Java files).** 60% of the 5,606 changed head lines have a statement node. The rest are blank (584),
+  comments (507), punctuation such as braces (430), imports (388), annotations (13), and 295 that look like code. Read by
+  hand, those 295 are declarations with nothing to run (class headers, fields without a value, method headers without
+  parameters), `catch` and `finally` clauses, and the later lines of a call that spans several lines: Joern dates a call
+  to its first line. 29 of the 5,809 kept lines are in no method node.
+- **Six methods checked by hand** against their source. Control flow and control dependence are right: loops keep their
+  back edge and exit, an `if` controls exactly its branches, a `finally` follows the try body, and lambdas become lines
+  of their own. Three habits of Joern are kept as they are: a `throw` is a call, so control flow continues after it; a
+  call is assumed to change its arguments and its receiver, so `this` links many lines by data edges; and the hidden
+  `this` parameter sits on the method's first line, which may be an annotation.
+- **300 PRs (100 per split).** 57,395 lines (191 per PR), built in 3 minutes. All six cells trained (18 to 25 seconds
+  each), every reloaded model repeated its scores, and blanking the code text flipped 21 to 43 of 100 validation flags.
+- **The full run**, scaled from these: about 1.3 million lines, a build of 1 to 1.5 hours, about 10 minutes per GNN run
+  (18 runs), and about 33 GB of disk with the training caches.
+
 ## 21 December 2026: Phase 5, method nodes with diff embeddings
 
 Decided after the `code-512` results (`results/code-512/summary.md`) and before any method cell was trained.
