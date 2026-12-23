@@ -39,6 +39,9 @@ STATUS = {                                  # word: (pill, what it means)
     "Failed": ("red", "Stopped with an error."),
 }
 ROLE_PILL = {"Reference": "blue", "Candidate": "purple"}        # any other role is gray
+ISSUE_STATUS = {"Fixed": "green", "Avoided": "green", "Known limit": "amber", "Counted": "blue", "Checked": "gray"}
+ISSUE_COLUMNS = [("#", 4), ("Problem", 26), ("What we saw", 46), ("What it would do to the line graphs", 38),
+                 ("What we did", 50), ("Where", 24), ("Status", 13)]
 ACTIVE = 30 * 60                            # seconds: a log written this recently belongs to a job still running
 MODEL_KEYS = {"id", "name", "experiment", "cell", "beats", "role", "code", "nodes", "reads_from", "layers", "features",
               "seeds", "where", "status", "note"}
@@ -67,6 +70,12 @@ def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: 
     for step in plan["steps"]:
         if step["status"] not in STATUS:
             found.append(f"step {step['name']!r}: unknown status {step['status']!r}")
+    for i, issue in enumerate((plan.get("issues") or {}).get("rows", []), 1):
+        if issue.get("status") not in ISSUE_STATUS:
+            found.append(f"issue {i}: status must be one of {sorted(ISSUE_STATUS)}")
+        missing = {"problem", "seen", "effect", "done", "where"} - set(issue)
+        if missing:
+            found.append(f"issue {i}: missing {sorted(missing)}")
     for model in plan["models"]:
         where = f"{model['id']}:"
         if set(model) - MODEL_KEYS - {"group"}:
@@ -399,6 +408,20 @@ def write(plan: dict, path: Path) -> None:
             s.put(i, 4, r["seeds"], center=True)
             s.put(i, 5, r["code_flips"], "0.0%", center=True)
         row += 4 + len(rows)
+
+    # ---------------------------------------------------------------- problems met with a tool
+    issues = plan.get("issues")
+    if issues:
+        s = Sheet(wb, issues["tab"], "teal", [w for _, w in ISSUE_COLUMNS])
+        s.title(issues["title"], issues["note"])
+        s.header(4, [name for name, _ in ISSUE_COLUMNS])
+        for i, issue in enumerate(issues["rows"], 5):
+            s.put(i, 1, i - 4, center=True)
+            s.put(i, 2, issue["problem"], wrap=True, bold=True)
+            for j, key in enumerate(("seen", "effect", "done", "where"), 3):
+                s.put(i, j, issue[key], wrap=True)
+            s.pill(i, 7, issue["status"], ISSUE_STATUS[issue["status"]])
+        s.ws.freeze_panes = "C5"
 
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)

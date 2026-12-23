@@ -76,6 +76,20 @@ where = "Laptop"
 status = "Done"
 
 [[steps]]
+name = "Decide the Phase 6 design"
+gives = "What the code graphs must beat (0.799 on validation), which of Joern's nodes make a line a node, the 2-step neighbourhood, and what a line node holds. Decisions 14 to 23."
+when = "23 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
+name = "Test the line graphs"
+gives = "Joern on the changed Java files, one node per kept line with its CodeBERT text, and the PDG, DFG and CFG graphs. Tried on 20 and 300 pull requests, all six models trained on the 300, and the edges checked by hand on six methods."
+when = "23 Dec 2026"
+where = "Server"
+status = "Done"
+
+[[steps]]
 name = "Choose the features"
 gives = "Keep, Maybe or Drop for every feature, picked in the feature sheet. The choices become the feature list of the repeated experiments."
 link = "https://docs.google.com/spreadsheets/d/1sCkfswI6YxKkkkwNs-37vagPvk2s-rlCoWEMQKrnTIo/edit"
@@ -285,7 +299,7 @@ layers = 3
 name = "3. Code graphs"
 question = "Does it help to connect the lines inside a method by control and data flow?"
 experiment = "code-graphs"
-beats = ["R1", "R2", "R3", "R4", "F3", "M3", "M4"]
+beats = ["R1", "R2", "R3", "R4", "F3", "S3", "S4", "M3", "M4"]
 role = "Candidate"
 code = "File and method diffs as in M1 to M4, and the text of each kept line"
 nodes = "PR, commits, files, author, methods, lines"
@@ -300,7 +314,7 @@ id = "G1"
 name = "Program dependence graph (PDG)"
 cell = "pdg-per_type-2"
 layers = 2
-note = "Keeps the changed lines and the lines within two steps of them. Also compared with M3 and M4, the same graphs without lines."
+note = "Keeps the changed lines and the lines within two steps of them. Must beat M3 and M4, the same graphs without lines, so the bar is 0.799. Runs on the department server, with its data on /disk2."
 
 [[groups.models]]
 id = "G2"
@@ -369,3 +383,91 @@ role = "Test"
 seeds = "42 to 46"
 status = "Waiting"
 note = "Starts when a model beats every reference on validation. If none does, the test is not read, as in Stage 2."
+
+# ---------------------------------------------------------------------------------------------- problems with tools
+# Drawn as a tab of its own. Status: Fixed, Avoided (a pass or path not used), Known limit (kept and written down),
+# Counted (measured in every build), Checked (looked for, not found).
+[issues]
+tab = "Joern problems"
+title = "Joern: the problems we met and what we did"
+note = "Joern 2.0.329 on the department server, with Java 21. Found while building and checking Phase 6 on 23 December 2026: on a small probe class, on 20 pull requests and on 300."
+
+[[issues.rows]]
+problem = "Loading a parsed graph crashed"
+seen = "importCpg runs Joern's type-recovery pass again when it loads a graph. On the first real batch (154 files) that pass threw a NullPointerException inside Joern's graph database. A one-file probe had worked."
+effect = "No batch could be exported, so there would be no line graphs at all."
+done = "The export loads the graph with importCpg(cpgFile, enhance = false). joern-parse has already added the control-flow, control-dependence and data-flow layers that we read, so skipping the passes loses nothing."
+where = "code-lines/export.sc"
+status = "Avoided"
+
+[[issues.rows]]
+problem = "Joern's entry and exit nodes sit on the method's header line"
+seen = "Every method has METHOD, METHOD_RETURN and METHOD_PARAMETER_OUT nodes on its signature line, and almost every line of the method has a data edge to them."
+effect = "The header line would join every line to every other one: a 2-step neighbourhood would hold the whole method."
+done = "Only statement nodes make a line a node: calls, identifiers, literals, locals, returns, control structures, field names, parameters, jump targets and references. Edges to other nodes are not used."
+where = "code-lines/lines.py (STATEMENT_LABELS)"
+status = "Fixed"
+
+[[issues.rows]]
+problem = "For-each loops are rewritten"
+seen = "Joern turns for (x : xs) into iterator calls whose nodes have no line number, and control flows through them."
+effect = "Lifted to lines, loops lost their back edge (from the body to the loop head) and their exit (from the loop head to the next line)."
+done = "Control-flow edges pass through nodes without a line until they reach the next statement line. Control and data dependence edges are only taken between statement lines. Tested on a real Joern export."
+where = "code-lines/lines.py (file_lines)"
+status = "Fixed"
+
+[[issues.rows]]
+problem = "Errors were hidden in Joern's log"
+seen = "When Joern fails, the end of its output is the Java classpath, thousands of characters long, so the error itself does not show."
+effect = "A failed batch could not be diagnosed from the build's message."
+done = "On a failure the whole log is kept in the build folder, and the lines with errors and exceptions are printed."
+where = "code-lines/joern.py"
+status = "Fixed"
+
+[[issues.rows]]
+problem = "A throw is treated as a call"
+seen = "Joern models throw e as a call, so control flow continues to the next line after a throw (lines 84 to 87 in one checked method)."
+effect = "The control-flow graph has some edges a program cannot take. Control dependence was right in every checked method."
+done = "Kept as Joern makes it and written down. A newer Joern release may model it better."
+where = "docs/decisions.md (What the checks found)"
+status = "Known limit"
+
+[[issues.rows]]
+problem = "Data edges are cautious"
+seen = "Joern assumes that a call may change its arguments and the object it is called on. So a line such as baseDir.exists() starts new data edges, and this links many lines."
+effect = "More data edges than real data flow, most of them through this."
+done = "Kept: it is Joern's data-flow model, as used by other work that builds PDGs with Joern. Written down."
+where = "docs/decisions.md"
+status = "Known limit"
+
+[[issues.rows]]
+problem = "The hidden this parameter can sit on an annotation line"
+seen = "Joern puts the this parameter on the method's first line, which is the @Override line when the method has one."
+effect = "That line becomes a parameter node whose text is the annotation. One line per such method."
+done = "Kept and written down."
+where = "docs/decisions.md"
+status = "Known limit"
+
+[[issues.rows]]
+problem = "Some lines of code have no node of their own"
+seen = "Catch and finally clauses get only a block. The later lines of a call written over several lines get nothing, because Joern dates a call to its first line."
+effect = "In 20 PRs, 295 of the 5,606 changed lines (5%) look like code but have no node. Comments, imports, braces and blank lines (35%) are meant to have none."
+done = "Counted by type in every build, and the lines that look like code are listed in other_lines.csv. Their text is still in the method's diff embedding."
+where = "code-lines: build.json, other_lines.csv"
+status = "Counted"
+
+[[issues.rows]]
+problem = "Warnings about invalid control flow"
+seen = "While parsing, Joern warned \"Found CDG edge starting at BLOCK node. This is most likely caused by an invalid CFG\" for some methods, mostly ones with try and catch."
+effect = "Some control-dependence edges start at a block. Blocks are not statement nodes, so those edges are not used, but the methods' control flow may be wrong elsewhere too."
+done = "The build counts the methods Joern warns about (joern_invalid_cfg_methods), to report with the full run."
+where = "code-lines/joern.py, build.json"
+status = "Counted"
+
+[[issues.rows]]
+problem = "The same class from several PRs in one batch"
+seen = "Tried on purpose: two copies of one class in one Joern run."
+effect = "None. Joern keeps a method per file, and our file names say which PR and which file each method came from."
+done = "Nothing needed."
+where = "code-lines/joern.py"
+status = "Checked"
