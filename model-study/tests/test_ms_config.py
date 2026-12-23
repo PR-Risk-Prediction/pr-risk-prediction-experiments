@@ -20,7 +20,7 @@ from ms_helpers import local_for
 
 def test_every_committed_component_is_valid():
     components = find_components()
-    assert {c.kind for c in components} == {"dataset", "representation", "model"}
+    assert {c.kind for c in components} == {"dataset", "representation", "model", "tool"}
     for component in components:
         assert component.problems() == [], component.ref
 

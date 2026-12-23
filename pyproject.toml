@@ -19,6 +19,7 @@ select = ["E", "F", "I", "B", "UP"]
 "model-study/kit/*" = ["UP", "B905"]
 "model-study/representations/*" = ["UP", "B905"]
 "model-study/models/*" = ["UP", "B905"]
+"model-study/tools/*" = ["UP", "B905"]
 
 [tool.pytest.ini_options]
 addopts = "-q"

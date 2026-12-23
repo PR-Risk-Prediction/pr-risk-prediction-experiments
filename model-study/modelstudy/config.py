@@ -15,7 +15,7 @@ from pathlib import Path
 STUDY = Path(__file__).resolve().parents[1]          # model-study/
 REPO = STUDY.parent
 KIT = STUDY / "kit"                                   # put on every component's PYTHONPATH
-FOLDERS = {"dataset": "datasets", "representation": "representations", "model": "models"}
+FOLDERS = {"dataset": "datasets", "representation": "representations", "model": "models", "tool": "tools"}
 KINDS = {folder: kind for kind, folder in FOLDERS.items()}
 MANAGERS = ("venv", "conda", "external", "current")
 ENV_KEYS = {"manager", "python", "requirements", "file", "java"}
@@ -25,7 +25,10 @@ SECTION_KEYS = {
     # that declares it takes the experiment's feature_spec without naming it in its params.
     "representation": {"build", "reads_export", "feature_spec"},
     "model": {"train", "feature_spec"},
+    # A tool reads builds and runs but makes neither, for example the graph viewer (tools/graph-viewer).
+    "tool": {"run"},
 }
+COMMAND_KEYS = {"representation": "build", "model": "train", "tool": "run"}
 SPEC_PARTS = ("keep", "add")
 SPLITS = ("train", "val", "test")
 ROLES = ("reference", "candidate")
@@ -149,7 +152,7 @@ def fill_params(params, local: Local | None):
 # --------------------------------------------------------------------------- components
 @dataclass
 class Component:
-    kind: str           # dataset, representation or model
+    kind: str           # dataset, representation, model or tool
     name: str           # the folder name
     dir: Path
     data: dict
@@ -174,8 +177,8 @@ class Component:
         return (self.dir / relative).resolve()
 
     def command(self) -> list[str]:
-        """The command a representation builds with or a model trains with."""
-        key = {"representation": "build", "model": "train"}.get(self.kind)
+        """The command a representation builds with, a model trains with or a tool runs with."""
+        key = COMMAND_KEYS.get(self.kind)
         return list(self.section.get(key, [])) if key else []
 
     def problems(self) -> list[str]:
@@ -199,9 +202,9 @@ class Component:
             return found + [f"the [{self.kind}] table is missing"]
         if set(section) - SECTION_KEYS[self.kind]:
             found.append(f"[{self.kind}] has unknown keys {sorted(set(section) - SECTION_KEYS[self.kind])}")
-        if self.kind in ("representation", "model"):
+        if self.kind in COMMAND_KEYS:
             command = self.command()
-            key = "build" if self.kind == "representation" else "train"
+            key = COMMAND_KEYS[self.kind]
             if not (command and all(isinstance(a, str) for a in command)):
                 found.append(f'[{self.kind}] {key} must be a command as a list, for example ["python", "{key}.py"]')
             elif command[0] == "python" and len(command) > 1 and command[1].endswith(".py") \
@@ -227,7 +230,7 @@ def load_component(directory: Path) -> Component:
     directory = Path(directory).resolve()
     kind = KINDS.get(directory.parent.name)
     if kind is None:
-        raise ConfigError(f"{directory} is not inside datasets/, representations/ or models/")
+        raise ConfigError(f"{directory} is not inside datasets/, representations/, models/ or tools/")
     toml = directory / "component.toml"
     if not toml.is_file():
         raise ConfigError(f"{directory} has no component.toml")

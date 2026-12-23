@@ -31,6 +31,7 @@ from modelstudy.config import (
     Experiment,
     Local,
     dataset_sources,
+    get_component,
     references,
 )
 
@@ -503,3 +504,84 @@ def status(experiment: Experiment, local: Local, limit: int | None = None, echo=
             else:
                 states.append(f"{seed}:{run_state(out, fingerprint(cell, seed, rows, folders, experiment))}")
         echo(f"{'import' if cell.is_import else 'cell'}     {cell.name} ({cell.role}): {' '.join(states)}")
+
+
+# --------------------------------------------------------------------------- the graph viewer
+VIEWER = "tools/graph-viewer"
+
+
+def graph_folder(value) -> Path | None:
+    """A param that names a folder of graphs built elsewhere (PR_Risk_Main's study/graphs/<name>), or None."""
+    if not isinstance(value, str) or not value or value.startswith("@"):
+        return None
+    path = Path(value)
+    try:
+        if path.is_dir() and ((path / "build_config.json").is_file() or next(path.glob("PR_*.pkl"), None)):
+            return path
+    except OSError:
+        return None
+    return None
+
+
+def pr_key(dataset: Component, value: str) -> str:
+    """owner/name#number for a PR given by its key, or by its number in a dataset of one repository."""
+    value = str(value).strip()
+    if "#" in value:
+        return value
+    repos = dataset.section.get("repos") or []
+    if not value.isdigit() or len(repos) != 1:
+        raise ConfigError(f"give the PR as owner/name#number: {dataset.name} has {len(repos)} repositories")
+    return f"{repos[0]}#{value}"
+
+
+def view_spec(experiment: Experiment | None, local: Local, keys: list[str], out_dir: Path,
+              graphs: list[Path] | None = None, dataset: Component | None = None) -> dict:
+    """
+    What tools/graph-viewer draws: the experiment's builds in build order, each with its folder on this machine and
+    whether it is built, then any other folders of graphs given. A param naming a folder of graphs built elsewhere
+    (kafka_S9 for the method nodes) goes with its build as an input, so the page can draw it too.
+    """
+    versions = []
+    if experiment is not None:
+        folders = build_folders(experiment, local)
+        for name in experiment.build_order():
+            rep, folder = experiment.representations[name], folders[name]
+            info = read_json(folder / "build.json") or {}
+            inputs = {key: str(path) for key, value in rep.params.items() if (path := graph_folder(value)) is not None}
+            versions.append({"name": name, "builder": rep.builder.name, "about": rep.builder.description,
+                             "params": rep.params, "sources": references(rep.params), "inputs": inputs,
+                             "folder": str(folder), "built": is_built(folder), "graphs": info.get("graphs")})
+    for path in graphs or []:
+        versions.append({"name": path.name, "builder": "", "kind": "input", "about": f"the graphs in {path}",
+                         "params": {}, "sources": [], "inputs": {}, "folder": str(path), "built": path.is_dir(),
+                         "graphs": str(path)})
+    dataset = dataset or (experiment.dataset if experiment is not None else None)
+    export = export_dir(local, dataset) if dataset is not None else None
+    one_repo = len({key.partition("#")[0] for key in keys}) == 1
+    prs = []
+    for key in keys:
+        repo, _, number = key.partition("#")
+        prefix = "" if one_repo else repo.replace("/", "_") + "_"
+        prs.append({"key": key, "out": str(out_dir / f"{prefix}PR_{number}.html")})
+    pr_risk_main = local.path("pr_risk_main")
+    return {"kind": "view", "dataset": dataset.name if dataset is not None else None,
+            "experiment": {"name": experiment.name, "description": experiment.description} if experiment else None,
+            "export": str(export) if export is not None and (export / "manifest.json").is_file() else None,
+            "pr_risk_main": str(pr_risk_main) if pr_risk_main else None, "versions": versions, "prs": prs}
+
+
+def view(spec: dict, local: Local, out_dir: Path) -> list[Path]:
+    """Write the spec beside the pages and run the viewer in its environment. Returns the pages."""
+    tool = get_component(VIEWER, "tool")
+    problems = tool.problems()
+    if problems:
+        raise ConfigError(f"{VIEWER}: " + "; ".join(problems))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    spec_path = out_dir / "view-spec.json"
+    spec_path.write_text(json.dumps(spec, indent=2), encoding="utf-8")
+    launch = envs.launch(tool, local)
+    code = subprocess.run(launch.command(tool.command()) + ["--spec", str(spec_path)], cwd=tool.dir,
+                          env=envs.child_env(launch.env)).returncode
+    if code:
+        raise ConfigError(f"the graph viewer failed (exit code {code}); its spec is {spec_path}")
+    return [Path(item["out"]) for item in spec["prs"]]

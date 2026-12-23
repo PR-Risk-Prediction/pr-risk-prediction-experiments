@@ -71,6 +71,7 @@ and methods).
 | [features/](features/) | the feature inventory workbook, its suggestions, and the feature specs a run reads |
 | [workbooks/](workbooks/) | the experiment tracker for the team: plan, status and results of every model |
 | [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
+| [tools/](tools/) | [graph-viewer](tools/graph-viewer/README.md): a PR's graph in every version an experiment builds, as an HTML page |
 | [results/](results/) | the scores of finished experiments. Committed, so every machine has them |
 | [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `prrisk-references`, `gnn-smoke`, `_template` |
 | [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md) |
@@ -119,4 +120,5 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | six-repository export and references | commands ready, run on the server |
 | 512-token window ([code-512](experiments/code-512.toml)) | done: no candidate passes. Raw code embeddings are not used, standardised ones are ([results](results/code-512/summary.md)) |
 | method nodes ([code-methods](experiments/code-methods.toml)) | done: no candidate passes. The best, M4, reaches 0.779 on validation ([results](results/code-methods/summary.md)) |
+| graph viewer ([tools/graph-viewer](tools/graph-viewer/README.md)) | done: `python -m modelstudy view <experiment> --pr <n>` draws every version of a PR |
 | PDG, DFG and CFG ([code-graphs](experiments/code-graphs.toml)) | done: no candidate passes. The best, the CFG with 2 layers, reaches 0.781 on validation ([results](results/code-graphs/summary.md), [decisions](docs/decisions.md), 14 to 23) |

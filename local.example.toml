@@ -76,6 +76,9 @@ python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 [model-study.components."models/hetero-gnn"]
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+# The graph viewer (python -m modelstudy view) reads graph pickles, so it needs numpy.
+[model-study.components."tools/graph-viewer"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 
 # A dataset's patterns for this machine, when its clones or splits are elsewhere:
 # [model-study.datasets.prrisk]

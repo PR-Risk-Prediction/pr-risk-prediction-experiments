@@ -1,0 +1,7 @@
+description = "Draws a PR's graph in every version an experiment builds, as one HTML page (python -m modelstudy view)"
+
+[env]
+manager = "external"    # any Python with numpy, for the graph pickles: PR_Risk_Main's .venv. Name it in local.toml
+
+[tool]
+run = ["python", "view.py"]
