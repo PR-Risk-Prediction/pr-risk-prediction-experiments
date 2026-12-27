@@ -113,7 +113,7 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | Stage 1 reproduction (`stage1-check`) | passes: all five test ROC-AUCs, and the other Stage 1 measures, match |
 | GNN path (`gnn-smoke`) | works: config E's model trains through the wrapper |
 | changed methods (`mskit/code.py`) | agrees with S9's method nodes on 99.3% of them (200 PRs, [docs/data.md](docs/data.md)) |
-| feature inventory | done: the 134 stored fields and the 41 inputs, with suggestions. The team picks from it |
+| feature inventory | done: the 134 stored fields and the 41 inputs, with suggestions and a draft by the selection method (decisions 24 to 27). The team picks from it |
 | feature specs and build chains | done: one line in an experiment changes the features of every run ([features/specs](features/specs/README.md)) |
 | GNN trainer extensions | done in PR_Risk_Main, branch `feature/model-study-structures`. `models/hetero-gnn` needs it for feature specs and the code-input check |
 | experiment tracker | done: [workbooks](workbooks/README.md). Scores are kept in [results](results/README.md) |

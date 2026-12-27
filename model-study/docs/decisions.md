@@ -3,6 +3,53 @@
 Choices that shape the model study, with what else was possible, the evidence and how to change them later.
 Newest first.
 
+## 27 December 2026: choosing the features
+
+Recorded before any run reads the chosen list (N1 to N3). Steps 1 and 3 are rules. Step 2 is for the team and the
+supervisors to decide, so the list below is a draft until they have. Their answers go into the feature sheet, beside the
+column "Draft by the method".
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 24 | How the inputs are chosen | In four steps. (1) Valid: an input is known at review, uses no later label, and is a real measurement. (2) Purpose: it describes the change, not its author, its making or its wording. (3) Repeats: of the inputs on a node type that repeat each other, one stays. (4) Freeze: the list is fixed, with a reason for each input | Keep the inputs that score best: importance, recursive elimination, L1 | Picks by score are unstable. Across 14 defect datasets, 94% to 100% of the metrics that common techniques chose differed between the techniques ([Jiarpakdee et al., EMSE 2020](https://ink.library.smu.edu.sg/sis_research/8796)). They also keep whatever predicts, including inputs nobody can act on, such as the author's history | `features/selection.py` |
+| 25 | Where step 2 draws the line (draft) | Stage 1's four process groups go: author history, how the PR was put together (its commits and their timing), PR text and intent. Size, tests, file types and the shape of the change stay | Keep some of them, for example how many PRs the author opened before | The model should judge the change. In Stage 2, code and size without process inputs scored 0.757 on Kafka's test PRs, against 0.747 with them, so they did not help. Yet swapping only the author's history changed 14.2% of that second model's verdicts | `--keep` and `--drop` of the script |
+| 26 | How repeats are found | AutoSpearman ([Jiarpakdee et al., ICSME 2018](https://arxiv.org/abs/1806.09791)) on the nodes of each type. Of two inputs with a Spearman correlation of 0.7 or more, the one closer to all the others goes. Then the input with the largest variance inflation factor goes, until every factor is below 5. It never sees a label | The same on one row per PR, as the tabular references read the inputs | The GNN reads each node type on its own. One row per PR adds up its commits and files, so everything in it grows with the size of the PR: there the method left 11 inputs and cost 0.020 ROC-AUC, against 0.010 on the nodes | `REPEAT` and `INFLATED` in the script. `--prefer` names the one to keep of two that repeat each other |
+| 27 | When the list is fixed | Before N1 is trained, as a spec in `features/specs/`. The scores of N1 to N3 do not change it | Adjust it after seeing the validation scores | The validation PRs would then choose both the inputs and the model, and could no longer compare the models fairly | A new spec, and the runs again |
+
+### The draft, on the 3,076 training PRs that have a graph
+
+| | Inputs | ROC-AUC | Change from the step before | Change from all 41 |
+|---|---|---|---|---|
+| All inputs | 41 | 0.760 | | |
+| After step 1, valid | 37 | 0.754 | -0.006 (-0.012 to -0.000) | -0.006 (-0.012 to -0.000) |
+| After step 2, purpose | 24 | 0.751 | -0.003 (-0.011 to +0.005) | -0.009 (-0.018 to +0.000) |
+| After step 3, repeats | 18 | 0.750 | -0.001 (-0.006 to +0.004) | -0.010 (-0.021 to -0.001) |
+
+Stage 1's logistic regression on one row per PR, fitted on older training PRs and scored on newer ones, five times. The
+95% intervals come from 400 resamples. Validation and test PRs were not read. `features/selection.py` prints all of this.
+
+- **What the list costs.** Size alone (churn, commits and files) scores 0.749, so the 18 inputs score about the same as
+  size. Most of what the 41 inputs add to size comes from inputs that steps 1 and 2 remove on purpose. The models of
+  Phases 4 to 6 also read the code, which this check does not measure: N1 to N3 do.
+- **The 18.** PR: `total_churn`, `test_inclusion`, `test_files_count`, `test_to_src_ratio`, `src_files_count`. Commit:
+  `additions`, `deletions`, `files_added`, `files_deleted`, `files_modified`, `files_renamed`. File: `additions`,
+  `deletions`, `is_config`, `is_source`, `is_added`, `is_deleted`, `is_renamed`. Author: none.
+- **Dropped by step 3.** PR `test_churn` repeats `total_churn` (0.81) and `src_churn` repeats `src_files_count` (0.78).
+  Commit `total` repeats `additions` (0.95) and `files` repeats `files_modified` (0.97). File `is_test` repeats
+  `is_source` (0.92) and `is_modified` repeats `is_added` (0.84).
+- **Close calls.** Over 40 resamples of the training PRs, commit `additions` stays in 72%: it correlates 0.697 with
+  `deletions`, just under the limit. PR `src_files_count` stays in 88%, and `src_churn` takes its place in the others. PR
+  `total_churn` stays in 90%. Every other call holds in at least 95%.
+- **Evidence from the test split.** Decision 25 cites Stage 2's scores on Kafka's test PRs. The line is drawn by purpose
+  and not by those scores, but a final test on the same PRs is weaker for it. The six repositories would confirm better.
+- **Author nodes.** With no author input left, the author nodes stay in the graph with their numbers masked. Only their
+  links remain: who opened the PR and who made each commit.
+- **The 134 stored fields.** By the same steps, 9 fields that no model reads today could be added to the PR node. Four of
+  them say what the file nodes already hold (`files_added`, `files_deleted`, `files_renamed`, `has_config_files`), and
+  `is_medium_pr` is a threshold of `total_churn`. That leaves the file types: Java, Scala, Python and documentation.
+- **Not covered.** The 39 numbers of a method node and the 21 of a line node. They all describe the code, and step 3 has
+  not been run on them.
+
 ## 23 December 2026: Phase 6, code graphs
 
 Decided before any code-graph cell was trained. Theekshana's first attempt (branch `model-study-phase6`) was set aside at
