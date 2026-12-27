@@ -1,4 +1,4 @@
-# Writing a representation or a model
+# Writing a representation, a model or a tool
 
 A component is a folder with a `component.toml`, a script and a README. The harness starts the script in
 the component's environment as `<command> --spec <spec.json>`, from the component's folder. The kit
@@ -16,8 +16,8 @@ python = "3.11"                   # venv: the Python version
 requirements = "env/requirements.txt"
 java = "17"                       # optional: a JDK from local.toml [java], for example for Joern
 
-[representation]                  # or [model]
-build = ["python", "build.py"]    # a model has train = ["python", "train.py"]
+[representation]                  # or [model], or [tool]
+build = ["python", "build.py"]    # a model has train = ["python", "train.py"], a tool run = [...]
 feature_spec = ["keep", "add"]    # the parts of a feature spec a builder reads; a model has feature_spec = true
 ```
 
@@ -96,6 +96,13 @@ is refused until `--force`, so old and new results are never mixed.
 
 **Tables.** `mskit.tables.load_tables(spec)` joins every table input on the key. `matrix(rows, values)`
 gives the rows in the slice's order.
+
+## A tool
+
+A tool reads builds and runs but makes neither. It lives in `tools/<name>/`, and its `[tool]` table names the
+command, `run = ["python", "view.py"]`. The harness command that uses it writes the spec. The only tool so far is
+[graph-viewer](../tools/graph-viewer/README.md): `python -m modelstudy view` gives it an experiment's builds in
+build order, the export and PR_Risk_Main, and it writes one HTML page per PR.
 
 ## An experiment
 

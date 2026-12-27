@@ -6,7 +6,30 @@ The feature revisit: what is stored, what the seniors' model reads, what we coul
 |---|---|
 | [suggestions.toml](suggestions.toml) | a suggestion and its reason for every stored field, every input of the seniors' model and every candidate |
 | [inventory.py](inventory.py) | measures each one on the training split and writes the workbook beside the suggestions |
+| [selection.py](selection.py) | drafts the choice among the 41 inputs in the steps of decision 24, and measures what each step costs |
 | [specs/](specs/) | feature specs: the inputs a run uses. `seniors-41.toml` is today's set, and the team's picks become the next one |
+
+## Choosing the inputs
+
+The method is decisions 24 to 27 in [docs/decisions.md](../docs/decisions.md): drop what is not valid, drop what does not
+describe the change, drop repeats, then freeze the list. From the repository root, with PR_Risk_Main's environment and
+its `study/graphs/kafka_E`:
+
+```bash
+../PR_Risk_Main/.venv/Scripts/python.exe model-study/features/selection.py
+```
+
+It takes about a minute, reads training PRs only, and prints what each step drops and why, the close calls, and the cost.
+The second step is the team's and the supervisors' to decide. Give the script their decisions and it finds the repeats
+again:
+
+```bash
+../PR_Risk_Main/.venv/Scripts/python.exe model-study/features/selection.py --keep author:prior_prs --prefer pr:src_churn
+```
+
+The team's Google Sheet is the live copy of the workbook below. It has one column more, "Draft by the method", added on
+27 December 2026. For the 41 inputs it holds this script's answers. The other two tabs apply the same steps to the stored
+fields and the candidates. That was done once, and this script does not print it.
 
 ## The workbook
 

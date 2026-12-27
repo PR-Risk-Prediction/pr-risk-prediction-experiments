@@ -1,0 +1,169 @@
+# Part 3 of the code representations, Phase 6: a node per source line of the changed methods, joined by Joern's edges,
+# on top of the method graphs of code-methods. Three graphs that differ only in their edges:
+#   pdg   control dependence and data dependence (cdg, ddg)
+#   dfg   data dependence (ddg)
+#   cfg   control flow (cfg)
+# They share one set of lines: the changed lines and every line within two steps of them over all three kinds.
+#
+#   python -m modelstudy build experiments/code-graphs.toml     Joern, the line embeddings and the three graph builds
+#   python -m modelstudy run   experiments/code-graphs.toml     then 18 GNNs (6 cells, 3 seeds)
+#   python -m modelstudy score experiments/code-graphs.toml
+#
+# The references are imported from results/, so one model has one number everywhere. A code graph is a method graph with
+# lines added, so it must also beat the method models with the same readout, M3 and M4: the bar is the best reference
+# plus 0.02, 0.799 on validation (docs/decisions.md, 10 and 14). The cells are fixed before any of them trains.
+description = "Kafka: line nodes joined by PDG, DFG or CFG edges on top of the method graphs, against the method and file models"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44]
+feature_spec = "seniors-41"
+
+[filter]
+covered_by = ["pdg", "dfg", "cfg"]
+
+# ---------------------------------------------------------------- the graphs, as in code-methods
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+# ---------------------------------------------------------------- the lines, once for all three graphs
+[[representations]]
+name = "lines"
+builder = "code-lines"
+params = { source = "@graphs-methods", hops = 2, granularity = "line", max_length = 64 }
+
+[[representations]]
+name = "graphs-pdg"
+builder = "code-graph"
+params = { source = "@graphs-methods", lines = "@lines", edges = ["cdg", "ddg"] }
+
+[[representations]]
+name = "graphs-dfg"
+builder = "code-graph"
+params = { source = "@graphs-methods", lines = "@lines", edges = ["ddg"] }
+
+[[representations]]
+name = "graphs-cfg"
+builder = "code-graph"
+params = { source = "@graphs-methods", lines = "@lines", edges = ["cfg"] }
+
+# pr-extras comes last, so a feature spec that adds features repeats neither Joern nor an embedding
+[[representations]]
+name = "pdg"
+builder = "pr-extras"
+params = { source = "@graphs-pdg" }
+
+[[representations]]
+name = "dfg"
+builder = "pr-extras"
+params = { source = "@graphs-dfg" }
+
+[[representations]]
+name = "cfg"
+builder = "pr-extras"
+params = { source = "@graphs-cfg" }
+
+# ---------------------------------------------------------------- references, imported
+[[imports]]
+name = "size-only"
+runs = "results/code-512/predictions/size-only/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[imports]]
+name = "lr-41"
+runs = "results/code-512/predictions/lr-41/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[imports]]
+name = "xgb-41"
+runs = "results/code-512/predictions/xgb-41/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files128-pr_only"
+runs = "results/code-512/predictions/files128-pr_only/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files512-per_type"
+runs = "results/code-512/predictions/files512-per_type/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files512-pr_only-std"
+runs = "results/code-512/predictions/files512-pr_only-std/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files512-per_type-std"
+runs = "results/code-512/predictions/files512-per_type-std/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "methods-per_type-2"
+runs = "results/code-methods/predictions/methods-per_type-2/seed{seed}.csv"
+role = "reference"
+note = "M3: the same method graphs and readout, 2 layers, without lines"
+
+[[imports]]
+name = "methods-per_type-3"
+runs = "results/code-methods/predictions/methods-per_type-3/seed{seed}.csv"
+role = "reference"
+note = "M4: the same with 3 layers, the best method model (0.779 on validation)"
+
+# ---------------------------------------------------------------- candidates, in the tie order: one edge kind before two,
+# 2 layers before 3. Standardised code embeddings (files, methods and lines), the readout of M3 and M4.
+[[cells]]
+name = "dfg-per_type-2"
+model = "hetero-gnn"
+inputs = ["dfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "cfg-per_type-2"
+model = "hetero-gnn"
+inputs = ["cfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "pdg-per_type-2"
+model = "hetero-gnn"
+inputs = ["pdg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "dfg-per_type-3"
+model = "hetero-gnn"
+inputs = ["dfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "cfg-per_type-3"
+model = "hetero-gnn"
+inputs = ["cfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers", standardize_code_text = true }
+
+[[cells]]
+name = "pdg-per_type-3"
+model = "hetero-gnn"
+inputs = ["pdg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers", standardize_code_text = true }

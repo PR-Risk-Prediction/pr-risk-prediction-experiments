@@ -3,6 +3,106 @@
 Choices that shape the model study, with what else was possible, the evidence and how to change them later.
 Newest first.
 
+## 27 December 2026: choosing the features
+
+Recorded before any run reads the chosen list (N1 to N3). Steps 1 and 3 are rules. Step 2 is for the team and the
+supervisors to decide, so the list below is a draft until they have. Their answers go into the feature sheet, beside the
+column "Draft by the method".
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 24 | How the inputs are chosen | In four steps. (1) Valid: an input is known at review, uses no later label, and is a real measurement. (2) Purpose: it describes the change, not its author, its making or its wording. (3) Repeats: of the inputs on a node type that repeat each other, one stays. (4) Freeze: the list is fixed, with a reason for each input | Keep the inputs that score best: importance, recursive elimination, L1 | Picks by score are unstable. Across 14 defect datasets, 94% to 100% of the metrics that common techniques chose differed between the techniques ([Jiarpakdee et al., EMSE 2020](https://ink.library.smu.edu.sg/sis_research/8796)). They also keep whatever predicts, including inputs nobody can act on, such as the author's history | `features/selection.py` |
+| 25 | Where step 2 draws the line (draft) | Stage 1's four process groups go: author history, how the PR was put together (its commits and their timing), PR text and intent. Size, tests, file types and the shape of the change stay | Keep some of them, for example how many PRs the author opened before | The model should judge the change. In Stage 2, code and size without process inputs scored 0.757 on Kafka's test PRs, against 0.747 with them, so they did not help. Yet swapping only the author's history changed 14.2% of that second model's verdicts | `--keep` and `--drop` of the script |
+| 26 | How repeats are found | AutoSpearman ([Jiarpakdee et al., ICSME 2018](https://arxiv.org/abs/1806.09791)) on the nodes of each type. Of two inputs with a Spearman correlation of 0.7 or more, the one closer to all the others goes. Then the input with the largest variance inflation factor goes, until every factor is below 5. It never sees a label | The same on one row per PR, as the tabular references read the inputs | The GNN reads each node type on its own. One row per PR adds up its commits and files, so everything in it grows with the size of the PR: there the method left 11 inputs and cost 0.020 ROC-AUC, against 0.010 on the nodes | `REPEAT` and `INFLATED` in the script. `--prefer` names the one to keep of two that repeat each other |
+| 27 | When the list is fixed | Before N1 is trained, as a spec in `features/specs/`. The scores of N1 to N3 do not change it | Adjust it after seeing the validation scores | The validation PRs would then choose both the inputs and the model, and could no longer compare the models fairly | A new spec, and the runs again |
+
+### The draft, on the 3,076 training PRs that have a graph
+
+| | Inputs | ROC-AUC | Change from the step before | Change from all 41 |
+|---|---|---|---|---|
+| All inputs | 41 | 0.760 | | |
+| After step 1, valid | 37 | 0.754 | -0.006 (-0.012 to -0.000) | -0.006 (-0.012 to -0.000) |
+| After step 2, purpose | 24 | 0.751 | -0.003 (-0.011 to +0.005) | -0.009 (-0.018 to +0.000) |
+| After step 3, repeats | 18 | 0.750 | -0.001 (-0.006 to +0.004) | -0.010 (-0.021 to -0.001) |
+
+Stage 1's logistic regression on one row per PR, fitted on older training PRs and scored on newer ones, five times. The
+95% intervals come from 400 resamples. Validation and test PRs were not read. `features/selection.py` prints all of this.
+
+- **What the list costs.** Size alone (churn, commits and files) scores 0.749, so the 18 inputs score about the same as
+  size. Most of what the 41 inputs add to size comes from inputs that steps 1 and 2 remove on purpose. The models of
+  Phases 4 to 6 also read the code, which this check does not measure: N1 to N3 do.
+- **The 18.** PR: `total_churn`, `test_inclusion`, `test_files_count`, `test_to_src_ratio`, `src_files_count`. Commit:
+  `additions`, `deletions`, `files_added`, `files_deleted`, `files_modified`, `files_renamed`. File: `additions`,
+  `deletions`, `is_config`, `is_source`, `is_added`, `is_deleted`, `is_renamed`. Author: none.
+- **Dropped by step 3.** PR `test_churn` repeats `total_churn` (0.81) and `src_churn` repeats `src_files_count` (0.78).
+  Commit `total` repeats `additions` (0.95) and `files` repeats `files_modified` (0.97). File `is_test` repeats
+  `is_source` (0.92) and `is_modified` repeats `is_added` (0.84).
+- **Close calls.** Over 40 resamples of the training PRs, commit `additions` stays in 72%: it correlates 0.697 with
+  `deletions`, just under the limit. PR `src_files_count` stays in 88%, and `src_churn` takes its place in the others. PR
+  `total_churn` stays in 90%. Every other call holds in at least 95%.
+- **Evidence from the test split.** Decision 25 cites Stage 2's scores on Kafka's test PRs. The line is drawn by purpose
+  and not by those scores, but a final test on the same PRs is weaker for it. The six repositories would confirm better.
+- **Author nodes.** With no author input left, the author nodes stay in the graph with their numbers masked. Only their
+  links remain: who opened the PR and who made each commit.
+- **The 134 stored fields.** By the same steps, 9 fields that no model reads today could be added to the PR node. Four of
+  them say what the file nodes already hold (`files_added`, `files_deleted`, `files_renamed`, `has_config_files`), and
+  `is_medium_pr` is a threshold of `total_churn`. That leaves the file types: Java, Scala, Python and documentation.
+- **Not covered.** The 39 numbers of a method node and the 21 of a line node. They all describe the code, and step 3 has
+  not been run on them.
+
+## 23 December 2026: Phase 6, code graphs
+
+Decided before any code-graph cell was trained. Theekshana's first attempt (branch `model-study-phase6`) was set aside at
+his request and not reused: Phase 6 was written again from the plan.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 14 | What G1 to G6 are compared with | R1 to R4, F3, S3 and S4 from `results/code-512/`, and M3 and M4 from `results/code-methods/`, imported. The bar is the best of them plus 0.02: M4's 0.779, so 0.799 | Phase 5's references only (bar 0.792) | Decision 10: a code graph is the method graph with lines added, so it must beat the same graph without lines | `[[imports]]` of `experiments/code-graphs.toml`, `beats` of the G group in `workbooks/experiments.toml` |
+| 15 | The lines that Phase 5's method nodes miss | Left as they are: Phase 5 is not built again | Give every file a scope node and rerun M1 to M4 first | About 14% of changed Java lines are in no method node, mostly comments and imports outside methods (decision 13). Fixing it would change the references | `representations/method-diff`, then code-methods and this experiment again |
+| 16 | Changed lines on which Joern has no statement node | Not nodes. They are counted by what they look like, and those that look like code are listed for a check by hand | Edge-less nodes for them | Comments, braces, imports and annotations carry no control or data dependence, and the method diff already holds their text | `lines.STATEMENT_LABELS`, `lines.category` |
+| 17 | Which version of a file Joern reads | The head version only | Both versions | The plan's choice: the risk is in the new code, and Stage 2's damaged lines are head lines. Deleted code stays in the method diffs | `code-lines` |
+| 18 | Which Joern nodes make a line a node | Statement nodes: calls, identifiers, literals, locals, returns, control structures, field names, parameters, jump targets, method and type references. Not Joern's METHOD, METHOD_RETURN and METHOD_PARAMETER_OUT nodes, nor blocks and modifiers | Every node with a line | Joern puts its entry, exit and output nodes on the header line, and almost every line has a data edge to them (seen on a probe class), so a 2-step neighbourhood would hold the whole method | `lines.STATEMENT_LABELS` |
+| 19 | How edges reach lines | Each edge between statement nodes on two different lines becomes a line edge. Control flow also passes through the nodes Joern adds without a line, such as the iterator calls of a for-each loop | Only direct edges | Without it a for-each loop loses its back edge and its exit (seen on the probe class) | `lines.file_lines` |
+| 20 | The neighbourhood | Every line within 2 steps of a changed line, over CFG, CDG and REACHING_DEF edges in both directions | Forward only; one kind per graph | The plan: the three graphs then share one set of lines and differ only in their edges | `hops` of `code-lines` |
+| 21 | What a line node holds | 21 numbers (changed, added, modified as git groups the diff, distance 0, 1 or 2, and 15 statement kinds) and a 64-token CodeBERT embedding of the line's text, standardised in training as the other code embeddings | Numbers only | As Devign and ReVeal, and decision 6 | `lines.COLUMNS`, `max_length` of `code-lines` |
+| 22 | How the work is split | `code-lines` runs Joern and CodeBERT once and caches Joern's output beside the export. `code-graph` makes one build per variant from it | One builder per variant | The three variants need the same Joern run and the same embeddings | `experiments/code-graphs.toml` |
+| 23 | Where it runs | The department server, in `~/model-study-p6`, with PR_Risk_Main's environment from PyPI (torch 2.10.0 built for CUDA 12.8). The references were trained on laptops with the CUDA 12.6 build | The laptop | Joern and the line embeddings need more memory than a laptop has. The references are imported predictions, so the machine only changes the candidates, by far less than the 0.02 of the rule | `local.toml` on the server |
+
+### What the checks found, before the full run
+
+- **Joern 2.0.329.** `joern-parse` adds the control-flow, control-dependence and data-flow layers. Loading its output with
+  `importCpg` runs Joern's type recovery again, which failed on a real batch (a NullPointerException in overflowdb), so
+  the export loads it with `enhance = false`.
+- **20 PRs (154 Java files).** 60% of the 5,606 changed head lines have a statement node. The rest are blank (584),
+  comments (507), punctuation such as braces (430), imports (388), annotations (13), and 295 that look like code. Read by
+  hand, those 295 are declarations with nothing to run (class headers, fields without a value, method headers without
+  parameters), `catch` and `finally` clauses, and the later lines of a call that spans several lines: Joern dates a call
+  to its first line. 29 of the 5,809 kept lines are in no method node.
+- **Six methods checked by hand** against their source. Control flow and control dependence are right: loops keep their
+  back edge and exit, an `if` controls exactly its branches, a `finally` follows the try body, and lambdas become lines
+  of their own. Three habits of Joern are kept as they are: a `throw` is a call, so control flow continues after it; a
+  call is assumed to change its arguments and its receiver, so `this` links many lines by data edges; and the hidden
+  `this` parameter sits on the method's first line, which may be an annotation.
+- **300 PRs (100 per split).** 57,395 lines (191 per PR), built in 3 minutes. All six cells trained (18 to 25 seconds
+  each), every reloaded model repeated its scores, and blanking the code text flipped 21 to 43 of 100 validation flags.
+- **The full run**, scaled from these: about 1.3 million lines, a build of 1 to 1.5 hours, about 10 minutes per GNN run
+  (18 runs), and about 33 GB of disk with the training caches.
+
+### The full run (23 December)
+
+- **The build**, on the department server, took about 40 minutes: Joern and the line embeddings 28 of them. 4,395 PRs
+  with 24,077 changed Java files kept 928,161 lines (211 per PR, at most 7,326), with 833,729 control-flow, 207,064
+  control-dependence and 1,744,621 data-dependence edges. 9,174 lines (1%) are in no method node.
+- **Changed lines.** 55% of the 830,972 changed head lines of Java files have a statement node. The rest are comments
+  (13%), blank lines (10%), punctuation such as braces (8%), imports (6%), annotations (0.4%) and lines that look like code
+  (6%, listed in `other_lines.csv`).
+- **Joern's warnings.** It warned about an invalid control-flow graph in 148 methods, among the 2,932 PRs it read in this
+  build.
+- **The models.** The 18 runs took 4 to 7 minutes each. No cell passes the rule (`results/code-graphs/summary.md`). The
+  best is the CFG with 2 layers, 0.781 on validation, +0.002 over M4 and +0.015 over logistic regression. The graphs read
+  the code more than any earlier model: blanking the code text flipped 22% to 28% of the flags on average, against 10% to
+  19% for the method and file models with standardised embeddings. With no candidate passing, the test split is not read.
+
 ## 21 December 2026: Phase 5, method nodes with diff embeddings
 
 Decided after the `code-512` results (`results/code-512/summary.md`) and before any method cell was trained.

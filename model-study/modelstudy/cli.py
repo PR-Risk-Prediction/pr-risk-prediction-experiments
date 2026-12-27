@@ -189,6 +189,20 @@ def cmd_import_run(args, local: Local) -> int:
     return 0
 
 
+def cmd_view(args, local: Local) -> int:
+    experiment = experiment_of(args, local) if args.experiment else None
+    if experiment is None and not args.graphs:
+        raise ConfigError("give an experiment file, or --graphs with a folder of graphs")
+    dataset = experiment.dataset if experiment is not None else get_component(args.dataset, "dataset")
+    keys = [runner.pr_key(dataset, value) for value in args.pr]
+    out = Path(args.out).resolve() if args.out else \
+        local.runs_root / "views" / (experiment.name if experiment is not None else "graphs")
+    spec = runner.view_spec(experiment, local, keys, out, [Path(g).resolve() for g in args.graphs], dataset)
+    for page in runner.view(spec, local, out):
+        print(f"open {page}")
+    return 0
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m modelstudy", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -228,6 +242,13 @@ def make_parser() -> argparse.ArgumentParser:
                            help="a smoke slice: this many PRs per split, in runs/<experiment>-limit<N>/")
         if name == "score":
             p.add_argument("--reps", type=int, default=None, help="bootstrap resamples (default: the rule's)")
+    view = sub.add_parser("view", help="draw PRs' graphs in every version an experiment builds, as HTML pages")
+    view.add_argument("experiment", nargs="?", help="an experiment file: its builds are drawn in build order")
+    view.add_argument("--pr", action="append", required=True, help="a PR number, or owner/name#number (repeatable)")
+    view.add_argument("--graphs", action="append", default=[], help="also draw this folder of graphs (repeatable)")
+    view.add_argument("--dataset", default="prism-kafka",
+                      help="without an experiment: the dataset whose export holds the code text (default prism-kafka)")
+    view.add_argument("--out", default=None, help="folder for the pages (default <runs>/views/<experiment>)")
     imp = sub.add_parser("import-run", help="import one run made elsewhere as a cell's seed")
     imp.add_argument("experiment")
     imp.add_argument("cell")
@@ -239,7 +260,7 @@ def make_parser() -> argparse.ArgumentParser:
 
 COMMANDS = {"list": cmd_list, "check": cmd_check, "env": cmd_env, "exec": cmd_exec, "export": cmd_export,
             "build": cmd_build, "train": cmd_train, "run": cmd_run, "score": cmd_score, "status": cmd_status,
-            "import-run": cmd_import_run}
+            "import-run": cmd_import_run, "view": cmd_view}
 
 
 def main(argv: list[str] | None = None) -> int:

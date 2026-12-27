@@ -1,0 +1,8 @@
+description = "One node per source line of the changed Java methods, with Joern's edges and CodeBERT text (Phase 6)"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (PyTorch, transformers). Name it in local.toml
+java = "21"             # Joern 2.x runs on Java 21: local.toml [java] "21" = <JDK folder>. JOERN_HOME in [env_vars]
+
+[representation]
+build = ["python", "build.py"]

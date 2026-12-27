@@ -1,0 +1,499 @@
+<!--
+  Code representations on Kafka: the graph versions of Phases 4 to 6 and what they showed. Written for the team.
+  Sources: model-study/ in the experiments repository (commit b1b0ce6): experiments/code-*.toml, the builders'
+  READMEs under representations/, tools/graph-viewer/README.md, docs/decisions.md, docs/protocol.md and
+  results/*/summary.json. The charts in figures.py read the scores from results/ directly.
+-->
+
+<!-- ================================================================ COVER -->
+<section class="cover">
+  <div class="cover-bar"></div>
+  <div class="kicker">Final year project &middot; Predicting pull request risks with explanations &middot; Model study</div>
+  <h1>Code representations<br>on Kafka</h1>
+  <p class="subtitle">How each graph version of Phases 4 to 6 is built, what its nodes and edges hold, and how the models trained on it scored. Written for the team that builds on it.</p>
+  <div class="meta">
+    <div><b>Type</b> Technical report<span class="gap"></span><b>Date</b> 24 December 2026<span class="gap"></span><span class="pill amber">Draft</span></div>
+    <div><b>Prepared by</b> PR risk prediction FYP team</div>
+    <div><b>Based on</b> the <code>model-study/</code> area of the experiments repository at commit b1b0ce6: its builders, experiment files, scored results and decision record</div>
+  </div>
+
+  <div class="glance">
+    <div class="cl">At a glance</div>
+    <div class="cols">
+      <div>
+        <h4>The question</h4>
+        <p>Does the GNN predict Kafka PR risk better when it reads more of the code: a longer window on each file diff, a node per changed method, or a node per changed line joined by control and data flow? And does it use that code?</p>
+        <h4>Our answer</h4>
+        <p>No version passes the rule. <b>Standardising the code embeddings</b> is what made the GNN read code at all. After that, each richer version added at most 0.007 validation ROC-AUC. The best, the control flow graph with 2 layers, reached 0.781 against a bar of 0.799. The line graphs read the code most: blanking it changes 22% to 28% of their decisions.</p>
+      </div>
+      <div>
+        <h4>What follows</h4>
+        <ol>
+          <li><b>The build chain.</b> Seven graph versions, each one step on the one before.</li>
+          <li><b>What the nodes and edges hold</b>, version by version, with one PR as the example.</li>
+          <li><b>Line nodes from Joern</b>: the rules, the counts, and where Joern is wrong.</li>
+          <li><b>The scores</b> of Phases 4 to 6 and the code-input check.</li>
+          <li><b>What comes next</b>, and in the appendices every builder, column and command.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <div class="toc">
+    <div class="cl" style="color:#697584">Contents</div>
+    <ol>
+      <li><a href="#s1"><span class="n">1</span>The question, the data and the rule</a></li>
+      <li><a href="#s2"><span class="n">2</span>The build chain</a></li>
+      <li><a href="#s3"><span class="n">3</span>What the nodes and edges hold</a></li>
+      <li><a href="#s4"><span class="n">4</span>A 512-token window on file diffs</a></li>
+      <li><a href="#s5"><span class="n">5</span>Method nodes with their own diff</a></li>
+      <li><a href="#s6"><span class="n">6</span>Line nodes and the three code graphs</a></li>
+      <li><a href="#s7"><span class="n">7</span>Standardised code embeddings</a></li>
+      <li><a href="#s8"><span class="n">8</span>Results of Phases 4 to 6</a></li>
+      <li><a href="#s9"><span class="n">9</span>What comes next</a></li>
+      <li><a href="#sa"><span class="n">A</span>The builders</a></li>
+      <li><a href="#sb"><span class="n">B</span>Every column</a></li>
+      <li><a href="#sc"><span class="n">C</span>Commands and files</a></li>
+      <li><a href="#refs"><span class="n"></span>References</a></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================================================================ 1 -->
+<section class="sec">
+  <div class="keep"><h2 id="s1"><span class="n">1</span>The question, the data and the rule</h2>
+  <p class="lead">Every version is judged the same way, on the same Kafka PRs, by the same rule as Stage 2. A model counts as better only if it clearly beats every simpler model on validation.</p></div>
+
+  <h3><span class="n">1.1</span>What was asked</h3>
+  <p>The seniors' model gives each changed file a CodeBERT embedding of the first 128 tokens of its diff. On Kafka those 128 tokens cover 11% of the diff text, and the AST nodes of Stage 2 added little. The model study therefore tried three richer code representations on Kafka, in order:</p>
+  <ol class="steps">
+    <li><b>Phase 4:</b> a 512-token window on each file diff, with two readouts.</li>
+    <li><b>Phase 5:</b> a node for each changed method, holding the embedding of its own diff and no AST.</li>
+    <li><b>Phase 6:</b> a node for each changed source line and the lines near it, joined by control flow, control dependence or data dependence, as found by Joern.</li>
+  </ol>
+  <p>Every run must be repeatable with the feature list the team is choosing, so changing the features retrains the models without making any embedding again.</p>
+
+  <div class="keep"><h3><span class="n">1.2</span>Words used</h3>
+  <table class="t compact">
+    <thead><tr><th style="width:22%">Term</th><th>Meaning here</th></tr></thead>
+    <tbody>
+      <tr><td class="k">CodeBERT, window</td><td>A pretrained model of code and text [1]. It turns a text into 768 numbers, an embedding, from at most its first N tokens (pieces of words): the window</td></tr>
+      <tr><td class="k">Standardised</td><td>Each column minus its mean, divided by its standard deviation, both from the training PRs (section 7)</td></tr>
+      <tr><td class="k">Joern</td><td>A tool that parses code into a code property graph: its syntax, control flow and data flow in one graph [2]. We use version 2.0.329</td></tr>
+      <tr><td class="k">CFG, CDG, DDG</td><td>Control flow: which line can run after which. Control dependence: which line decides whether another runs. Data dependence: a value set on one line reaches a use on another</td></tr>
+      <tr><td class="k">PDG, DFG</td><td>A program dependence graph joins lines by control and data dependence (CDG and DDG). A data flow graph uses data dependence only (DDG)</td></tr>
+      <tr><td class="k">Line node, steps</td><td>A node for one source line that holds code. Steps count the edges from a line to the nearest changed line, in either direction</td></tr>
+      <tr><td class="k">S9, kafka_S9</td><td>Stage 2's graphs, built by PR_Risk_Main, with method nodes and AST nodes</td></tr>
+      <tr><td class="k"><code>rev_</code> copy</td><td>The same edges pointing the other way. The model reads each copy as a relation of its own</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="keep"><h3><span class="n">1.3</span>Data and model</h3>
+  <table class="t compact">
+    <thead><tr><th style="width:22%">Item</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td class="k">PRs</td><td>Kafka, the corpus and frozen split of Stages 1 and 2 (<code>prism-kafka</code>): 4,399 PRs exported, 4,395 with a resolved change and a graph in every version. 3,076 train, 440 validation, 879 test</td></tr>
+      <tr><td class="k">Label</td><td>1 when a later fix touched the PR's change, as in Stages 1 and 2. 45.9% of the validation PRs have label 1</td></tr>
+      <tr><td class="k">Model</td><td>PR_Risk_Main's heterogeneous GNN: one GraphSAGE layer per relation with mean aggregation [6], summed per node type, 128 hidden units, dropout 0.3. Batch 16, learning rate 0.0002, weight decay 0.0005, up to 100 epochs, stopping after 15 epochs without improvement</td></tr>
+      <tr><td class="k">Readout</td><td><b>PR node only</b>: the PR node's vector after the last layer. <b>Every node type</b>: that vector, the mean of every node type's vectors (and also their maximum for methods and lines), and a flag per type saying whether the PR has such nodes</td></tr>
+      <tr><td class="k">Layers</td><td>How many steps information travels. A changed method is three steps from the PR node, so the method models that read the PR node only use 3 or 4 layers</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="keep"><h3><span class="n">1.4</span>The rule</h3>
+  <div class="callout">
+    <div class="cl">Fixed before any run (docs/protocol.md)</div>
+    <ul>
+      <li><b>Selection on validation only.</b> Each candidate trains with seeds 42, 43 and 44. The threshold is chosen on validation by the best MCC.</li>
+      <li><b>Beat every reference by 0.02.</b> A candidate is selected only if its mean validation ROC-AUC beats every reference by at least 0.02. A smaller gain is not called a gain.</li>
+      <li><b>Test read once.</b> Only a selected candidate is trained again with seeds 42 to 46 and scored on the test PRs. Nothing was selected, so no test result of these models is reported or used. Stages 1 and 2 already scored other models on the same test PRs, so a confirmation on another repository would say more than this split can.</li>
+      <li><b>Each phase raises the bar.</b> Later phases import the best earlier models as references: a code graph is a method graph with lines added, so it must beat the same graph without them (decisions 10, 13 and 14).</li>
+    </ul>
+  </div></div>
+  <p>The references of every phase are a logistic regression on size (R1), a logistic regression on the seniors' 41 inputs (R2), XGBoost on the same 41 inputs (R3) and today's GNN design on Kafka (R4: 128-token file diffs, PR node only). <b>A structure that does not beat logistic regression on the same inputs has not shown that the structure helps.</b></p>
+
+  <div class="keep"><h3><span class="n">1.5</span>The code-input check</h3>
+  <p>A model can score well without reading the code. Every GNN run is therefore scored twice: as trained, and with the embeddings of the file diffs, method diffs and lines set to zero. The numbers, such as a method's complexity, stay. The check counts how many validation flags flip at the run's threshold. Few flips mean the model barely reads code, and code-edit counterfactuals cannot explain it. Config E's model on the six repositories flipped 0 of its 313 flagged PRs.</p></div>
+
+</section>
+
+<!-- ================================================================ 2 -->
+<section class="sec">
+  <div class="keep"><h2 id="s2"><span class="n">2</span>The build chain</h2>
+  <p class="lead">Every version is a representation in an experiment file, built by one builder from the build before it. A version is the one before it plus exactly one step.</p>
+  <figure>
+    <div class="frame"><!--FIG:chain--></div>
+    <figcaption><b>Figure 1.</b> The graph versions of <code>experiments/code-graphs.toml</code>, in build order, and the models trained on each. <span class="how"><b>How to read it:</b> an arrow goes from a build to the build that reads it. kafka_S9 comes from Stage 2 and gives only its method nodes. The three code graphs share one set of line nodes and differ only in their line edges. Three more builds, <code>pdg</code>, <code>dfg</code> and <code>cfg</code> (builder <code>pr-extras</code>), pass the same files on until a feature list adds PR columns.</span></figcaption>
+  </figure></div>
+
+  <div class="keep">
+  <table class="t">
+    <thead><tr><th style="width:19%">Version</th><th style="width:16%">Builder</th><th>What it adds to the build it reads</th><th style="width:16%">Models</th></tr></thead>
+    <tbody>
+      <tr><td class="k">graphs-128</td><td><code>prgraph</code></td><td>The seniors' graph, config E, read in place from PR_Risk_Main's <code>study/graphs/kafka_E</code>. PR, author, commit and file nodes. PR, commit and file nodes carry 768 CodeBERT values of their text at 128 tokens</td><td>R4, F1, S1, S2</td></tr>
+      <tr><td class="k">graphs-512</td><td><code>file-diff</code></td><td>The same graph, with each file diff embedded again at 512 tokens</td><td>F2, F3, S3, S4</td></tr>
+      <tr><td class="k">graphs-methods</td><td><code>method-diff</code></td><td>S9's method nodes, each with its 39 numbers and 768 CodeBERT values of its own diff at 512 tokens, and <code>method part_of file</code>. No AST</td><td>M1 to M4</td></tr>
+      <tr><td class="k">lines</td><td><code>code-lines</code></td><td>Not a graph: the line nodes Joern gives for each PR, with all three edge kinds, so Joern and CodeBERT run once for the three variants</td><td></td></tr>
+      <tr class="green"><td class="k">graphs-pdg, -dfg, -cfg</td><td><code>code-graph</code></td><td>The line nodes, each with 21 numbers and 768 CodeBERT values of its text at 64 tokens, <code>stmt in_method method</code>, and the variant's own line edges (Figure 1)</td><td>G1, G2 (PDG), G3, G4 (DFG), G5, G6 (CFG)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3><span class="n">2.1</span>How a build is stored</h3>
+  <p>A build lives in <code>data/&lt;dataset&gt;/reps/&lt;builder&gt;-&lt;digest&gt;/</code>. Its <code>index.csv</code> names each PR's file, or says why the PR has none, and <code>build.json</code> holds its counts and settings. Graph builds write one pickle per PR, <code>graphs/&lt;owner&gt;_&lt;repo&gt;/PR_&lt;n&gt;.pkl</code>, in PR_Risk_Main's format: a dict with one store per node type (its features <code>x</code> and its labels such as file names) and one per relation (its <code>edge_index</code>). The graph's <code>build</code> record says what each step added (<code>model_study</code>, <code>extras</code>, <code>text_embeddings</code>), so the trainer never mixes graphs of two versions.</p>
+  <p>A param written <code>"@name"</code> reads another representation's build. The digest in a folder's name covers the builder's code, its params, the export and the digests of the builds it reads, so a change upstream gives every build downstream a new folder. A finished build is reused, never overwritten.</p>
+
+  <div class="keep"><h3><span class="n">2.2</span>Seeing a version</h3>
+  <p>The graph viewer draws one PR in every version of an experiment as one HTML page: the build chain, the node and edge types of each version, the layered graph with each node's stored numbers and text, and for the code graphs each method's lines with their edges.</p>
+  <div class="callout">
+    <div class="cl">Run it</div>
+    <p><code>python -m modelstudy view experiments/code-graphs.toml --pr 11311</code> writes <code>&lt;runs&gt;/views/code-graphs/PR_11311.html</code>. The line graphs are on the department server, so draw those PRs there and copy the page back. <code>tools/graph-viewer/README.md</code> has the details.</p>
+  </div></div>
+</section>
+
+<!-- ================================================================ 3 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s3"><span class="n">3</span>What the nodes and edges hold</h2>
+  <p class="lead">The richest version, a code graph, has six node types. Earlier versions hold a subset of them. Every node carries named numbers, and the code nodes also carry a CodeBERT embedding.</p>
+  <h3><span class="n">3.1</span>What stays the same in every version</h3>
+  <ul class="plain">
+    <li><b>The process nodes.</b> The PR, author and commit nodes and their numbers are config E's in every version. The PR's 768 values embed its title and body, and each commit's its message, both at 128 tokens.</li>
+    <li><b>Empty stores.</b> A version keeps every store the trainer expects, with zero rows when it has no such nodes: config E's graphs hold an empty method store and an empty AST store.</li>
+    <li><b>The numbers</b> are raw counts and flags in the files. The trainer transforms and standardises each numeric column with statistics from the training PRs before the model sees it.</li>
+  </ul></div>
+
+  <div class="keep">
+  <figure>
+    <div class="frame"><!--FIG:schema--></div>
+    <figcaption><b>Figure 2.</b> The node types of a code graph and the relations between them, pointing the way messages travel towards the PR node. <span class="how"><b>How to read it:</b> green types carry code, amber ones the process, and the PR node, where the readout starts, is blue. Every relation except <code>relates_to</code> also has a <code>rev_</code> copy. A seventh relation, <code>pr similar_to pr</code>, is empty on Kafka. Appendix B names every column.</span></figcaption>
+  </figure></div>
+
+  <div class="keep"><h3><span class="n">3.2</span>One PR in every version</h3>
+  <p>PR 11311 (validation, label 1, &ldquo;KAFKA-13280: Avoid O(N) behavior in KRaftMetadataCache#topicNamesToIds&rdquo;), as the viewer counts it. A cell gives the PR's nodes of that type and, in brackets, what each one carries: named numbers + embedding values.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:14%">Node type</th><th>graphs-128</th><th>graphs-512</th><th>kafka_S9</th><th>graphs-methods</th><th>graphs-pdg, -dfg, -cfg</th></tr></thead>
+    <tbody>
+      <tr><td class="k">PR</td><td>1 (13 + 768)</td><td>1 (13 + 768)</td><td>1 (13)</td><td>1 (13 + 768)</td><td>1 (13 + 768)</td></tr>
+      <tr><td class="k">author</td><td>1 (8)</td><td>1 (8)</td><td>1 (8)</td><td>1 (8)</td><td>1 (8)</td></tr>
+      <tr><td class="k">commit</td><td>7 (10 + 768)</td><td>7 (10 + 768)</td><td>7 (10)</td><td>7 (10 + 768)</td><td>7 (10 + 768)</td></tr>
+      <tr><td class="k">file</td><td>6 (10 + 768)</td><td>6 (10 + 768)</td><td>6 (10)</td><td>6 (10 + 768)</td><td>6 (10 + 768)</td></tr>
+      <tr><td class="k">method</td><td></td><td></td><td>25 (39)</td><td>25 (39 + 768)</td><td>25 (39 + 768)</td></tr>
+      <tr><td class="k">ast</td><td></td><td></td><td>588 (10)</td><td></td><td></td></tr>
+      <tr class="green"><td class="k">line</td><td></td><td></td><td></td><td></td><td>138 (21 + 768)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep">
+  <table class="t compact">
+    <thead><tr><th style="width:26%">Relation</th><th>graphs-128, -512</th><th>kafka_S9</th><th>graphs-methods</th><th>graphs-pdg</th><th>graphs-dfg</th><th>graphs-cfg</th></tr></thead>
+    <tbody>
+      <tr><td class="k">file modified_by commit</td><td>10</td><td>10</td><td>10</td><td>10</td><td>10</td><td>10</td></tr>
+      <tr><td class="k">commit belongs_to pr</td><td>7</td><td>7</td><td>7</td><td>7</td><td>7</td><td>7</td></tr>
+      <tr><td class="k">author authored commit</td><td>7</td><td>7</td><td>7</td><td>7</td><td>7</td><td>7</td></tr>
+      <tr><td class="k">author created pr</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+      <tr><td class="k">ast child_of ast</td><td></td><td>581</td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="k">ast in_method method</td><td></td><td>588</td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="k">method part_of file</td><td></td><td>25</td><td>25</td><td>25</td><td>25</td><td>25</td></tr>
+      <tr class="green"><td class="k">stmt cdg stmt</td><td></td><td></td><td></td><td>7</td><td></td><td></td></tr>
+      <tr class="green"><td class="k">stmt ddg stmt</td><td></td><td></td><td></td><td>142</td><td>142</td><td></td></tr>
+      <tr class="green"><td class="k">stmt cfg stmt</td><td></td><td></td><td></td><td></td><td></td><td>105</td></tr>
+      <tr class="green"><td class="k">stmt in_method method</td><td></td><td></td><td></td><td>137</td><td>137</td><td>137</td></tr>
+    </tbody>
+  </table>
+  <p class="small">One of the 138 lines is in no method node, so it has no <code>in_method</code> edge. This PR has no <code>relates_to</code> edges. Every relation in the table also has its <code>rev_</code> copy.</p></div>
+</section>
+
+<!-- ================================================================ 4 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s4"><span class="n">4</span>A 512-token window on file diffs</h2>
+  <p class="lead"><code>file-diff</code> makes one change: each file node's 768 CodeBERT values are made again from the first 512 tokens of its diff instead of 128.</p>
+  <figure>
+    <div class="frame"><!--FIG:window--></div>
+    <figcaption><b>Figure 3.</b> How much of the cleaned diff text CodeBERT reads with each window, measured on Kafka: file diffs in 400 PRs, method diffs in 200 (decisions 3 and 4). A longer diff is cut at the window.</figcaption>
+  </figure></div>
+  <ul class="plain">
+    <li><b>The text</b> is the one the source graphs hold: the full diff of the file in the PR's real change, cleaned by the seniors' <code>clean_code_patch</code>. That cleaning removes the <code>+</code> and <code>-</code> at the start of each line, so the embedding cannot tell added lines from removed ones.</li>
+    <li><b>The check:</b> before writing, the builder embeds 60 of the source's diffs with the source's window and compares them with the stored vectors. They must agree to 0.00001, or it stops, so only the window can differ.</li>
+    <li><b>The record:</b> each graph says <code>code_max_length = 512</code>, so the trainer, its cache and <code>score_pr.py</code> never mix these graphs with the 128-token ones.</li>
+    <li><b>The cost:</b> about 15 minutes for Kafka's file diffs on a laptop GPU.</li>
+  </ul>
+  <p>F2 and F3 read these graphs with raw embeddings, and S3 and S4 with standardised ones. Section 8 shows that the window alone made no clear difference while the embeddings were raw, as the model did not read them.</p>
+</section>
+
+<!-- ================================================================ 5 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s5"><span class="n">5</span>Method nodes with their own diff</h2>
+  <p class="lead"><code>method-diff</code> adds Stage 2's method nodes to the 512-token graphs. Each one gets an embedding of its own change and keeps S9's 39 numbers, but not its AST.</p>
+  <ul class="plain">
+    <li><b>What comes from S9.</b> Each changed method's 39 numbers (complexity, size and token counts before and after, edit counts from the AST diff, structure counts, and its change kind), its name, file, line spans before and after, and the relation <code>method part_of file</code>. The AST store stays empty, and the token bags are left out.</li>
+    <li><b>A method's text</b> is the difflib diff of its old lines against its new lines, cut by S9's spans from the export's file contents, then cleaned as the file diffs are. An added or removed method diffs against nothing.</li>
+  </ul></div>
+  <ul class="plain">
+    <li><b>File scope nodes.</b> S9 gives some files a <code>&lt;file-scope&gt;</code> node for the changed lines outside every method. Its text is those lines, old against new.</li>
+    <li><b>The embedding</b> reads 512 tokens, which covers 73% of Kafka's method diff text. 16,065 of the 109,674 method texts (14.6%) fill the window, and 226 are blank and get zeros.</li>
+    <li><b>A PR is left out</b>, with its reason in <code>index.csv</code>, when its S9 graph is missing, when its file list differs from the source's, or when the export's base and head commits are not S9's. All 4,395 PRs with a resolved change got a method graph.</li>
+  </ul>
+  <div class="callout amber">
+    <div class="cl">A known gap (decisions 13 and 15)</div>
+    <p>About 14% of the changed non-blank lines of Java files are in no method node's text: 965 of 6,803 in the build's check of 20 PRs. Most are comments and imports in files where S9 gave no file scope node. Fixing it means a file scope node for every such file, a new build (about 31 minutes) and new runs of M1 to M4 and G1 to G6, so it was left as it is.</p>
+  </div>
+  <p>M1 and M2 read the PR node only, with 3 and 4 layers, because a method is three steps from the PR. M3 and M4 read every node type, with 2 and 3 layers. All four use standardised embeddings (decision 13).</p>
+</section>
+
+<!-- ================================================================ 6 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s6"><span class="n">6</span>Line nodes and the three code graphs</h2>
+  <p class="lead">Phase 6 turns Joern's code graph of each changed Java file into one node per source line, keeps the lines near the change, and joins them by one of three kinds of edge.</p></div>
+
+  <h3><span class="n">6.1</span>The rules</h3>
+  <ol class="steps">
+    <li><b>Joern reads the new code.</b> <code>code-lines</code> gives Joern 2.0.329 the head version of every changed Java file, in batches of about 300 files. A removed file has no head, so deleted code is only in the method diffs (decision 17).</li>
+    <li><b>A line with a statement node is a node.</b> Statement nodes are calls, identifiers, literals, locals, returns, control structures, field names, parameters, jump targets and references. Joern's method entry, exit and output nodes, blocks and modifiers are left out: they sit on the header line and would join every line to every other (decision 18).</li>
+    <li><b>Edges between nodes become edges between lines.</b> Control flow passes through the nodes Joern adds without a line, such as the iterator calls of a for-each loop, so loops keep their back edge and exit. Control and data dependence are taken only between statement nodes on two different lines. There are no self-loops (decision 19).</li>
+    <li><b>The slice.</b> The changed lines that have a statement node, and every line within 2 steps of one over all three kinds, in both directions. The three graphs therefore share one set of lines (decision 20).</li>
+    <li><b>What a line holds.</b> 21 numbers (changed, added, modified, its steps from the change as <code>distance_0</code> to <code>distance_2</code>, and 15 statement kinds) and 768 CodeBERT values of its own text at 64 tokens (decision 21).</li>
+    <li><b>Its method</b> is the innermost method node whose head span holds the line, else the file's scope node, else none. In the full build 9,174 lines (1%) have none.</li>
+    <li><b>The variants.</b> <code>code-graph</code> adds the lines to the method graph with <code>stmt in_method method</code> and one variant's edges: CDG and DDG for the PDG, DDG for the DFG, CFG for the CFG, each with its <code>rev_</code> copy.</li>
+  </ol>
+
+  <div class="keep">
+  <figure>
+    <div class="frame"><!--FIG:lines--></div>
+    <figcaption><b>Figure 4.</b> One method's line nodes and their edges of each kind, computed by <code>lines.py</code> from a real Joern 2.0.329 export (the test fixture <code>tests/fixtures/code-lines/Foo.java</code>). <span class="how"><b>How to read it:</b> each track draws one edge kind; an arc runs from a line to the line its edge points at. If line 12 changed, every line node is within 2 steps of it. The comment and the braces have no statement node, so they are not nodes. The CFG edges from lines 10 and 12 back to line 7 are the loop, and the CDG edge from line 7 to line 8 says the loop decides whether the <code>if</code> runs.</span></figcaption>
+  </figure></div>
+  <p>The example shows two of Joern's habits from section 6.3. Line 5, the method's header, has data edges to lines 7, 8 and 15 because the hidden <code>this</code> and the parameters sit on it. Line 8 sets no value, yet it has a data edge to line 12: Joern treats the comparison as a call, and assumes, as for every call, that it may change its arguments.</p>
+
+  <div class="keep"><h3><span class="n">6.2</span>The full build</h3>
+  <p>Built on the department server on 23 December 2026 in about 40 minutes, 28 of them for Joern and the line embeddings. Measured in the builds' <code>build.json</code>:</p>
+  <div class="stats">
+    <div class="stat green"><div class="v">928,161</div><div class="d">line nodes in 4,395 PRs: 211 per PR, at most 7,326</div></div>
+    <div class="stat"><div class="v">24,077</div><div class="d">changed Java files in the 4,395 PRs</div></div>
+    <div class="stat blue"><div class="v">2.8 million</div><div class="d">line edges: 833,729 CFG, 207,064 CDG, 1,744,621 DDG</div></div>
+    <div class="stat amber"><div class="v">148</div><div class="d">methods Joern warned have an invalid control flow graph</div></div>
+  </div></div>
+  <figure>
+    <div class="frame"><!--FIG:changed--></div>
+    <figcaption><b>Figure 5.</b> What the changed lines of Java files are, by whether Joern has a statement node on them. Comments, blank lines, braces, imports and annotations are meant to have none. The amber bar is the changed code that has no node. A check by hand of 295 such lines in 20 PRs found declarations with nothing to run, <code>catch</code> and <code>finally</code> clauses, and the later lines of calls written over several lines. They are listed in <code>other_lines.csv</code>, and their text is still in the method's diff embedding.</figcaption>
+  </figure>
+
+  <div class="keep"><h3><span class="n">6.3</span>What Joern got wrong, and what we did</h3>
+  <p>The tracker's Joern tab keeps this list. The first four stopped the build or would have broken the graphs, and are fixed. The rest are kept as Joern makes them and counted.</p></div>
+  <table class="t compact">
+    <thead><tr><th style="width:24%">Problem</th><th>What it would do</th><th>What we did</th><th style="width:11%">Status</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Loading a graph crashed</td><td>Joern's type recovery threw a NullPointerException on the first real batch, so nothing could be exported</td><td>Load with <code>importCpg(cpgFile, enhance = false)</code>. <code>joern-parse</code> already added the layers we read</td><td><span class="pill green">avoided</span></td></tr>
+      <tr><td class="k">Entry and exit nodes on the header line</td><td>Almost every line has a data edge to them, so 2 steps would hold the whole method</td><td>Only statement nodes make a line a node</td><td><span class="pill green">fixed</span></td></tr>
+      <tr><td class="k">For-each loops are rewritten</td><td>The iterator calls have no line, so loops lost their back edge and exit</td><td>Control flow passes through nodes without a line</td><td><span class="pill green">fixed</span></td></tr>
+      <tr><td class="k">Errors hidden in the log</td><td>The end of Joern's output is the Java classpath, so a failure could not be read</td><td>The whole log is kept and its error lines printed</td><td><span class="pill green">fixed</span></td></tr>
+      <tr class="amber"><td class="k">A throw is a call</td><td>Control flow continues after a <code>throw</code>: edges a program cannot take</td><td>Kept and written down. Control dependence was right in every checked method</td><td><span class="pill amber">known</span></td></tr>
+      <tr class="amber"><td class="k">Cautious data edges</td><td>A call may change its arguments and its object, so <code>this</code> links many lines</td><td>Kept: it is Joern's data-flow model, as other PDG work uses it</td><td><span class="pill amber">known</span></td></tr>
+      <tr class="amber"><td class="k"><code>this</code> on an annotation line</td><td>The hidden parameter sits on the method's first line, which may be <code>@Override</code></td><td>Kept: one such line per method</td><td><span class="pill amber">known</span></td></tr>
+      <tr class="amber"><td class="k">Code lines without a node</td><td>51,014 changed lines (6%) look like code but have no node</td><td>Counted and listed for a check by hand</td><td><span class="pill amber">counted</span></td></tr>
+      <tr class="amber"><td class="k">Invalid control flow</td><td>&ldquo;Found CDG edge starting at BLOCK node&rdquo;, mostly with try and catch</td><td>Counted: 148 methods in the 2,932 PRs Joern read in the full build</td><td><span class="pill amber">counted</span></td></tr>
+      <tr><td class="k">One class in two PRs</td><td>Two copies of a class in one batch might merge</td><td>Tried on purpose: Joern keeps a method per file</td><td><span class="pill grey">checked</span></td></tr>
+    </tbody>
+  </table>
+  <p>Six methods were checked by hand against their source before the full run: loops keep their back edge and exit, an <code>if</code> controls exactly its branches, a <code>finally</code> follows the try body, and lambdas become lines of their own.</p>
+</section>
+
+<!-- ================================================================ 7 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s7"><span class="n">7</span>Standardised code embeddings</h2>
+  <p class="lead">Standardising is a training setting, not a graph version: the same graph files, with every CodeBERT column of the code put on the scale of the other inputs. It is what made the GNN read code.</p></div>
+  <p>The trainer always standardised the numbers and left CodeBERT's columns as they were. Across Kafka's file diffs one of those columns varies by 0.0065, about 150 times less than a standardised number, and two random diffs have a cosine similarity of 0.956. The model hardly sees a difference between two diffs, and with small weights and early stopping it does not learn to enlarge it. <b>Standardising adds no information and does not change CodeBERT:</b> it makes the differences that are there large enough to use.</p>
+  <div class="keep"><p>An exploratory probe on config E's design (Kafka, PR node only, validation), before Phase 4's grid was fixed (decision 12):</p>
+  <table class="t compact">
+    <thead><tr><th>File embeddings</th><th style="width:10%">Seeds</th><th style="width:14%">ROC-AUC</th><th style="width:30%">Decisions that change without the code</th></tr></thead>
+    <tbody>
+      <tr><td class="k">raw</td><td>3</td><td>0.754</td><td>0.1%</td></tr>
+      <tr><td class="k">all columns scaled by one number</td><td>1</td><td>0.750</td><td>0.0%</td></tr>
+      <tr class="green"><td class="k">each column standardised</td><td>3</td><td>0.765</td><td>8.6%</td></tr>
+      <tr><td class="k">logistic regression on the 41 inputs</td><td>1</td><td>0.766</td><td></td></tr>
+    </tbody>
+  </table></div>
+  <p>The raw model ignored the code at the epochs it kept (1, 4 and 7), so short training is not the reason. In the trainer the setting is <code>standardize_code_text = true</code>. It covers the file diff, method diff and line embeddings and leaves the PR text and commit messages as they are. S1 to S4, M1 to M4 and G1 to G6 all use it.</p>
+</section>
+
+<!-- ================================================================ 8 -->
+<section class="sec">
+  <div class="keep"><h2 id="s8"><span class="n">8</span>Results of Phases 4 to 6</h2>
+  <p class="lead">No candidate beat every reference by 0.02, so none was selected and none has a test result here. Every number below is the validation mean over seeds 42 to 44, &plusmn; its standard deviation, from <code>results/&lt;experiment&gt;/summary.json</code>. The logistic regressions are deterministic and ran once.</p>
+  <figure>
+    <div class="frame"><!--FIG:auc--></div>
+    <figcaption><b>Figure 6.</b> Validation ROC-AUC of every model against the bar of its phase: the best reference of that phase plus 0.02. <span class="how"><b>How to read it:</b> a model passes only if its dot is right of its phase's dashed line. Light blue models read raw embeddings, blue ones standardised file or method embeddings, green ones the line graphs.</span></figcaption>
+  </figure></div>
+
+  <div class="keep"><h3><span class="n">8.1</span>Phase 4: a 512-token window (code-512, 21 December 2026)</h3>
+  <table class="t compact">
+    <thead><tr><th style="width:6%">ID</th><th>Model</th><th style="width:19%">ROC-AUC</th><th style="width:19%">PR-AUC</th><th style="width:12%">Gain over R2</th><th style="width:11%">Code check</th></tr></thead>
+    <tbody>
+      <tr><td class="k">R1</td><td>logistic regression, size</td><td>0.737</td><td>0.698</td><td></td><td></td></tr>
+      <tr><td class="k">R2</td><td>logistic regression, 41 inputs</td><td>0.766</td><td>0.718</td><td></td><td></td></tr>
+      <tr><td class="k">R3</td><td>XGBoost, 41 inputs</td><td>0.762 &plusmn; 0.001</td><td>0.713 &plusmn; 0.004</td><td></td><td></td></tr>
+      <tr><td class="k">R4</td><td>GNN, files 128, PR node</td><td>0.754 &plusmn; 0.003</td><td>0.717 &plusmn; 0.005</td><td></td><td>0.1%</td></tr>
+      <tr><td class="k">F1</td><td>files 128, every node type</td><td>0.754 &plusmn; 0.005</td><td>0.717 &plusmn; 0.002</td><td>&minus;0.012</td><td>0.2%</td></tr>
+      <tr><td class="k">F2</td><td>files 512, PR node</td><td>0.749 &plusmn; 0.003</td><td>0.715 &plusmn; 0.003</td><td>&minus;0.017</td><td>0.1%</td></tr>
+      <tr><td class="k">F3</td><td>files 512, every node type</td><td>0.756 &plusmn; 0.002</td><td>0.717 &plusmn; 0.002</td><td>&minus;0.010</td><td>0.2%</td></tr>
+      <tr><td class="k">S1</td><td>files 128, PR node, standardised</td><td>0.767 &plusmn; 0.005</td><td>0.727 &plusmn; 0.005</td><td>+0.001</td><td>12.6%</td></tr>
+      <tr><td class="k">S2</td><td>files 128, every node type, standardised</td><td>0.767 &plusmn; 0.004</td><td>0.727 &plusmn; 0.005</td><td>+0.000</td><td>10.3%</td></tr>
+      <tr class="green"><td class="k">S3</td><td>files 512, PR node, standardised</td><td>0.772 &plusmn; 0.003</td><td>0.733 &plusmn; 0.004</td><td>+0.006</td><td>16.3%</td></tr>
+      <tr><td class="k">S4</td><td>files 512, every node type, standardised</td><td>0.771 &plusmn; 0.004</td><td>0.735 &plusmn; 0.006</td><td>+0.005</td><td>16.1%</td></tr>
+    </tbody>
+  </table>
+  <p class="small">The bar was 0.786: R2's 0.766 plus 0.02. The code check is the share of the 1,320 validation flags (3 seeds of 440) that flip when the code embeddings are zeroed.</p></div>
+
+  <div class="keep"><h3><span class="n">8.2</span>Phase 5: method nodes (code-methods, 21 December 2026)</h3>
+  <table class="t compact">
+    <thead><tr><th style="width:6%">ID</th><th>Model</th><th style="width:19%">ROC-AUC</th><th style="width:19%">PR-AUC</th><th style="width:12%">Gain over S3</th><th style="width:11%">Code check</th></tr></thead>
+    <tbody>
+      <tr><td class="k">M1</td><td>methods, PR node, 3 layers</td><td>0.773 &plusmn; 0.005</td><td>0.732 &plusmn; 0.004</td><td>+0.002</td><td>10.9%</td></tr>
+      <tr><td class="k">M2</td><td>methods, PR node, 4 layers</td><td>0.771 &plusmn; 0.006</td><td>0.735 &plusmn; 0.007</td><td>&minus;0.000</td><td>16.7%</td></tr>
+      <tr><td class="k">M3</td><td>methods, every node type, 2 layers</td><td>0.768 &plusmn; 0.004</td><td>0.729 &plusmn; 0.005</td><td>&minus;0.003</td><td>18.8%</td></tr>
+      <tr class="green"><td class="k">M4</td><td>methods, every node type, 3 layers</td><td>0.779 &plusmn; 0.004</td><td>0.742 &plusmn; 0.002</td><td>+0.007</td><td>14.1%</td></tr>
+    </tbody>
+  </table>
+  <p class="small">References: R1 to R4, F3, S3 and S4, imported from <code>results/code-512/</code>. The bar was 0.792: S3's 0.772 plus 0.02.</p></div>
+
+  <div class="keep"><h3><span class="n">8.3</span>Phase 6: line graphs (code-graphs, 23 December 2026)</h3>
+  <table class="t compact">
+    <thead><tr><th style="width:6%">ID</th><th>Model</th><th style="width:19%">ROC-AUC</th><th style="width:19%">PR-AUC</th><th style="width:12%">Gain over M4</th><th style="width:11%">Code check</th></tr></thead>
+    <tbody>
+      <tr><td class="k">G1</td><td>PDG, every node type, 2 layers</td><td>0.756 &plusmn; 0.001</td><td>0.705 &plusmn; 0.003</td><td>&minus;0.023</td><td>22.5%</td></tr>
+      <tr><td class="k">G2</td><td>PDG, every node type, 3 layers</td><td>0.775 &plusmn; 0.003</td><td>0.728 &plusmn; 0.009</td><td>&minus;0.005</td><td>24.8%</td></tr>
+      <tr><td class="k">G3</td><td>DFG, every node type, 2 layers</td><td>0.768 &plusmn; 0.005</td><td>0.725 &plusmn; 0.009</td><td>&minus;0.011</td><td>23.0%</td></tr>
+      <tr><td class="k">G4</td><td>DFG, every node type, 3 layers</td><td>0.761 &plusmn; 0.019</td><td>0.717 &plusmn; 0.027</td><td>&minus;0.018</td><td>22.7%</td></tr>
+      <tr class="green"><td class="k">G5</td><td>CFG, every node type, 2 layers</td><td>0.781 &plusmn; 0.013</td><td>0.729 &plusmn; 0.022</td><td>+0.002</td><td>28.1%</td></tr>
+      <tr><td class="k">G6</td><td>CFG, every node type, 3 layers</td><td>0.779 &plusmn; 0.006</td><td>0.737 &plusmn; 0.006</td><td>&minus;0.000</td><td>22.1%</td></tr>
+    </tbody>
+  </table>
+  <p class="small">References: R1 to R4, F3, S3, S4, M3 and M4. The bar was 0.799: M4's 0.779 plus 0.02 (decision 14). Trained on the department server, 4 to 7 minutes a run.</p></div>
+
+  <figure>
+    <div class="frame"><!--FIG:use--></div>
+    <figcaption><b>Figure 7.</b> How much each GNN reads the code against how well it predicts. <span class="how"><b>How to read it:</b> right is more decisions that depend on the code, up is better ROC-AUC. Standardising moved the models far to the right; the richer versions moved them further right, but hardly up. The dashed line is logistic regression on the same 41 inputs.</span></figcaption>
+  </figure>
+
+  <div class="callout green">
+    <div class="cl">How we read the result</div>
+    <ul>
+      <li><b>Standardising is the step that mattered.</b> With raw embeddings, at most 0.2% of decisions depend on the code, whatever the window. Standardised, 10% to 16% do, and ROC-AUC rises by 0.013 to 0.023 over the raw model of the same graphs and readout.</li>
+      <li><b>More code detail did not buy accuracy on Kafka.</b> 512 tokens, method nodes and line graphs each added at most 0.007 over the version before. The best line graph is 0.002 above M4, less than the spread of its own seeds (0.013).</li>
+      <li><b>No GNN beats logistic regression by 0.02.</b> The best is 0.015 above R2. On these inputs the graph structure has not yet shown that it helps.</li>
+      <li><b>The line graphs read the code most</b> (22% to 28% of decisions). That makes them the natural models for counterfactual code edits, although they predict no better.</li>
+      <li><b>Small differences are not established.</b> With 3 seeds, spreads reach 0.019 (G4), so gaps under about 0.01 between two models can be chance.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================ 9 -->
+<section class="sec flow">
+  <div class="keep"><h2 id="s9"><span class="n">9</span>What comes next</h2>
+  <p class="lead">Phases 4 to 6 are done. What follows depends on the team's feature choices and on the counterfactual study, which needs a model that reads code.</p></div>
+  <table class="t">
+    <thead><tr><th style="width:24%">Step</th><th>What it needs, and what it gives</th><th style="width:14%">State</th></tr></thead>
+    <tbody>
+      <tr class="amber"><td class="k">Repeat with the chosen features (N1 to N3)</td><td>The team's Keep, Maybe or Drop for every feature in the feature sheet, which were all still empty on 24 December 2026. The picks become <code>features/specs/revised-1.toml</code>; the runs only retrain. N1 should also repeat S1 to S4, which the later phases compare against. All 54 GNN runs take about 4 hours on the server</td><td><span class="pill amber">waiting</span></td></tr>
+      <tr><td class="k">The final test (T1)</td><td>Only if a model passes on validation in N1 to N3, with seeds 42 to 46, as in Stage 2</td><td><span class="pill grey">waiting</span></td></tr>
+      <tr class="green"><td class="k">Counterfactuals on a model that reads code</td><td>G5, the CFG with 2 layers: its nodes are single lines, the unit of the answer key (the lines a later fix changed), so a counterfactual's lines can be checked directly [5]. M4 is the simpler choice, at about the same accuracy</td><td><span class="pill green">proposed</span></td></tr>
+      <tr><td class="k">Keep the + and - in the diffs</td><td>The cleaning removes them, so file and method embeddings cannot tell added from removed lines. A test needs new file and method embeddings and new runs, but no Joern</td><td><span class="pill grey">optional</span></td></tr>
+      <tr><td class="k">The Phase 5 gap</td><td>A file scope node for every file with changed lines outside its methods, then new builds and runs of M and G (section 5)</td><td><span class="pill grey">known limit</span></td></tr>
+      <tr><td class="k">A newer Joern</td><td>Joern 4 may model <code>throw</code> and some control flow better. It needs changes to the export script and the hand checks again</td><td><span class="pill grey">later</span></td></tr>
+    </tbody>
+  </table>
+
+  <div class="darkpanel">
+    <div class="cl">In one paragraph</div>
+    <p>We gave the GNN three richer views of a Kafka PR's code: a longer window on each file diff, a node for each changed method with its own diff, and a node for each changed line joined by control flow, control dependence or data flow from Joern. Judged by Stage 2's rule, none predicts clearly better than the models we had: the best line graph reaches 0.781 on validation against a bar of 0.799, so none goes to the test PRs. The step that mattered was standardising the code embeddings, which made the model read code at all. The line graphs read it most, which makes them the candidates for code counterfactuals. Next, the runs are repeated with the features the team chooses.</p>
+  </div>
+</section>
+
+<!-- ================================================================ A -->
+<section class="sec flow">
+  <div class="keep"><h2 id="sa"><span class="n">A</span>The builders</h2>
+  <p class="lead">Each builder is a folder under <code>model-study/representations/</code> with a <code>component.toml</code>, a <code>build.py</code> and a README, run by the harness in PR_Risk_Main's environment.</p></div>
+  <table class="t compact">
+    <thead><tr><th style="width:17%">Builder</th><th style="width:26%">Params</th><th>Reads, writes and checks</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><code>prgraph</code></td><td><code>graphs</code>: a folder of graphs PR_Risk_Main built</td><td>Writes only <code>index.csv</code>, pointing at the folder's pickles, and <code>build.json</code> with the folder's <code>build_config.json</code>. A rebuild of the folder gives a new build here</td></tr>
+      <tr><td class="k"><code>file-diff</code></td><td><code>source</code> (a graph build), <code>max_length</code> (512)</td><td>Embeds each file node's stored diff again with CodeBERT. Checks 60 diffs against the source's vectors to 0.00001 first. Records <code>code_max_length</code></td></tr>
+      <tr><td class="k"><code>method-diff</code></td><td><code>source</code>, <code>methods</code> (the kafka_S9 folder), <code>max_length</code> (512)</td><td>Copies S9's method nodes and <code>part_of</code> edges, embeds each method's diff, and appends the 768 values to its 39 numbers. Checks 20 PRs' changed lines against the method texts. Records <code>method_embedding_dim</code> and <code>method_max_length</code></td></tr>
+      <tr><td class="k"><code>code-lines</code></td><td><code>source</code> (a method build), <code>hops</code> (2), <code>granularity</code> (<code>"line"</code>), <code>max_length</code> (64)</td><td>Runs Joern on the head Java files (cached beside the export in <code>joern-cache/</code>), keeps the lines, embeds them, and writes <code>lines/&lt;repo&gt;/PR_&lt;n&gt;.pkl</code>: keys, numbers, embedding, method and every edge kind. Counts the changed lines without a node by type and lists those that look like code in <code>other_lines.csv</code></td></tr>
+      <tr><td class="k"><code>code-graph</code></td><td><code>source</code>, <code>lines</code> (a code-lines build), <code>edges</code> (some of cfg, cdg, ddg)</td><td>Adds the <code>stmt</code> store, the chosen edges with their reverses and <code>in_method</code>. Declares them in the build record's <code>extras</code>. A PR without lines gets zero rows</td></tr>
+      <tr><td class="k"><code>pr-extras</code></td><td><code>source</code>; the experiment's feature list</td><td>Appends the stored features the list adds after the PR node's 13 numbers, from the export. Refuses a feature that is not known while the PR is under review. Adding nothing passes the source on without a copy</td></tr>
+      <tr><td class="k"><code>stage1-table</code>, <code>table</code></td><td>the 41 inputs, or a named set such as size</td><td>Tables, not graphs, for the logistic regressions and XGBoost</td></tr>
+    </tbody>
+  </table>
+  <p>The GNN cells name their graph build in <code>inputs</code> and set the trainer's options in <code>params</code>: <code>readout</code> (<code>pr_only</code> or <code>per_type</code>), <code>num_layers</code>, <code>standardize_code_text</code>, and <code>drop_groups</code>, the inputs to remove. Phase 4 drops <code>method,ast,identifiers</code>, the empty code stores, and Phases 5 and 6 drop <code>ast,identifiers</code>.</p>
+</section>
+
+<!-- ================================================================ B -->
+<section class="sec flow">
+  <div class="keep"><h2 id="sb"><span class="n">B</span>Every column</h2>
+  <p class="lead">The named numbers of each node type, in the order they are stored. Names come from PR_Risk_Main's <code>graph_schema.py</code> and, for lines, from the build record.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:14%">Node type</th><th style="width:8%">Count</th><th>Columns</th></tr></thead>
+    <tbody>
+      <tr><td class="k">PR</td><td>13</td><td>total_churn, num_commits, test_inclusion, test_churn, test_files_count, test_to_src_ratio, src_churn, src_files_count, title_word_count, description_word_count, readability_cli, technical_keyword_count, bug_fix. A feature list's additions follow them</td></tr>
+      <tr><td class="k">author</td><td>8</td><td>prior_prs, prior_buggy_prs, prior_clean_prs, prior_bug_rate, prior_avg_pr_size, is_core_contributor, is_first_pr, commit_count_in_pr</td></tr>
+      <tr><td class="k">commit</td><td>10</td><td>additions, deletions, total, position_ratio, hours_since_open, files, files_added, files_deleted, files_modified, files_renamed</td></tr>
+      <tr><td class="k">file</td><td>10</td><td>additions, deletions, is_test, is_config, is_source, is_added, is_modified, is_deleted, is_renamed, extension</td></tr>
+      <tr><td class="k">method</td><td>39</td><td>cyclomatic, nloc and token_count, each before, after and delta; n_params and max_depth before and after; rel_churn; n_inserted, n_deleted, n_updated, n_moved, n_unchanged; subtree_size; parse_ok, is_file_scope, is_test, is_config, is_source; n_if, n_loop, n_try, n_catch, n_throw, n_return, n_call, n_ternary, n_switch, n_sync; change_added, change_modified, change_deleted, change_renamed</td></tr>
+      <tr><td class="k">ast (S9 only)</td><td>10</td><td>action_unchanged, action_inserted, action_deleted, action_updated, action_moved, depth, n_children, sibling_index, subtree_size, is_leaf</td></tr>
+      <tr class="green"><td class="k">line</td><td>21</td><td>changed, added, modified, distance_0, distance_1, distance_2, kind_parameter, kind_local, kind_assignment, kind_call, kind_return, kind_if, kind_loop, kind_switch, kind_try, kind_throw, kind_jump, kind_literal, kind_field, kind_identifier, kind_other</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout amber">
+    <div class="cl">A caution for the feature choice</div>
+    <p>The author's prior buggy PRs, prior clean PRs and prior bug rate count labels that were found after the PR was opened, so three of the 41 inputs carry a leak. The feature sheet suggests what to do with each of them.</p>
+  </div>
+</section>
+
+<!-- ================================================================ C -->
+<section class="sec flow">
+  <div class="keep"><h2 id="sc"><span class="n">C</span>Commands and files</h2>
+  <p class="lead">Run everything from <code>model-study/</code> with the tooling environment. Each component then runs in its own environment, named in <code>local.toml</code>.</p>
+  <table class="t compact">
+    <thead><tr><th style="width:38%">Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><code>python -m modelstudy check</code></td><td>Checks every component and experiment file</td></tr>
+      <tr><td class="k"><code>python -m modelstudy status &lt;experiment&gt;</code></td><td>What is exported, built, trained and missing</td></tr>
+      <tr><td class="k"><code>python -m modelstudy build &lt;experiment&gt;</code></td><td>Builds the missing representations, sources first</td></tr>
+      <tr><td class="k"><code>python -m modelstudy run &lt;experiment&gt;</code></td><td>Builds, cuts the slice and trains every cell and seed</td></tr>
+      <tr><td class="k"><code>python -m modelstudy score &lt;experiment&gt;</code></td><td>Applies the rule and writes <code>results/&lt;experiment&gt;/</code></td></tr>
+      <tr><td class="k"><code>python -m modelstudy view &lt;experiment&gt; --pr &lt;n&gt;</code></td><td>Draws a PR in every version, as one HTML page</td></tr>
+      <tr><td class="k"><code>python workbooks/tracker.py</code></td><td>Remakes the experiment tracker from <code>workbooks/experiments.toml</code> and the scores. It needs openpyxl, which PR_Risk_Main's environment has</td></tr>
+    </tbody>
+  </table></div>
+  <div class="keep">
+  <table class="t compact">
+    <thead><tr><th style="width:38%">Where</th><th>What it holds</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><code>experiments/code-512.toml</code>, <code>code-methods.toml</code>, <code>code-graphs.toml</code></td><td>Phases 4, 5 and 6: their builds, references and cells</td></tr>
+      <tr><td class="k"><code>results/&lt;experiment&gt;/</code></td><td>The committed scores: <code>summary.md</code>, <code>summary.json</code>, <code>runs.csv</code> and every run's predictions</td></tr>
+      <tr><td class="k"><code>docs/decisions.md</code>, <code>docs/protocol.md</code></td><td>Every choice with its options and evidence (1 to 23), and the judging rule</td></tr>
+      <tr><td class="k"><code>representations/*/README.md</code></td><td>Each builder's params, outputs and checks</td></tr>
+      <tr><td class="k"><code>tools/graph-viewer/</code></td><td>The graph viewer</td></tr>
+      <tr><td class="k"><code>workbooks/</code></td><td>The tracker the team's Google Sheet mirrors, with the Joern tab</td></tr>
+      <tr><td class="k"><code>features/specs/</code></td><td>The feature lists a run reads (<code>seniors-41.toml</code> today)</td></tr>
+      <tr><td class="k">The department server</td><td>Phase 6 runs from <code>~/model-study-p6/</code>; its data and runs are on <code>/disk2/cse_g2/model-study-p6/</code>, Joern in <code>~/third_party/joern-cli</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ================================================================ REFERENCES -->
+<section class="sec flow">
+  <div class="keep"><h2 id="refs">References</h2>
+  <div class="refs" style="margin-top:12pt">
+    <div class="r"><span class="i">[1]</span><span>Z. Feng, D. Guo, D. Tang, N. Duan, X. Feng, M. Gong, L. Shou, B. Qin, T. Liu, D. Jiang and M. Zhou, &ldquo;CodeBERT: A Pre-Trained Model for Programming and Natural Languages,&rdquo; in <i>Findings of EMNLP</i>, 2020. <a href="https://doi.org/10.18653/v1/2020.findings-emnlp.139">doi.org/10.18653/v1/2020.findings-emnlp.139</a>.</span></div>
+    <div class="r"><span class="i">[2]</span><span>F. Yamaguchi, N. Golde, D. Arp and K. Rieck, &ldquo;Modeling and Discovering Vulnerabilities with Code Property Graphs,&rdquo; in <i>Proc. IEEE Symposium on Security and Privacy</i>, 2014. <a href="https://doi.org/10.1109/SP.2014.44">doi.org/10.1109/SP.2014.44</a>.</span></div>
+    <div class="r"><span class="i">[3]</span><span>Y. Zhou, S. Liu, J. Siow, X. Du and Y. Liu, &ldquo;Devign: Effective Vulnerability Identification by Learning Comprehensive Program Semantics via Graph Neural Networks,&rdquo; in <i>Proc. NeurIPS</i>, 2019.</span></div>
+    <div class="r"><span class="i">[4]</span><span>S. Chakraborty, R. Krishna, Y. Ding and B. Ray, &ldquo;Deep Learning Based Vulnerability Detection: Are We There Yet?,&rdquo; <i>IEEE Transactions on Software Engineering</i>, vol. 48, no. 9, 2022. <a href="https://doi.org/10.1109/TSE.2021.3087402">doi.org/10.1109/TSE.2021.3087402</a>.</span></div>
+    <div class="r"><span class="i">[5]</span><span>Z. Chu, Y. Wan, Q. Li, Y. Wu, H. Zhang, Y. Sui, G. Xu and H. Jin, &ldquo;Graph Neural Networks for Vulnerability Detection: A Counterfactual Explanation,&rdquo; in <i>Proc. ISSTA</i>, 2024. <a href="https://doi.org/10.1145/3650212.3652136">doi.org/10.1145/3650212.3652136</a>.</span></div>
+    <div class="r"><span class="i">[6]</span><span>W. L. Hamilton, R. Ying and J. Leskovec, &ldquo;Inductive Representation Learning on Large Graphs,&rdquo; in <i>Proc. NeurIPS</i>, 2017.</span></div>
+  </div></div>
+  <p class="small">Devign [3] and ReVeal [4] build code graphs with Joern at the level of its own nodes. Chu et al. [5] build them per statement line, as we do, which lines our nodes up with the answer key of a counterfactual study.</p>
+  <h3 style="margin-top:16pt">Project sources</h3>
+  <ul class="plain" style="font-size:8.6pt">
+    <li><b>Experiments repository</b>, <code>model-study/</code> at commit b1b0ce6 (branch <code>model-study-code-graphs</code>): the experiment files, builders, results, <code>docs/decisions.md</code> and <code>docs/protocol.md</code>.</li>
+    <li><b>PR_Risk_Main</b>: the graph builder and GNN trainer (<code>HeterogeneousGraphBuilding/</code>), <code>graph_schema.py</code> for the column names, and the graphs <code>study/graphs/kafka_E</code> and <code>kafka_S9</code>.</li>
+    <li><b>The team's tracker</b>, the Google Sheet made from <code>model-study/workbooks/</code>, with its Joern tab.</li>
+  </ul>
+</section>

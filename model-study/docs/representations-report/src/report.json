@@ -1,0 +1,9 @@
+{
+  "title": "Code representations on Kafka: the graph versions of Phases 4 to 6 and what they showed",
+  "footer": "Code representations on Kafka",
+  "author": "PR risk prediction FYP team",
+  "subject": "How each graph version of the model study is built, what its nodes and edges hold, and how the models trained on it scored",
+  "keywords": "PR risk prediction, heterogeneous GNN, CodeBERT, Joern, program dependence graph, control flow graph, Kafka",
+  "output": "../Code_Representations_Report.pdf",
+  "cover": true
+}
