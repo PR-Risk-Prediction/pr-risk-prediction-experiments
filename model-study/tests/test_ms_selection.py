@@ -1,6 +1,7 @@
 """The feature selection (features/selection.py): what each step drops, on small made-up nodes. The numbers it gives on
 Kafka are in docs/decisions.md; running it needs PR_Risk_Main's graphs."""
 
+import pickle
 import sys
 
 import pytest
@@ -86,6 +87,40 @@ def test_step_one_cannot_be_overruled_and_a_misspelt_input_is_named():
         sel.select(GROUPS, nodes(), keep=["author:prior_bug_rate"])
     with pytest.raises(SystemExit, match="not among the inputs: pr:churn"):
         sel.select(GROUPS, nodes(), drop=["pr:churn"])
+
+
+def test_one_part_comes_back_at_a_time_and_an_invalid_input_never_does():
+    result = sel.select(GROUPS, nodes(), prefer=["pr:total_churn"])
+    draft = {n for n, (step, _) in result.items() if step == 0}
+    back = {part: set(names) - draft for part, names in sel.with_one_part_back(GROUPS, result).items()}
+    assert back == {"wording": {"pr:bug_fix"}, "author and timing": {"author:prior_prs"},
+                    "repeats": {"pr:src_churn"}, "all three": {"pr:bug_fix", "author:prior_prs", "pr:src_churn"}}
+
+
+def test_each_block_is_scored_by_a_model_of_the_older_rows():
+    blocks = sel.later_blocks(3076)
+    assert [len(later) for _, later in blocks] == [512] * 5 and len(blocks[0][0]) == 516    # as TimeSeriesSplit(5)
+    for older, later in sel.later_blocks(3076, start=0.4):
+        assert older[0] == 0 and older[-1] + 1 == later[0] and len(older) >= 0.4 * 3076
+    assert blocks[-1][1][-1] == 3075
+
+
+def test_method_numbers_are_read_as_the_trainer_scales_them(tmp_path):
+    names = ["nloc_after", "rel_churn", "is_test"]
+    for pr, values in ((7, [[9.0, 0.5, 1.0], [0.0, 2.0, 0.0]]), (8, np.zeros((0, 3)))):
+        with open(tmp_path / f"PR_{pr}.pkl", "wb") as f:
+            pickle.dump({"method": {"x": np.array(values, dtype=np.float32)}}, f)
+    log = lambda x: np.sign(x) * np.log1p(np.abs(x))                     # noqa: E731
+    values, counts = sel.read_methods(tmp_path, [{"pr": 7}, {"pr": 8}], names, log)
+    assert counts == [2, 0]
+    assert values == pytest.approx(np.array([[np.log(10), 0.5, np.log(2)], [0, 2.0, 0]]))
+
+
+def test_the_script_says_when_the_draft_and_the_spec_part_ways(tmp_path):
+    spec = tmp_path / "draft.toml"
+    spec.write_text('[keep]\npr = ["total_churn", "bug_fix"]\nauthor = []\nfile = ["additions"]\nmethod = ["n_if"]\n')
+    assert sel.spec_difference(spec, ["pr:total_churn", "pr:test_inclusion", "file:additions"]) == \
+        (["pr:bug_fix"], ["pr:test_inclusion"])                          # methods were not asked about
 
 
 def test_a_firm_call_holds_in_every_resample():

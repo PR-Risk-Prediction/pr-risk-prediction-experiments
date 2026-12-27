@@ -1,0 +1,109 @@
+# code-512 again with the draft feature list: S1 to S4, logistic regression and XGBoost. Only training is repeated.
+#
+#   python -m modelstudy run   experiments/draft-files.toml     12 GNNs and the two simple models
+#   python -m modelstudy score experiments/draft-files.toml
+#
+# The raw models (R4 and F1 to F3) are not repeated: they do not read the code (docs/decisions.md, 12 and 32). A model
+# must beat every reference by 0.02, with the 41 inputs and with the draft, so weaker references do not lower the bar.
+# The names are those of code-512. The version with the 41 inputs ends in -41 where both appear.
+description = "Kafka: the file-diff models and the simple models with the draft feature list"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44]
+feature_spec = "draft-1"
+
+[filter]
+covered_by = ["files128", "files512"]
+
+# ---------------------------------------------------------------- the references' table and the graphs, as in code-512
+[[representations]]
+name = "table-draft"
+builder = "stage1-table"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "files128"
+builder = "pr-extras"
+params = { source = "@graphs-128" }
+
+[[representations]]
+name = "files512"
+builder = "pr-extras"
+params = { source = "@graphs-512" }
+
+# ---------------------------------------------------------------- references
+[[cells]]
+name = "lr-draft"
+model = "logreg"
+inputs = ["table-draft"]
+role = "reference"
+seeds = [42]                    # deterministic: one seed is enough
+
+[[cells]]
+name = "xgb-draft"
+model = "xgboost"
+inputs = ["table-draft"]
+role = "reference"
+
+[[imports]]
+name = "size-only"
+runs = "results/code-512/predictions/size-only/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+note = "churn, files and commits: the same baseline as before"
+
+[[imports]]
+name = "lr-41"
+runs = "results/code-512/predictions/lr-41/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[imports]]
+name = "xgb-41"
+runs = "results/code-512/predictions/xgb-41/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files128-pr_only"
+runs = "results/code-512/predictions/files128-pr_only/seed{seed}.csv"
+role = "reference"
+note = "R4, with the 41 inputs and raw embeddings"
+
+# ---------------------------------------------------------------- S1 to S4
+[[cells]]
+name = "files128-pr_only-std"
+model = "hetero-gnn"
+inputs = ["files128"]
+role = "candidate"
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true }
+
+[[cells]]
+name = "files512-pr_only-std"
+model = "hetero-gnn"
+inputs = ["files512"]
+role = "candidate"
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true }
+
+[[cells]]
+name = "files128-per_type-std"
+model = "hetero-gnn"
+inputs = ["files128"]
+role = "candidate"
+params = { readout = "per_type", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true }
+
+[[cells]]
+name = "files512-per_type-std"
+model = "hetero-gnn"
+inputs = ["files512"]
+role = "candidate"
+params = { readout = "per_type", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true }

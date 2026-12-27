@@ -1,0 +1,192 @@
+# code-graphs again with the draft feature list: G1 to G6. Only training is repeated, not Joern and no embedding.
+#
+#   python -m modelstudy run   experiments/draft-graphs.toml     18 GNNs
+#   python -m modelstudy score experiments/draft-graphs.toml
+#
+# Score draft-rules, draft-files and draft-methods first: their models are imported from results/. As in code-graphs, a
+# code graph must beat the method models without lines, here with the 41 inputs (-41) and with the draft. The line nodes
+# keep their 21 numbers, which all describe the code (docs/decisions.md, 29).
+description = "Kafka: the PDG, DFG and CFG models with the draft feature list"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44]
+feature_spec = "draft-1"
+
+[filter]
+covered_by = ["pdg", "dfg", "cfg"]
+
+# ---------------------------------------------------------------- the graphs, as in code-graphs
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "lines"
+builder = "code-lines"
+params = { source = "@graphs-methods", hops = 2, granularity = "line", max_length = 64 }
+
+[[representations]]
+name = "graphs-pdg"
+builder = "code-graph"
+params = { source = "@graphs-methods", lines = "@lines", edges = ["cdg", "ddg"] }
+
+[[representations]]
+name = "graphs-dfg"
+builder = "code-graph"
+params = { source = "@graphs-methods", lines = "@lines", edges = ["ddg"] }
+
+[[representations]]
+name = "graphs-cfg"
+builder = "code-graph"
+params = { source = "@graphs-methods", lines = "@lines", edges = ["cfg"] }
+
+[[representations]]
+name = "pdg"
+builder = "pr-extras"
+params = { source = "@graphs-pdg" }
+
+[[representations]]
+name = "dfg"
+builder = "pr-extras"
+params = { source = "@graphs-dfg" }
+
+[[representations]]
+name = "cfg"
+builder = "pr-extras"
+params = { source = "@graphs-cfg" }
+
+# ---------------------------------------------------------------- references, imported
+[[imports]]
+name = "size-only"
+runs = "results/code-512/predictions/size-only/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+note = "churn, files and commits: the same baseline as before"
+
+[[imports]]
+name = "lr-41"
+runs = "results/code-512/predictions/lr-41/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[imports]]
+name = "xgb-41"
+runs = "results/code-512/predictions/xgb-41/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files128-pr_only"
+runs = "results/code-512/predictions/files128-pr_only/seed{seed}.csv"
+role = "reference"
+note = "R4, with the 41 inputs and raw embeddings"
+
+[[imports]]
+name = "files512-per_type"
+runs = "results/code-512/predictions/files512-per_type/seed{seed}.csv"
+role = "reference"
+note = "F3, with the 41 inputs and raw embeddings"
+
+[[imports]]
+name = "files512-pr_only-std-41"
+runs = "results/code-512/predictions/files512-pr_only-std/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files512-per_type-std-41"
+runs = "results/code-512/predictions/files512-per_type-std/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "methods-per_type-2-41"
+runs = "results/code-methods/predictions/methods-per_type-2/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "methods-per_type-3-41"
+runs = "results/code-methods/predictions/methods-per_type-3/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "lr-draft"
+runs = "results/draft-files/predictions/lr-draft/seed{seed}.csv"
+seeds = [42]
+role = "reference"
+
+[[imports]]
+name = "xgb-draft"
+runs = "results/draft-files/predictions/xgb-draft/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files512-pr_only-std"
+runs = "results/draft-files/predictions/files512-pr_only-std/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "files512-per_type-std"
+runs = "results/draft-files/predictions/files512-per_type-std/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "methods-per_type-2"
+runs = "results/draft-methods/predictions/methods-per_type-2/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "methods-per_type-3"
+runs = "results/draft-rules/predictions/draft/seed{seed}.csv"
+role = "reference"
+
+# ---------------------------------------------------------------- G1 to G6, in the tie order of code-graphs
+[[cells]]
+name = "dfg-per_type-2"
+model = "hetero-gnn"
+inputs = ["dfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+
+[[cells]]
+name = "cfg-per_type-2"
+model = "hetero-gnn"
+inputs = ["cfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+
+[[cells]]
+name = "pdg-per_type-2"
+model = "hetero-gnn"
+inputs = ["pdg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+
+[[cells]]
+name = "dfg-per_type-3"
+model = "hetero-gnn"
+inputs = ["dfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+
+[[cells]]
+name = "cfg-per_type-3"
+model = "hetero-gnn"
+inputs = ["cfg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+
+[[cells]]
+name = "pdg-per_type-3"
+model = "hetero-gnn"
+inputs = ["pdg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }

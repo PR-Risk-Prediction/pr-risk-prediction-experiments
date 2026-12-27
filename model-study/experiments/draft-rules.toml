@@ -1,0 +1,89 @@
+# Do the rules of the draft feature list hold? The draft on M4 (method nodes, every node type, 3 layers), then the draft
+# with one thing changed at a time. The limits were fixed before the first run (docs/decisions.md, 28 to 33).
+#
+#   python -m modelstudy run   experiments/draft-rules.toml     15 GNNs. Nothing is built again if code-methods ran here
+#   python -m modelstudy score experiments/draft-rules.toml
+#
+# The draft is the only reference here, so a cell that "passes" is worth leaving the draft for: the rule it tests fails.
+# The cell without numbers is read the other way round. It is not expected to beat the draft, and its rule fails when it
+# loses less than 0.02.
+#
+# A feature spec holds numbers only, so the cells also name what they drop beside them: the author node (author) and the
+# embeddings of the PR's title and description and of the commit messages (message_text).
+description = "Kafka: the draft feature list on M4, and the draft with one rule switched off at a time"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44]
+feature_spec = "draft-1"
+
+[filter]
+covered_by = ["methods"]
+
+# ---------------------------------------------------------------- the graphs, as in code-methods
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "methods"
+builder = "pr-extras"
+params = { source = "@graphs-methods" }
+
+# ---------------------------------------------------------------- the draft
+[[cells]]
+name = "draft"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "reference"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+note = "M4 with the draft: 18 inputs and 21 method numbers"
+
+# ---------------------------------------------------------------- one thing changed at a time
+[[cells]]
+name = "wording-back"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "draft-1-wording", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author", standardize_code_text = true }
+note = "5 numbers, and the embeddings of the PR text and commit messages"
+
+[[cells]]
+name = "author-timing-back"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "draft-1-author-timing", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,message_text", standardize_code_text = true }
+note = "8 numbers and the author node, without the three counts that use later labels"
+
+[[cells]]
+name = "repeats-back"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "draft-1-repeats", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+note = "6 inputs and 18 method numbers that repeat the others"
+
+[[cells]]
+name = "code-only"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "code-only", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+note = "no numbers at all: the diffs of the files and methods, and the shape of the graph"
+
+[[imports]]
+name = "inputs-41"
+runs = "results/code-methods/predictions/methods-per_type-3/seed{seed}.csv"
+role = "candidate"
+note = "M4 as it is: the 41 inputs, all 39 method numbers, the author node and the texts"

@@ -6,20 +6,22 @@ The feature revisit: what is stored, what the seniors' model reads, what we coul
 |---|---|
 | [suggestions.toml](suggestions.toml) | a suggestion and its reason for every stored field, every input of the seniors' model and every candidate |
 | [inventory.py](inventory.py) | measures each one on the training split and writes the workbook beside the suggestions |
-| [selection.py](selection.py) | drafts the choice among the 41 inputs in the steps of decision 24, and measures what each step costs |
-| [specs/](specs/) | feature specs: the inputs a run uses. `seniors-41.toml` is today's set, and the team's picks become the next one |
+| [selection.py](selection.py) | drafts the choice among the 41 inputs in the steps of decision 24, and measures what each step and each part left out costs |
+| [specs/](specs/) | feature specs: the inputs a run uses. `seniors-41.toml` is today's set, `draft-1.toml` the draft, and the team's picks become the next one |
 
 ## Choosing the inputs
 
-The method is decisions 24 to 27 in [docs/decisions.md](../docs/decisions.md): drop what is not valid, drop what does not
-describe the change, drop repeats, then freeze the list. From the repository root, with PR_Risk_Main's environment and
-its `study/graphs/kafka_E`:
+The method is decisions 24 to 31 in [docs/decisions.md](../docs/decisions.md): drop what is not valid, drop what is not
+recomputed when the code changes, drop repeats, test the rules, then freeze the list. From the repository root, with
+PR_Risk_Main's environment and its `study/graphs/kafka_E`:
 
 ```bash
 ../PR_Risk_Main/.venv/Scripts/python.exe model-study/features/selection.py
 ```
 
-It takes about a minute, reads training PRs only, and prints what each step drops and why, the close calls, and the cost.
+It takes less than a minute, reads training PRs only, and prints what each step drops and why, the close calls, what
+each step costs, and what each part left out would give back. With `--methods` it also runs step 3 on the numbers of a
+method node, which takes two minutes more and `study/graphs/kafka_S9`.
 The second step is the team's and the supervisors' to decide. Give the script their decisions and it finds the repeats
 again:
 

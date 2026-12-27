@@ -3,6 +3,69 @@
 Choices that shape the model study, with what else was possible, the evidence and how to change them later.
 Newest first.
 
+## 28 December 2026: testing the draft feature list
+
+Recorded before any model was trained on the draft. The team fills in "Your decision" in the feature sheet after the
+rules below have been tested, so that every rule is one an experiment could have proved wrong.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 28 | What step 2 keeps | Every input that is recomputed when the code changes. It draws the same line as decision 25: 24 of the 41 | The four process groups, by name (decision 25) | The team's rule. When an explanation or a counterfactual lands on such an input, changing the code changes it, so the finding can be acted on | `PROCESS`, `--keep` and `--drop` of `features/selection.py` |
+| 29 | Repeats among the numbers of a method node | Step 3 also runs on the 39 numbers of a method node (79,528 changed methods of the training PRs): 21 stay. The 21 numbers of a line node all stay | Keep all 39 | They all describe the code, but the lines, tokens and complexity of a method repeat its edits, calls, ifs, loops and catches | `selection.py --methods`, `features/specs/draft-1.toml` |
+| 30 | What the draft leaves out beside numbers | The author node with its edges, and the embeddings of the PR's title and description and of the commit messages | Mask their numbers only | The model would still read who wrote the change and how it is worded, through the author's links and 768 columns of text | `drop_groups = "author,message_text"` in a cell (PR_Risk_Main, `feature_groups.py`) |
+| 31 | How the rules are tested | On M4: the draft, then the draft with one thing changed at a time (`experiments/draft-rules.toml`). The limits are in the table below | Decide by the method alone; keep the inputs that score best | M4 is the best model without line nodes, and trains fast. This relaxes decision 27: the validation PRs now have a say in the list, but only through a change of 0.02. A part that adds nothing gets that far by luck in 2% to 6% of tries | A new list and the runs again |
+| 32 | Which models are repeated with the draft | Logistic regression and XGBoost on the inputs, S1 to S4, M1 to M4 and G1 to G6. Only training is repeated, no graph and no embedding | R4 and F1 to F3 too | Those four read raw embeddings, which a GNN does not use (decision 12). Size alone does not read the list | `experiments/draft-*.toml` |
+| 33 | What a draft model is compared with | First with the same model on the 41 inputs: that is what the draft costs. For the study's rule, with every reference of the original model, both with the 41 inputs and with the draft | The draft references only | Weaker references would lower the bar | `[[imports]]` of the experiments, `beats` in `workbooks/experiments.toml` |
+
+### The limits, fixed before the first run
+
+All on validation ROC-AUC, means of three seeds, against M4 with the draft.
+
+| Rule | Run | The rule fails if | What happens then |
+|---|---|---|---|
+| Keep the numbers that are recomputed when the code changes | `code-only`: no numbers at all | it loses less than 0.02 | A model without numbers becomes an option |
+| Drop the wording | `wording-back`: 5 numbers and the text embeddings | it gains 0.02 or more | The wording comes back |
+| Drop the author and the timing | `author-timing-back`: 8 numbers and the author node | it gains 0.02 or more | They come back |
+| Drop the repeats | `repeats-back`: 6 inputs and 18 method numbers | it gains 0.02 or more | They come back |
+| Use the draft as a whole | `inputs-41`: M4 as it is, 0.779 | it is 0.02 or more above the draft | The team looks at the parts together |
+
+- **What these runs cannot show.** On 440 validation PRs a change of 0.01 cannot be told from chance, and a part that
+  is really worth 0.02 comes back only half the time. If a result lands within 0.01 of its limit, repeat the pair inside
+  the training PRs (train on the older ones, score the newer ones), where more PRs can be scored.
+- **What is not tested.** The four invalid inputs. Three author counts use bugs found after the PR was opened, and the
+  file extension is a place in a list, so they stay out whatever they add. M4's 0.779 still includes them.
+- **What follows.** The team fills in its choices and the list is frozen. Then real fixes are replayed on the chosen
+  model. If they lower its score, the counterfactual method is built on it, for the yes or no label first. If they do
+  not, the model is first trained on code before and after a fix.
+
+### What simple models say (training PRs only)
+
+The same parts put back, on one row per PR, five times fitted on older training PRs and scored on newer ones. The models
+learn from at least 40% of the training PRs. `features/selection.py` prints this and
+`results/draft-rules/simple-models.json` keeps it.
+
+| Put back | Inputs | Logistic regression | Boosted trees |
+|---|---|---|---|
+| The wording | 23 | +0.005 (-0.002 to +0.012) | +0.005 (-0.002 to +0.013) |
+| The author and timing | 26 | +0.006 (-0.001 to +0.013) | +0.003 (-0.006 to +0.012) |
+| The repeats | 24 | -0.003 (-0.008 to +0.003) | +0.001 (-0.004 to +0.007) |
+| All three | 37 | +0.008 (-0.003 to +0.018) | +0.015 (+0.004 to +0.024) |
+| The four invalid inputs too | 41 | +0.009 (-0.003 to +0.021) | +0.019 (+0.009 to +0.031) |
+
+No part is worth 0.02 here, and none is clearly above zero alone. Together they are worth 0.008 to 0.015, so the draft
+has to be judged as a whole too. These models read neither the code nor the text embeddings.
+
+### The 21 method numbers
+
+`n_params_before`, `n_params_after`, `n_inserted`, `n_deleted`, `n_updated`, `n_moved`, `n_unchanged`, `is_file_scope`,
+`is_source`, `n_if`, `n_loop`, `n_catch`, `n_throw`, `n_return`, `n_call`, `n_ternary`, `n_switch`, `n_sync`,
+`change_modified`, `change_deleted`, `change_renamed`.
+
+Two of the 18 dropped have one value on every node (`parse_ok`, `is_config`). The rest repeat another number or are
+predicted by the others together: `token_count_after` repeats `n_call` (0.81), and `cyclomatic_after` has a variance
+inflation factor of 9.9. Two calls are close over 40 resamples: `cyclomatic_before` stays in 48% of them and
+`change_modified` in 52%.
+
 ## 27 December 2026: choosing the features
 
 Recorded before any run reads the chosen list (N1 to N3). Steps 1 and 3 are rules. Step 2 is for the team and the
@@ -43,12 +106,12 @@ Stage 1's logistic regression on one row per PR, fitted on older training PRs an
 - **Evidence from the test split.** Decision 25 cites Stage 2's scores on Kafka's test PRs. The line is drawn by purpose
   and not by those scores, but a final test on the same PRs is weaker for it. The six repositories would confirm better.
 - **Author nodes.** With no author input left, the author nodes stay in the graph with their numbers masked. Only their
-  links remain: who opened the PR and who made each commit.
+  links remain: who opened the PR and who made each commit. (Decision 30 removes the nodes too.)
 - **The 134 stored fields.** By the same steps, 9 fields that no model reads today could be added to the PR node. Four of
   them say what the file nodes already hold (`files_added`, `files_deleted`, `files_renamed`, `has_config_files`), and
   `is_medium_pr` is a threshold of `total_churn`. That leaves the file types: Java, Scala, Python and documentation.
 - **Not covered.** The 39 numbers of a method node and the 21 of a line node. They all describe the code, and step 3 has
-  not been run on them.
+  not been run on them. (Decision 29 does the method nodes.)
 
 ## 23 December 2026: Phase 6, code graphs
 

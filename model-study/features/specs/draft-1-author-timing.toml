@@ -1,0 +1,17 @@
+# draft-1 with the author and the PR's assembly put back, for experiments/draft-rules.toml: the author's history, and the
+# number and timing of the commits. The three author counts that use later labels stay out. Its cell keeps the author
+# node.
+description = "The draft with the author's history and the PR's assembly and timing put back"
+
+[keep]
+pr = ["total_churn", "test_inclusion", "test_files_count", "test_to_src_ratio", "src_files_count", "num_commits"]
+author = ["prior_prs", "prior_avg_pr_size", "is_core_contributor", "is_first_pr", "commit_count_in_pr"]
+commit = ["additions", "deletions", "files_added", "files_deleted", "files_modified", "files_renamed",
+          "position_ratio", "hours_since_open"]
+file = ["additions", "deletions", "is_config", "is_source", "is_added", "is_deleted", "is_renamed"]
+method = ["n_params_before", "n_params_after", "n_inserted", "n_deleted", "n_updated", "n_moved", "n_unchanged",
+          "is_file_scope", "is_source", "n_if", "n_loop", "n_catch", "n_throw", "n_return", "n_call", "n_ternary",
+          "n_switch", "n_sync", "change_modified", "change_deleted", "change_renamed"]
+
+[add]
+pr = []

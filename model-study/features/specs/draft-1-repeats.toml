@@ -1,0 +1,15 @@
+# draft-1 with the repeats put back, for experiments/draft-rules.toml: every input that is recomputed when the code
+# changes, whether or not another one says the same. 24 inputs, and all 39 numbers of a method node.
+description = "The draft with the repeats put back"
+
+[keep]
+pr = ["total_churn", "test_inclusion", "test_churn", "test_files_count", "test_to_src_ratio", "src_churn",
+      "src_files_count"]
+author = []
+commit = ["additions", "deletions", "total", "files", "files_added", "files_deleted", "files_modified", "files_renamed"]
+file = ["additions", "deletions", "is_test", "is_config", "is_source", "is_added", "is_modified", "is_deleted",
+        "is_renamed"]
+method = "all"
+
+[add]
+pr = []

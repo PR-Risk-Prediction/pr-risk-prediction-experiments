@@ -1,9 +1,10 @@
-"""Choose a model's inputs in four steps, looking at training PRs only (docs/decisions.md, 24 to 27).
+"""Choose a model's inputs in four steps, looking at training PRs only (docs/decisions.md, 24 to 29).
 
     ../PR_Risk_Main/.venv/Scripts/python.exe model-study/features/selection.py          (from the repository root)
 
     1. valid      known at review, free of later labels, and a real measurement     a fixed rule
-    2. purpose    about the change, not its author, its making or its wording        the team and the supervisors
+    2. purpose    recomputed when the code changes: about the change, not its       the team and the supervisors
+                  author, its making or its wording
     3. repeats    of the inputs on a node type that repeat each other, one stays     automatic, never sees a label
     4. freeze     the list becomes a feature spec, with a reason per input           before any run reads it
 
@@ -20,16 +21,28 @@ the nodes of each type, because that is what the GNN reads. A call is close when
 turns it round. The cost is measured inside the training period: Stage 1's logistic regression on one row per PR, fitted
 on older PRs and scored on newer ones, five times.
 
-The script runs in PR_Risk_Main's environment. It reads the kafka_E graphs there, and Stage 1's code
-(study/s2_tabular.py) for the names of the 41 inputs, their groups and the row per PR.
+A second check puts back one part that the draft leaves out at a time: the wording, the author and timing, the repeats.
+Every model in it learns from at least 40% of the training PRs, because the real one has them all and an input's worth
+grows with them. Boosted trees give a second opinion. --save keeps these numbers for the experiment tracker:
+
+    selection.py --save model-study/results/draft-rules/simple-models.json
+
+--methods runs step 3 on the numbers of a method node too, which all describe the code (two minutes more). The last line
+says whether the feature spec draft-1 still holds what the steps give.
+
+The script runs in PR_Risk_Main's environment. It reads the kafka_E and kafka_S9 graphs there, Stage 1's code
+(study/s2_tabular.py) for the names of the 41 inputs, their groups and the row per PR, and the graph schema for the
+names of the method numbers.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import json
 import pickle
 import sys
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -37,11 +50,15 @@ import numpy as np
 STUDY = Path(__file__).resolve().parents[1]
 REPEAT, INFLATED = 0.7, 5.0                       # AutoSpearman's own limits
 SIZE = ("total_churn", "num_commits", "files")    # the size-only reference of the experiments
+ENOUGH = 0.4                                      # the least share of the training PRs the second check learns from
 LATER = "it uses bugs found after the PR was opened"
 NOT_VALID = {"author:prior_buggy_prs": LATER, "author:prior_clean_prs": LATER, "author:prior_bug_rate": LATER,
              "file:extension": "it is the extension's place in a list, not a measurement"}
 PROCESS = {"author_history": "it describes the author", "assembly_timing": "it describes how the PR was put together",
            "text": "it describes how the PR is written", "intent": "it is a guess at the PR's purpose"}
+# What the draft leaves out, in the parts that experiments/draft-rules.toml puts back one at a time.
+PARTS = {"wording": ("text", "intent"), "author and timing": ("author_history", "assembly_timing")}
+DRAFT = STUDY / "features" / "specs" / "draft-1.toml"
 
 
 # ----------------------------------------------------------------------------------------------- step 3: AutoSpearman
@@ -137,6 +154,15 @@ def select(groups, nodes, keep=(), drop=(), prefer=()):
     return out
 
 
+def with_one_part_back(groups, result):
+    """{a part: the draft's inputs and that part}. What step 1 refuses never comes back."""
+    def back(put):
+        return [n for n, (step, _) in result.items() if step == 0 or put(n, step)]
+
+    lists = {part: back(lambda n, step, names=names: step == 2 and groups[n] in names) for part, names in PARTS.items()}
+    return {**lists, "repeats": back(lambda n, step: step == 3), "all three": back(lambda n, step: step in (2, 3))}
+
+
 def steadiness(groups, nodes, sizes, choices, draws=40):
     """{input: the share of resamples of the training PRs in which it stays}. sizes holds, per node type, how many nodes
     each PR has."""
@@ -158,12 +184,18 @@ def auc(labels, scores):
     return (ranks(scores)[labels == 1].sum() - buggy * (buggy + 1) / 2) / (buggy * (len(labels) - buggy))
 
 
-def cost(tables, labels, model, draws=400):
+def later_blocks(n, start=1 / 6, count=5):
+    """[(the older rows, the block that follows them)]: equal blocks after the first `start` of the rows."""
+    size = int((1 - start) * n / count + 1e-9)
+    cuts = [n - size * k for k in range(count, -1, -1)]
+    return [(np.arange(a), np.arange(a, b)) for a, b in zip(cuts, cuts[1:], strict=False)]
+
+
+def cost(tables, labels, model, draws=400, start=1 / 6):
     """{name: (mean ROC-AUC, the resampled means)} of each table of values: five times, a model fitted on the older
     training PRs scores the block that follows them. The rows must be in time order. Draws are shared, so that two
     tables can be compared pair by pair."""
-    from sklearn.model_selection import TimeSeriesSplit
-    blocks = list(TimeSeriesSplit(n_splits=5).split(labels))
+    blocks = later_blocks(len(labels), start)
     rng = np.random.default_rng(0)
     picks = [[rng.integers(0, len(later), len(later)) for _, later in blocks] for _ in range(draws)]
     out = {}
@@ -205,6 +237,52 @@ def read(graphs, export, s2):
     return rows, nodes, sizes, s2.signed_log(np.array(table))
 
 
+def read_methods(graphs, rows, names, signed_log):
+    """The numbers of the changed methods' nodes in the same PRs, and how many each PR has. As the trainer gives them to
+    the GNN: the signed log of every count, and rel_churn, a share, as it is. (On a 0/1 column the log changes only the
+    scale, which step 3 does not see.)"""
+    blocks = []
+    for row in rows:
+        with open(graphs / f"PR_{row['pr']}.pkl", "rb") as f:
+            blocks.append(np.asarray(pickle.load(f)["method"]["x"], dtype=float).reshape(-1, len(names)))
+    raw = np.concatenate(blocks)
+    values, share = signed_log(raw), names.index("rel_churn")
+    values[:, share] = raw[:, share]
+    return values, [len(b) for b in blocks]
+
+
+def spec_difference(path, left):
+    """(inputs only in the spec, inputs only in the list). Node types the list does not cover are not compared."""
+    with open(path, "rb") as f:
+        keep = tomllib.load(f)["keep"]
+    types = {n.split(":")[0] for n in left} | {"author"}
+    named = {f"{t}:{n}" for t in types for n in keep.get(t, ())}
+    return sorted(named - set(left)), sorted(set(left) - named)
+
+
+def check_spec(left):
+    extra, missing = spec_difference(DRAFT, left)
+    print(f"\n{DRAFT.name} " + ("holds this list" if not extra and not missing else
+                               f"differs: only in the spec {extra or 'none'}, only here {missing or 'none'}"))
+    return 0
+
+
+def show_close(close, left):
+    print("\nClose calls in step 3, over 40 resamples of the training PRs:" + ("" if close else " none"))
+    for name, share in close.items():
+        print(f"  {name:<24} {'stays' if name in left else 'goes'} here, and stays in {share:.0%} of the resamples")
+
+
+def close_calls(shares):
+    return {n: share for n, share in shares.items() if 0.05 < share < 0.95}
+
+
+def trees():
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    return HistGradientBoostingClassifier(max_depth=3, max_iter=120, learning_rate=0.05, min_samples_leaf=30,
+                                          random_state=0)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pr-risk-main", type=Path, default=STUDY.parents[1] / "PR_Risk_Main")
@@ -212,9 +290,12 @@ def main() -> int:
     for option, text in (("--keep", "keep this input in step 2"), ("--drop", "drop this input in step 2"),
                          ("--prefer", "keep this input in step 3 when another repeats it")):
         parser.add_argument(option, action="append", default=[], metavar="NODE:INPUT", help=text + " (repeatable)")
+    parser.add_argument("--save", type=Path, help="write what each part costs to this JSON file, for the tracker")
+    parser.add_argument("--methods", action="store_true", help="step 3 on the numbers of a method node too")
     args = parser.parse_args()
-    sys.path.insert(0, str(args.pr_risk_main / "study"))
+    sys.path[:0] = [str(args.pr_risk_main / "study"), str(args.pr_risk_main / "HeterogeneousGraphBuilding")]
     import s2_tabular as s2
+    from graph_schema import METHOD_COLUMNS
 
     inputs = [f"{t}:{s2.NAMES[t][c]}" for t, c, _ in s2.COLUMNS]
     groups = dict(zip(inputs, s2.COLUMN_GROUP, strict=True))
@@ -235,18 +316,23 @@ def main() -> int:
     for node_type in s2.NAMES:
         print(f"  {node_type:<7} {', '.join(n.split(':')[1] for n in left if n.startswith(node_type + ':')) or 'none'}")
 
-    close = {n: share for n, share in steadiness(groups, nodes, sizes, choices).items() if 0.05 < share < 0.95}
-    print("\nClose calls in step 3, over 40 resamples of the training PRs:" + ("" if close else " none"))
-    for name, share in close.items():
-        print(f"  {name:<24} {'stays' if name in left else 'goes'} here, and stays in {share:.0%} of the resamples")
+    show_close(close_calls(steadiness(groups, nodes, sizes, choices)), left)
+
+    def values_of(names):
+        return table[:, [inputs.index(n) for n in names]]
 
     size = np.log1p(np.array([[float(r[c]) for c in SIZE] for r in rows]))
-    tables = {"size only": size, **{k: table[:, [inputs.index(n) for n in v]] for k, v in lists.items()}}
-    scores = cost(tables, np.array([int(r["label"]) for r in rows]), s2.lr_model)
+    tables = {"size only": size, **{k: values_of(v) for k, v in lists.items()}}
+    labels = np.array([int(r["label"]) for r in rows])
+    scores = cost(tables, labels, s2.lr_model)
 
-    def change(a, b):
-        low, high = np.percentile(scores[a][1] - scores[b][1], [2.5, 97.5])
-        return f"{scores[a][0] - scores[b][0]:+.3f} ({low:+.3f} to {high:+.3f})"
+    def difference(found, a, b):
+        low, high = np.percentile(found[a][1] - found[b][1], [2.5, 97.5])
+        return {"change": found[a][0] - found[b][0], "low": low, "high": high}
+
+    def change(a, b, found=scores):
+        d = difference(found, a, b)
+        return f"{d['change']:+.3f} ({d['low']:+.3f} to {d['high']:+.3f})"
 
     print("\nROC-AUC inside the training period: logistic regression, mean of five later blocks, 95% intervals")
     print(f"  {'':<14}{'inputs':>6}{'ROC-AUC':>9}   {'change from the step before':<30}change from all inputs")
@@ -254,7 +340,46 @@ def main() -> int:
     for i, name in enumerate(names):
         steps = (change(name, names[i - 1]), change(name, "all inputs")) if i > 1 else ("", "")
         print(f"  {name:<14}{tables[name].shape[1]:>6}{scores[name][0]:>9.3f}   {steps[0]:<30}{steps[1]}".rstrip())
-    return 0
+
+    # ------------------------------------------------------------------ the draft with one part put back
+    back = {"draft": left, **with_one_part_back(groups, result), "the invalid ones too": inputs}
+    found = {title: cost({k: values_of(v) for k, v in back.items()}, labels, model, start=ENOUGH)
+             for title, model in (("logistic regression", s2.lr_model), ("boosted trees", trees))}
+    print("\nWhat the draft leaves out, put back one part at a time: change from the draft. Every model learns from at "
+          f"least {ENOUGH:.0%} of the training PRs")
+    print(f"  {'':<21}{'inputs':>6}   " + "".join(f"{title:<30}" for title in found).rstrip())
+    for part, names in list(back.items())[1:]:
+        gains = "".join(f"{change(part, 'draft', f):<30}" for f in found.values())
+        print(f"  {part:<21}{len(names):>6}   {gains}".rstrip())
+    if args.save:
+        args.save.parent.mkdir(parents=True, exist_ok=True)
+        args.save.write_text(json.dumps({
+            "made_by": "features/selection.py", "training_prs": len(rows),
+            "check": f"fitted on older training PRs (at least {ENOUGH:.0%} of them) and scored on newer ones, five "
+                     "times; 95% intervals from 400 resamples",
+            "parts": {part: {"inputs": len(names), **{
+                title: {k: round(float(v), 6) for k, v in difference(f, part, "draft").items()}
+                for title, f in found.items()}} for part, names in list(back.items())[1:]}}, indent=2) + "\n",
+            encoding="utf-8")
+        print(f"  written to {args.save}")
+
+    # ------------------------------------------------------------------ step 3 on the method nodes
+    if not args.methods:
+        return check_spec(left)
+    values, counts = read_methods(args.pr_risk_main / "study" / "graphs" / "kafka_S9", rows, list(METHOD_COLUMNS),
+                                  s2.signed_log)
+    names = [f"method:{n}" for n in METHOD_COLUMNS]
+    methods, described = {"method": (names, values)}, dict.fromkeys(names, "the code")
+    result = select(described, methods)
+    kept = [n for n in names if result[n][0] == 0]
+    print(f"\nStep 3 on the {len(names)} numbers of a method node ({len(values):,} methods): {len(kept)} stay")
+    for name in names:
+        if result[name][0] == 3:
+            print(f"  drops {name:<32} {result[name][1]}")
+    print("  " + ", ".join(n.split(":")[1] for n in kept))
+    show_close(close_calls(steadiness(described, methods, {"pr": [1] * len(rows), "method": counts}, {})), kept)
+
+    return check_spec(left + kept)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,13 @@
+# No numbers at all, for experiments/draft-rules.toml: a GNN with this spec reads the embeddings of the code's text and the
+# shape of the graph, and nothing else.
+description = "Only the code: no numbers"
+
+[keep]
+pr = []
+author = []
+commit = []
+file = []
+method = []
+
+[add]
+pr = []

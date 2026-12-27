@@ -1,0 +1,72 @@
+{
+  "made_by": "features/selection.py",
+  "training_prs": 3076,
+  "check": "fitted on older training PRs (at least 40% of them) and scored on newer ones, five times; 95% intervals from 400 resamples",
+  "parts": {
+    "wording": {
+      "inputs": 23,
+      "logistic regression": {
+        "change": 0.005079,
+        "low": -0.001653,
+        "high": 0.012041
+      },
+      "boosted trees": {
+        "change": 0.005189,
+        "low": -0.002174,
+        "high": 0.012965
+      }
+    },
+    "author and timing": {
+      "inputs": 26,
+      "logistic regression": {
+        "change": 0.00585,
+        "low": -0.000698,
+        "high": 0.013126
+      },
+      "boosted trees": {
+        "change": 0.002665,
+        "low": -0.006267,
+        "high": 0.011587
+      }
+    },
+    "repeats": {
+      "inputs": 24,
+      "logistic regression": {
+        "change": -0.002509,
+        "low": -0.008375,
+        "high": 0.002766
+      },
+      "boosted trees": {
+        "change": 0.001148,
+        "low": -0.004421,
+        "high": 0.00739
+      }
+    },
+    "all three": {
+      "inputs": 37,
+      "logistic regression": {
+        "change": 0.00757,
+        "low": -0.002667,
+        "high": 0.01794
+      },
+      "boosted trees": {
+        "change": 0.014541,
+        "low": 0.004423,
+        "high": 0.024494
+      }
+    },
+    "the invalid ones too": {
+      "inputs": 41,
+      "logistic regression": {
+        "change": 0.00918,
+        "low": -0.002548,
+        "high": 0.020818
+      },
+      "boosted trees": {
+        "change": 0.01946,
+        "low": 0.008854,
+        "high": 0.030515
+      }
+    }
+  }
+}

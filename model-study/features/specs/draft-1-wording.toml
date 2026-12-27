@@ -1,0 +1,17 @@
+# draft-1 with the wording put back, for experiments/draft-rules.toml: the lengths of the title and the description,
+# the readability, the technical words and the bug-fix guess. Its cell keeps the embeddings of the PR's text and of the
+# commit messages too.
+description = "The draft with the wording put back"
+
+[keep]
+pr = ["total_churn", "test_inclusion", "test_files_count", "test_to_src_ratio", "src_files_count",
+      "title_word_count", "description_word_count", "readability_cli", "technical_keyword_count", "bug_fix"]
+author = []
+commit = ["additions", "deletions", "files_added", "files_deleted", "files_modified", "files_renamed"]
+file = ["additions", "deletions", "is_config", "is_source", "is_added", "is_deleted", "is_renamed"]
+method = ["n_params_before", "n_params_after", "n_inserted", "n_deleted", "n_updated", "n_moved", "n_unchanged",
+          "is_file_scope", "is_source", "n_if", "n_loop", "n_catch", "n_throw", "n_return", "n_call", "n_ternary",
+          "n_switch", "n_sync", "change_modified", "change_deleted", "change_renamed"]
+
+[add]
+pr = []
