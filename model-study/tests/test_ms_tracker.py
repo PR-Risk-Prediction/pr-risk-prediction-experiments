@@ -1,15 +1,18 @@
 """The experiment tracker: the plan is sound, and statuses and results come from the harness, never from the plan."""
 
+import copy
+import math
 import os
 import shutil
 import time
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 import tracker
 from modelstudy import runner, score
-from modelstudy.config import Local, load_experiment
+from modelstudy.config import Local, load_experiment, load_feature_spec
 from ms_helpers import local_for, make_export, write_experiment
 
 
@@ -49,6 +52,35 @@ def test_mistakes_in_the_plan_are_named(setup):
     found = " ".join(tracker.plan_problems(plan, tmp, local))
     for text in ("unknown status 'Almost'", "compared with R9", "no cell called no-such-cell", "['colour']"):
         assert text in found
+
+
+def test_mistakes_in_the_draft_are_named():
+    plan = copy.deepcopy(tracker.read_plan())
+    machine = Local({"paths": {"pr_risk_main": "PR_Risk_Main"}}, root=Path("/machine"))
+    draft = plan["draft"]
+    draft["keeps"][0]["left_out"].pop()
+    draft["rules"][1]["cell"], draft["rules"][2]["spec"] = "no-such-cell", "draft-1"
+    draft["rules"][3]["status"], draft["models"][0]["id"] = "Almost", "R9"
+    found = " ".join(tracker.plan_problems(plan, local=machine))
+    for text in ("Pull request: keeps 5 and leaves out 6 of 13", "no cell called no-such-cell",
+                 "wording-back reads another feature list", "unknown status 'Almost'", "R9 is not a model of the plan"):
+        assert text in found
+
+
+def test_each_run_of_the_rules_puts_back_what_the_tab_says_was_left_out():
+    draft = tracker.read_plan()["draft"]
+    kept = load_feature_spec(draft["spec"])["keep"]
+    for rule in ("Drop the wording", "Drop the author and the timing", "Drop the repeats"):
+        spec = load_feature_spec(next(r["spec"] for r in draft["rules"] if r["rule"] == rule))["keep"]
+        reasons = {"Drop the wording": {"Wording"}, "Drop the author and the timing": {"Author and timing"},
+                   "Drop the repeats": {"Repeats", "Never vary"}}[rule]
+        for item in draft["keeps"][:-1]:                                       # the line nodes keep everything
+            left = {n for reason, names in item["left_out"] if reason in reasons for n in names}
+            now = spec[item["type"]]
+            back = left if now == "all" else set(now) - set(kept[item["type"]])
+            assert back == left, (rule, item["node"])
+    counts = [tracker.numbers_of(row["spec"], draft["keeps"]) for row in draft["rules"]]
+    assert counts == [39, 0, 44, 47, 63, 80]
 
 
 def test_status_follows_the_builds_and_runs(setup):
@@ -120,3 +152,74 @@ def test_runs_copied_from_another_machine_count(setup):
     for folder in set(runner.build_folders(experiment, local).values()):
         (folder / "build.json").unlink()                                       # the builds stayed there
     assert follow(tmp, local)["status"] == "Done"
+
+
+def draft_plan():
+    """The toy experiment's two models, seen as the models of the plan and as the rows of the draft's tab."""
+    def model(name, cell, beats):
+        return {**plan_for(id=name, cell=cell, beats=beats)["models"][0]}
+
+    def row(cell, **more):
+        return {"experiment": "exp", "cell": cell, "spec": "draft-1", "status": "Planned", "note": "", **more}
+
+    return {"steps": [], "models": [model("X1", "by-size", []), model("X2", "smallest-first", ["X1"])],
+            "draft": {**{k: "" for k in ("title", "note", "beside", "rules_note", "simple_note", "models_note")},
+                      "spec": "draft-1", "simple_models": "none.json", "keeps": [],
+                      "rules": [row("by-size", rule="The draft", run=""),
+                                row("smallest-first", rule="Drop", run="", fails="it gains", limit=0.02),
+                                {"rule": "Whole", "run": "", "model": "X2", "spec": "draft-1", "limit": -0.02,
+                                 "status": "Planned", "note": ""}],
+                      "models": [row("smallest-first", id="X1"), row("smallest-first", id="X2")]}}
+
+
+def test_the_draft_rows_carry_their_change_and_its_interval(setup):
+    tmp, local, experiment = setup
+    runner.build(experiment, local, echo=quiet)
+    runner.train(experiment, local, echo=quiet)
+    for cell, turn in (("by-size", 1), ("smallest-first", 2)):                 # the toy models are perfect: blur them
+        path = runner.runs_dir(experiment, local) / cell / "seed42" / "predictions.csv"
+        rows = runner.read_csv(path)
+        for i, r in enumerate(rows):
+            r["score"] = 0.5 + 0.4 * math.sin(turn * i) + 0.2 * int(r["label"])
+        runner.write_csv(path, rows, list(rows[0]))
+    summary = score.score(experiment, local, echo=quiet)
+    follow_all = {"experiments": tmp, "results": tmp / "results"}
+    before = tracker.collect(draft_plan(), local, **follow_all)["draft"]
+    assert before["rules"][1]["interval"] is None                              # git keeps no predictions yet
+    score.publish(experiment, runner.runs_dir(experiment, local), summary, tmp / "results")
+
+    draft = tracker.collect(draft_plan(), local, **follow_all)["draft"]
+    first, second, whole = draft["rules"]
+    assert whole["status"] == "Done" and whole["results"] == second["results"]                 # taken from X2
+    change = second["results"]["val"] - first["results"]["val"]
+    low, high = (float(x) for x in second["interval"].split(" to "))
+    assert low < change < high and low + high == pytest.approx(2 * change, abs=0.0011)
+    assert draft["models"][1]["interval"] == "+0.000 to +0.000"                 # X2 against itself
+
+
+class Page:
+    """Stands in for style.Sheet, which needs openpyxl: it remembers what is written where."""
+
+    def __init__(self):
+        self.cells, self.ws = {}, MagicMock()
+
+    def put(self, row, col, value, *_, **__):
+        self.cells[row, col] = value
+
+    def __getattr__(self, name):
+        return lambda *_, **__: None
+
+
+def test_the_draft_tab_points_at_the_right_cells():
+    plan = draft_plan()
+    page, (_, rules, models) = Page(), tracker.draft_places(plan["draft"])
+    tracker.write_draft(page, plan, {}, "Results", {"X1": 5, "X2": 6}, "G")
+    assert page.cells[rules, 8] is None                                        # the draft is not compared with itself
+    assert page.cells[rules + 1, 8].endswith(f'G{rules + 1}-$G${rules},"")')
+    gains, loses = page.cells[rules + 1, 10], page.cells[rules + 2, 10]
+    assert ">=0.02," in gains and "<0.03," in gains and ">0.01," in gains
+    assert ">-0.02," in loses and "<-0.01," in loses and ">-0.03," in loses
+    assert page.cells[models, 7].startswith("=IF(ISNUMBER(Results!$G$5)")
+    assert page.cells[models, 11] is None                                      # X1 has nothing to beat
+    best = page.cells[models + 1, 11]                                          # X1 with the old inputs, and here
+    assert f"COUNT(Results!$G$5,$H${models})=2" in best and f"MAX(Results!$G$5,$H${models})" in best

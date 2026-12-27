@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 import random
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 
 NAN = float("nan")
@@ -252,6 +253,38 @@ def bootstrap_mean_auc(per_seed: Sequence[WeightedAuc], draws: Sequence[Sequence
             value -= mean([auc(counts) for auc in reference])
         values.append(value)
     return percentile_interval(values)
+
+
+def auc_shares(labels: Sequence[int], scores: Sequence[float]) -> list[float]:
+    """For each item, the share of the other class it is ranked on the right side of, ties as half. The mean over either
+    class is the ROC-AUC."""
+    pos = sorted(s for y, s in zip(labels, scores, strict=True) if y)
+    neg = sorted(s for y, s in zip(labels, scores, strict=True) if not y)
+
+    def below(ranked: list[float], value: float) -> float:
+        return (bisect_left(ranked, value) + bisect_right(ranked, value)) / 2 / len(ranked)
+
+    return [below(neg, s) if y else 1 - below(pos, s) for y, s in zip(labels, scores, strict=True)]
+
+
+def paired_auc_variance(labels: Sequence[int], a: Sequence[Sequence[float]], b: Sequence[Sequence[float]]) -> float:
+    """
+    How much the choice of items moves the difference between two models' seed-averaged ROC-AUCs, as a variance (DeLong,
+    DeLong and Clarke-Pearson 1988). `a` and `b` hold one score list per seed. On this study's models its square root
+    equals the bootstrap's standard error to 0.0001, and it needs no draws.
+    """
+    def averaged(per_seed: Sequence[Sequence[float]]) -> list[float]:
+        return [sum(shares) / len(shares) for shares in zip(*(auc_shares(labels, s) for s in per_seed), strict=True)]
+
+    gaps = [x - y for x, y in zip(averaged(a), averaged(b), strict=True)]
+    total = 0.0
+    for wanted in (True, False):
+        group = [g for g, y in zip(gaps, labels, strict=True) if bool(y) == wanted]
+        if len(group) < 2:
+            return NAN
+        middle = sum(group) / len(group)
+        total += sum((g - middle) ** 2 for g in group) / (len(group) - 1) / len(group)
+    return total
 
 
 Statistic = Callable[[Sequence[int]], float]

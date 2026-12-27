@@ -23,13 +23,21 @@ pull. Upload the same file to the shared Google Sheet. The tabs:
 - **Overview**: the goal, how models are compared, how far each experiment is, and the words used;
 - **Experiments**: one row per model, with its inputs, role, seeds, machine, status and notes;
 - **Results**: validation ROC-AUC, the gain over the best reference, how many decisions change without the code text,
-  and the test columns for the final test.
+  and the test columns for the final test;
+- **Draft features**: what the draft feature list keeps, the runs that test its rules with their limits, and the models
+  once more with the draft, beside their scores with the 41 inputs;
+- **Joern problems**: what went wrong with Joern and what was done.
 
 **Where its content comes from.** A model's name, description and notes come from `experiments.toml`. As soon as its
 experiment file exists, its status comes from the builds and runs on this machine and its numbers from the scorer. No
 result is typed in, except an interval quoted in a check's remark. The small checks (`[[checks]]`) read their run's
-stored summary. A model marked Waiting in the plan stays so until it runs. An experiment in its test phase is only read, never scored, so the tracker cannot read the test
-split on its own.
+stored summary. A model marked Waiting in the plan stays so until it runs. An experiment in its test phase is only
+read, never scored, so the tracker cannot read the test split on its own.
+
+**The 95% intervals in Draft features.** They are for the change between two models on the same validation PRs. They
+count which PRs are in the split (`paired_auc_variance` in [modelstudy/metrics.py](../modelstudy/metrics.py)) and the
+training seeds. Three seeds say little about one model, so the GNNs share one spread between seeds. The predictions come
+from `results/`, so an interval appears once the whole experiment has been scored.
 
 **Runs made on another machine.** Scoring a finished experiment copies its scores to [results/](../results/), which git
 keeps. Commit that folder there and pull it here. A model that has not run on this machine then takes its status and

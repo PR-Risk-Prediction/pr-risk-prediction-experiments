@@ -71,6 +71,21 @@ def test_bootstrap_is_paired_and_repeatable():
     assert lo <= M.roc_auc(labels, probs) <= hi
 
 
+def test_the_variance_of_a_difference_matches_the_bootstrap():
+    labels, probs, churn, _ = load("many")
+    other = [p + 0.15 * math.sin(i) for i, p in enumerate(probs)]                  # the same model, blurred
+    shares = M.auc_shares(labels, probs)
+    for wanted in (0, 1):
+        assert M.mean([s for s, y in zip(shares, labels, strict=True) if y == wanted]) == pytest.approx(
+            M.roc_auc(labels, probs))
+    error = math.sqrt(M.paired_auc_variance(labels, [probs], [other]))
+    low, high = M.bootstrap_mean_auc([M.WeightedAuc(labels, probs)], M.resample_counts(len(labels), 600),
+                                     [M.WeightedAuc(labels, other)])
+    assert high - low == pytest.approx(2 * 1.96 * error, rel=0.15)
+    assert M.paired_auc_variance(labels, [probs, other], [probs, other]) == 0      # a model against itself
+    assert math.isnan(M.paired_auc_variance([1, 0, 0], [[0.3, 0.2, 0.1]], [[0.1, 0.2, 0.3]]))      # one buggy PR
+
+
 def test_spread_is_the_population_sd():
     assert M.sd([1.0, 3.0]) == 1.0
     assert M.mean([1.0, float("nan"), 3.0]) == 2.0

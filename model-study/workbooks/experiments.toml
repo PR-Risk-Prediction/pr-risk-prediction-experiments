@@ -23,6 +23,7 @@ words = [
     ["Layers", "How many steps information travels along the graph. A changed method is three steps from the pull request's node, so a model that reads the PR node only needs at least three layers to use it."],
     ["PDG, DFG, CFG", "Three graphs of the lines inside a method. Program dependence graph: which lines control or feed others. Data flow graph: where values go. Control flow graph: the order in which lines can run."],
     ["Standardised", "Each column of numbers minus its average, divided by its standard deviation, both measured on the training pull requests. Every column then varies by about 1, so none is drowned out for being small. The plain numbers always get this. S1 to S4 and M1 to M4 also give it to CodeBERT's 768 columns for the file diffs, which otherwise vary about 150 times less. It adds no information. It only lets the model see differences that were already there."],
+    ["Draft list", "The feature list being tested: what is recomputed when the code changes, without repeats. It holds 18 of the seniors' 41 inputs and 21 of a method's 39 numbers."],
     ["Seed", "The number that fixes a training run's random choices. Training with several seeds shows how much a result varies by chance."],
 ]
 
@@ -90,8 +91,15 @@ where = "Server"
 status = "Done"
 
 [[steps]]
+name = "Draft the feature list"
+gives = "A rule for what stays, limits that say when the rule has failed, and a setting of the GNN trainer that leaves out the author node and the texts of the PR and its commits. The Draft features tab has the list and the runs that test it."
+when = "28 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
 name = "Choose the features"
-gives = "Keep, Maybe or Drop for every feature, picked in the feature sheet. The choices become the feature list of the repeated experiments."
+gives = "Keep, Maybe or Drop for every feature, picked in the feature sheet once the draft's rules are tested. The choices become the feature list of the repeated experiments."
 link = "https://docs.google.com/spreadsheets/d/1sCkfswI6YxKkkkwNs-37vagPvk2s-rlCoWEMQKrnTIo/edit"
 when = ""
 where = "Team"
@@ -360,7 +368,7 @@ status = "Waiting"
 id = "N1"
 name = "File window again: R1 to R4 and F1 to F3"
 where = "Laptop"
-note = "Waits for the feature choices. Changing the feature list repeats the training, not the embeddings."
+note = "Waits for the feature choices. If the team keeps the draft as it is, the runs in the Draft features tab are these repeats."
 
 [[groups.models]]
 id = "N2"
@@ -383,6 +391,229 @@ role = "Test"
 seeds = "42 to 46"
 status = "Waiting"
 note = "Starts when a model beats every reference on validation. If none does, the test is not read, as in Stage 2."
+
+# ---------------------------------------------------------------------------------------------- the draft features
+# Drawn as a tab of its own: what the draft list keeps, the runs that test its rules, and the models above once more
+# with the draft. As above, statuses and results come from the harness. The limits are those of docs/decisions.md, 31.
+[draft]
+tab = "Draft features"
+title = "The draft feature list: the same models with fewer inputs"
+note = "Means over seeds, on the validation pull requests. The limits were fixed before the first run. Decisions 28 to 33 in the experiments repository give the reasons."
+spec = "draft-1"
+simple_models = "draft-rules/simple-models.json"
+beside = "Beside numbers, the draft leaves out the author node, and the CodeBERT embeddings of the PR's title and description and of the commit messages. The embeddings of the code stay."
+rules_note = "Close: within 0.01 of the limit, so the pair is repeated inside the training pull requests, where more can be scored. The 95% interval counts which pull requests are in the validation set and the training seeds."
+simple_note = "The last two columns make the same change in simple models that read one row of inputs per pull request and no code: fitted on older training pull requests, scored on newer ones."
+models_note = "Run in this order: the rules, R2 to S4, M1 to M3, G1 to G6. Each step is scored before the next. The best reference is looked for with the 41 inputs and with the draft, so weaker references do not lower the bar."
+
+[[draft.keeps]]
+node = "Pull request"
+type = "pr"
+of = 13
+left_out = [
+    ["Wording", ["title_word_count", "description_word_count", "readability_cli", "technical_keyword_count", "bug_fix"]],
+    ["Author and timing", ["num_commits"]],
+    ["Repeats", ["test_churn", "src_churn"]],
+]
+
+[[draft.keeps]]
+node = "Author"
+type = "author"
+of = 8
+left_out = [
+    ["Author and timing", ["prior_prs", "prior_avg_pr_size", "is_core_contributor", "is_first_pr", "commit_count_in_pr"]],
+    ["Count bugs found later", ["prior_buggy_prs", "prior_clean_prs", "prior_bug_rate"]],
+]
+
+[[draft.keeps]]
+node = "Commit"
+type = "commit"
+of = 10
+left_out = [
+    ["Author and timing", ["position_ratio", "hours_since_open"]],
+    ["Repeats", ["total", "files"]],
+]
+
+[[draft.keeps]]
+node = "File"
+type = "file"
+of = 10
+left_out = [
+    ["Repeats", ["is_test", "is_modified"]],
+    ["A place in a list, not a measurement", ["extension"]],
+]
+
+[[draft.keeps]]
+node = "Method"
+type = "method"
+of = 39
+left_out = [
+    ["Repeats", ["cyclomatic_before", "cyclomatic_after", "cyclomatic_delta", "nloc_before", "nloc_after", "nloc_delta", "token_count_before", "token_count_after", "token_count_delta", "max_depth_before", "max_depth_after", "rel_churn", "subtree_size", "is_test", "n_try", "change_added"]],
+    ["Never vary", ["parse_ok", "is_config"]],
+]
+
+[[draft.keeps]]
+node = "Line"
+type = "stmt"
+of = 21
+keeps = "All: whether the line changed, what it holds and how far it is from a change"
+left_out = []
+
+[[draft.rules]]
+rule = "The draft"
+run = "M4 with the draft. Every other run here is compared with it."
+experiment = "draft-rules"
+cell = "draft"
+spec = "draft-1"
+status = "Ready to run"
+
+[[draft.rules]]
+rule = "Keep the numbers that are recomputed when the code changes"
+run = "The draft without any numbers: only the text of the code and the shape of the graph"
+experiment = "draft-rules"
+cell = "code-only"
+spec = "code-only"
+status = "Ready to run"
+fails = "it loses less than 0.02"
+limit = -0.02
+
+[[draft.rules]]
+rule = "Drop the wording"
+run = "The draft with 5 numbers back, and the embeddings of the PR's text and the commit messages"
+experiment = "draft-rules"
+cell = "wording-back"
+spec = "draft-1-wording"
+status = "Ready to run"
+part = "wording"
+fails = "it gains 0.02 or more"
+limit = 0.02
+
+[[draft.rules]]
+rule = "Drop the author and the timing"
+run = "The draft with 8 numbers and the author node back"
+experiment = "draft-rules"
+cell = "author-timing-back"
+spec = "draft-1-author-timing"
+status = "Ready to run"
+part = "author and timing"
+fails = "it gains 0.02 or more"
+limit = 0.02
+
+[[draft.rules]]
+rule = "Drop the repeats"
+run = "The draft with the 6 inputs and 18 method numbers back"
+experiment = "draft-rules"
+cell = "repeats-back"
+spec = "draft-1-repeats"
+status = "Ready to run"
+part = "repeats"
+fails = "it gains 0.02 or more"
+limit = 0.02
+
+[[draft.rules]]
+rule = "Use the draft as a whole"
+run = "M4 as it is today: all 41 inputs, all 39 method numbers, the author node and the texts"
+model = "M4"
+spec = "seniors-41"
+part = "the invalid ones too"
+fails = "it is 0.02 or more above the draft"
+limit = 0.02
+
+[[draft.models]]
+id = "R2"
+experiment = "draft-files"
+cell = "lr-draft"
+name = "Logistic regression on the inputs"
+
+[[draft.models]]
+id = "R3"
+experiment = "draft-files"
+cell = "xgb-draft"
+name = "XGBoost on the inputs"
+
+[[draft.models]]
+id = "S1"
+experiment = "draft-files"
+cell = "files128-pr_only-std"
+status = "Ready to run"
+
+[[draft.models]]
+id = "S2"
+experiment = "draft-files"
+cell = "files128-per_type-std"
+status = "Ready to run"
+
+[[draft.models]]
+id = "S3"
+experiment = "draft-files"
+cell = "files512-pr_only-std"
+status = "Ready to run"
+
+[[draft.models]]
+id = "S4"
+experiment = "draft-files"
+cell = "files512-per_type-std"
+status = "Ready to run"
+
+[[draft.models]]
+id = "M1"
+experiment = "draft-methods"
+cell = "methods-pr_only-3"
+status = "Waiting"
+
+[[draft.models]]
+id = "M2"
+experiment = "draft-methods"
+cell = "methods-pr_only-4"
+status = "Waiting"
+
+[[draft.models]]
+id = "M3"
+experiment = "draft-methods"
+cell = "methods-per_type-2"
+status = "Waiting"
+
+[[draft.models]]
+id = "M4"
+experiment = "draft-rules"
+cell = "draft"
+status = "Ready to run"
+
+[[draft.models]]
+id = "G1"
+experiment = "draft-graphs"
+cell = "pdg-per_type-2"
+status = "Waiting"
+
+[[draft.models]]
+id = "G2"
+experiment = "draft-graphs"
+cell = "pdg-per_type-3"
+status = "Waiting"
+
+[[draft.models]]
+id = "G3"
+experiment = "draft-graphs"
+cell = "dfg-per_type-2"
+status = "Waiting"
+
+[[draft.models]]
+id = "G4"
+experiment = "draft-graphs"
+cell = "dfg-per_type-3"
+status = "Waiting"
+
+[[draft.models]]
+id = "G5"
+experiment = "draft-graphs"
+cell = "cfg-per_type-2"
+status = "Waiting"
+
+[[draft.models]]
+id = "G6"
+experiment = "draft-graphs"
+cell = "cfg-per_type-3"
+status = "Waiting"
 
 # ---------------------------------------------------------------------------------------------- problems with tools
 # Drawn as a tab of its own. Status: Fixed, Avoided (a pass or path not used), Known limit (kept and written down),

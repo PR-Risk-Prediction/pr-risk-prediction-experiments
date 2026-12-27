@@ -16,6 +16,7 @@ Everything but write() needs the standard library only, so the tests run in the 
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 import time
 import tomllib
@@ -25,9 +26,18 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 STUDY = HERE.parent
 sys.path[:0] = [p for p in (str(STUDY), str(HERE)) if p not in sys.path]
+from modelstudy import metrics as M  # noqa: E402
 from modelstudy import runner  # noqa: E402
 from modelstudy import score as scoring  # noqa: E402
-from modelstudy.config import Cell, ConfigError, Experiment, Local, load_experiment, load_local  # noqa: E402
+from modelstudy.config import (  # noqa: E402
+    Cell,
+    ConfigError,
+    Experiment,
+    Local,
+    load_experiment,
+    load_feature_spec,
+    load_local,
+)
 
 STATUS = {                                  # word: (pill, what it means)
     "Planned": ("gray", "Not started."),
@@ -42,6 +52,17 @@ ROLE_PILL = {"Reference": "blue", "Candidate": "purple"}        # any other role
 ISSUE_STATUS = {"Fixed": "green", "Avoided": "green", "Known limit": "amber", "Counted": "blue", "Checked": "gray"}
 ISSUE_COLUMNS = [("#", 4), ("Problem", 26), ("What we saw", 46), ("What it would do to the line graphs", 38),
                  ("What we did", 50), ("Where", 24), ("Status", 13)]
+# The draft's tab: three tables over the same columns
+DRAFT_WIDTHS = (6, 38, 46, 10, 14, 17, 13, 13, 17, 17, 16, 16, 16)
+DRAFT_RULES = ("#", "Rule", "The run that tests it", "Numbers it reads", "Status", "The rule fails if",
+               "Validation ROC-AUC", "Change from the draft", "95% interval of the change", "Does the rule hold?",
+               "Decisions that change without the code text", "Same change in logistic regression",
+               "Same change in boosted trees")
+DRAFT_MODELS = ("ID", "Model", "Code it reads", "Layers", "Status", "Reads from", "ROC-AUC with the 41 inputs",
+                "ROC-AUC with the draft", "Change", "95% interval of the change", "Gain over the best reference",
+                "Beats every reference by 0.02", "Decisions that change without the code text")
+VERDICTS = {"Holds": "green", "Holds, but close": "amber", "Fails, but close": "amber", "Fails": "red"}
+CLOSE = 0.01                                # a change this near its limit is called close
 ACTIVE = 30 * 60                            # seconds: a log written this recently belongs to a job still running
 MODEL_KEYS = {"id", "name", "experiment", "cell", "beats", "role", "code", "nodes", "reads_from", "layers", "features",
               "seeds", "where", "status", "note"}
@@ -59,7 +80,15 @@ def read_plan(path: Path = HERE / "experiments.toml") -> dict:
                        **{k: v for k, v in group.items() if k not in ("name", "question", "models")},
                        **model, "group": group["name"]}
                       for group in plan["groups"] for model in group["models"]]
+    for row in draft_rows(plan):
+        row.update({"status": row.get("status", "Planned"), "note": row.get("note", "")})
     return plan
+
+
+def draft_rows(plan: dict) -> list[dict]:
+    """The rows of the draft's tab that are runs: those that test its rules, then the models trained again."""
+    draft = plan.get("draft") or {}
+    return [*draft.get("rules", []), *draft.get("models", [])]
 
 
 def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: Local | None = None) -> list[str]:
@@ -90,6 +119,32 @@ def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: 
             names = [c.name for c in load_experiment(path, local=local).cells]
             if model["cell"] not in names:
                 found.append(f"{where} {path.name} has no cell called {model['cell']}")
+    return found + (draft_problems(plan["draft"], ids, experiments, local) if plan.get("draft") else [])
+
+
+def draft_problems(draft: dict, ids: list[str], experiments: Path, local: Local | None) -> list[str]:
+    """What is wrong with the draft's part of the plan. It must match the feature specs and the experiment files."""
+    found, spec = [], load_feature_spec(draft["spec"])["keep"]
+    for item in draft["keeps"]:
+        kept, left = spec.get(item["type"], "all"), [n for _, names in item["left_out"] for n in names]
+        if kept != "all" and (len(kept) + len(left) != item["of"] or set(kept) & set(left)):
+            found.append(f"draft, {item['node']}: keeps {len(kept)} and leaves out {len(left)} of {item['of']}")
+    for row in (*draft["rules"], *draft["models"]):
+        where, path = f"draft, {row.get('id') or row['rule']}:", experiments / f"{row.get('experiment')}.toml"
+        if row["status"] not in STATUS:
+            found.append(f"{where} unknown status {row['status']!r}")
+        found += [f"{where} {row[key]} is not a model of the plan" for key in ("id", "model")
+                  if key in row and row[key] not in ids]
+        if row.get("cell"):
+            experiment = load_experiment(path, local=local) if path.is_file() else None
+            cell = next((c for c in experiment.cells if c.name == row["cell"]), None) if experiment else None
+            if cell is None:
+                found.append(f"{where} {path.name} has no cell called {row['cell']}")
+                continue
+            # a GNN reads the list its cell names, a simple model the one of its table
+            params = [cell.params, *(experiment.representations[n].params for n in cell.inputs)]
+            if row.get("spec", draft["spec"]) != next((p["feature_spec"] for p in params if "feature_spec" in p), None):
+                found.append(f"{where} {cell.name} reads another feature list")
     return found
 
 
@@ -196,7 +251,7 @@ def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments",
             results: Path = STUDY / "results") -> dict:
     """Fill the plan's models with their status, a remark and their results from the harness."""
     loaded: dict[str, tuple[Experiment, dict | None] | None] = {}
-    for model in plan["models"]:
+    for model in (*plan["models"], *draft_rows(plan)):
         name = model.get("experiment")
         if name not in loaded:
             path = experiments / f"{name}.toml"
@@ -223,7 +278,66 @@ def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments",
         item["rows"] = [(label, results_of(summary, cell)) for cell, label in item["models"]] if summary else []
     plan["setup_check"] = (check[1] or kept_summary("stage1-check", results=results) or {}).get("expect") \
         if check else None
+    if plan.get("draft"):
+        compare_draft(plan, results)
     return plan
+
+
+# --------------------------------------------------------------------------- the draft against the 41 inputs
+def kept_scores(model: dict, results: Path) -> tuple[list[str], list[int], list[list[float]]] | None:
+    """The validation pull requests, their labels and a model's scores per seed, from the predictions git keeps."""
+    keys, labels, seeds = None, None, []
+    for path in sorted((results / model["experiment"] / "predictions" / model["cell"]).glob("seed*.csv")):
+        rows = sorted((r for r in runner.read_csv(path) if r["split"] == "val"), key=lambda r: r["key"])
+        if keys not in (None, [r["key"] for r in rows]):
+            return None
+        keys, labels = [r["key"] for r in rows], [int(r["label"]) for r in rows]
+        seeds.append([float(r["score"]) for r in rows])
+    return (keys, labels, seeds) if seeds else None
+
+
+def compare_draft(plan: dict, results: Path) -> None:
+    """
+    Give every scored row of the draft's tab the 95% interval of its change in validation ROC-AUC: a rule's run against
+    the draft, a model against itself with the 41 inputs. It counts two kinds of chance: which pull requests are in the
+    split, and the training seeds. Three seeds say little about one model, so the GNNs share one spread between seeds.
+    """
+    draft, by_id = plan["draft"], {m["id"]: m for m in plan["models"]}
+    for row in draft["rules"]:
+        if row.get("model"):                                    # a model of the plan as it is, already scored there
+            row.update({k: by_id[row["model"]].get(k) for k in ("experiment", "cell", "status", "results")})
+    scored = {(m["experiment"], m["cell"]): m["results"] for m in (*plan["models"], *draft_rows(plan))
+              if m.get("results")}
+
+    def spread(r: dict) -> float:
+        return r["val_sd"] ** 2 * r["seeds"] / (r["seeds"] - 1) if r["seeds"] > 1 else 0.0
+
+    gnns = [spread(r) for r in scored.values() if r["code_flips"] is not None and r["seeds"] > 1]
+
+    def interval(new: dict, old: dict) -> str | None:
+        a, b = (kept_scores(m, results) if m.get("results") else None for m in (new, old))
+        if not a or not b or a[:2] != b[:2]:
+            return None
+        noise = M.paired_auc_variance(a[1], a[2], b[2]) + sum(
+            (sum(gnns) / len(gnns) if r["code_flips"] is not None and gnns else spread(r)) / r["seeds"]
+            for r in (new["results"], old["results"]))
+        change, reach = new["results"]["val"] - old["results"]["val"], 1.96 * math.sqrt(noise)
+        return f"{change - reach:+.3f} to {change + reach:+.3f}"
+
+    simple = (runner.read_json(results / draft["simple_models"]) or {}).get("parts", {})
+    for row in draft["rules"][1:]:
+        row["interval"] = interval(row, draft["rules"][0])
+        row["simple"] = [simple.get(row.get("part"), {}).get(kind, {}).get("change")
+                         for kind in ("logistic regression", "boosted trees")]
+    for row in draft["models"]:
+        row["interval"] = interval(row, by_id[row["id"]])
+
+
+def numbers_of(spec: str, keeps: list[dict]) -> int:
+    """How many numbers a feature list holds, over the node types it names."""
+    keep = load_feature_spec(spec)["keep"]
+    return sum(item["of"] if keep[item["type"]] == "all" else len(keep[item["type"]])
+               for item in keeps if item["type"] in keep)
 
 
 # --------------------------------------------------------------------------- the workbook
@@ -239,6 +353,12 @@ RESULTS = [("ID", 6), ("Model", 37), ("Reads from", 16), ("Layers", 9), ("Status
 
 def column(columns: list[tuple[str, int]], name: str) -> int:
     return [c[0] for c in columns].index(name) + 1
+
+
+def draft_places(draft: dict) -> tuple[int, int, int]:
+    """The first row of each of the draft tab's tables: what it keeps, the rules, the models."""
+    rules = 6 + len(draft["keeps"]) + 4
+    return 6, rules, rules + len(draft["rules"]) + 5
 
 
 def write(plan: dict, path: Path) -> None:
@@ -268,13 +388,24 @@ def write(plan: dict, path: Path) -> None:
     s.header(row + 2, ["Experiment", "Question", "Total", "Done", "Status"], col=2)
     row = first = row + 3
     group_col, status_col = (get_column_letter(column(COLUMNS, n)) for n in ("Experiment", "Status"))
-    for group in plan["groups"]:
-        def count(word: str | None = None, cell: str = f"$B{row}") -> str:
+    counted = [(group["name"], group["question"], None) for group in plan["groups"]]
+    draft = plan.get("draft")
+    if draft:
+        _, rules, models = draft_places(draft)
+        counted += [(f"{draft['tab']}: {name}", question, f"'{draft['tab']}'!$E${start}:$E${start + len(rows) - 1}")
+                    for name, question, start, rows in (
+                        ("the rules", "Do the rules behind the draft feature list hold?", rules, draft["rules"]),
+                        ("every model", "Do the answers stay the same when the models read the draft instead of the "
+                                        "41 inputs?", models, draft["models"]))]
+    for name, question, cells in counted:
+        def count(word: str | None = None, cell: str = f"$B{row}", cells: str | None = cells) -> str:
+            if cells:                                           # the draft's tab: the status cells of one table
+                return f'COUNTIF({cells},"{word}")' if word else f"ROWS({cells})"
             test = f',Experiments!${status_col}:${status_col},"{word}"' if word else ""
             return f"COUNTIFS(Experiments!${group_col}:${group_col},{cell}{test})"
 
-        s.put(row, 2, group["name"], bold=True, wrap=True)
-        s.put(row, 3, group["question"], wrap=True)
+        s.put(row, 2, name, bold=True, wrap=True)
+        s.put(row, 3, question, wrap=True)
         s.put(row, 4, f"={count()}", center=True)
         s.put(row, 5, f"={count('Done')}", center=True)
         s.put(row, 6, f'=IF({count("Done")}={count()},"Done",IF({count("Failed")}>0,"Failed",'
@@ -409,6 +540,9 @@ def write(plan: dict, path: Path) -> None:
             s.put(i, 5, r["code_flips"], "0.0%", center=True)
         row += 4 + len(rows)
 
+    if draft:
+        write_draft(Sheet(wb, draft["tab"], "purple", DRAFT_WIDTHS), plan, pills, "Results", place, val)
+
     # ---------------------------------------------------------------- problems met with a tool
     issues = plan.get("issues")
     if issues:
@@ -425,6 +559,103 @@ def write(plan: dict, path: Path) -> None:
 
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
+
+
+def write_draft(s, plan: dict, pills: dict, results_tab: str, place: dict[str, int], val: str) -> None:
+    """The draft's tab. `place` has each model's row in the results tab, and `val` is its validation ROC-AUC column."""
+    draft, by_id = plan["draft"], {m["id"]: m for m in plan["models"]}
+    first_kept, first_rule, first_model = draft_places(draft)
+    signed, last_col = "+0.000;-0.000;0.000", len(DRAFT_WIDTHS)
+    s.title(draft["title"], draft["note"])
+
+    def lines(text: str, width: int) -> int:                    # how many lines a wrapped text takes, roughly
+        return math.ceil(len(text) * 1.05 / width)
+
+    # ------------------------------------------------ what the draft keeps
+    def across(row: int, value: str | None) -> None:            # one cell over the columns F to the last
+        s.put(row, 6, value, wrap=True)
+        s.ws.merge_cells(start_row=row, start_column=6, end_row=row, end_column=last_col)
+
+    spec = load_feature_spec(draft["spec"])["keep"]
+    s.section(first_kept - 2, "What the draft keeps", col=2)
+    s.header(first_kept - 1, ["Node", "The numbers it keeps", "Kept", "Of", "What it leaves out"], col=2)
+    s.ws.merge_cells(start_row=first_kept - 1, start_column=6, end_row=first_kept - 1, end_column=last_col)
+    for i, item in enumerate(draft["keeps"], first_kept):
+        kept = spec.get(item["type"], "all")
+        names = item.get("keeps") or ", ".join(kept) or "None"
+        left = " ".join(f"{reason}: {', '.join(out)}." for reason, out in item["left_out"]) or "Nothing"
+        s.put(i, 2, item["node"], bold=True, wrap=True)
+        s.put(i, 3, names, wrap=True)
+        s.put(i, 4, item["of"] if kept == "all" else len(kept), center=True)
+        s.put(i, 5, item["of"], center=True)
+        across(i, left)
+        s.ws.row_dimensions[i].height = 5 + 13 * max(lines(names, DRAFT_WIDTHS[2]), lines(left, sum(DRAFT_WIDTHS[5:])))
+    s.remark(first_kept + len(draft["keeps"]), 2, draft["beside"])
+
+    # ------------------------------------------------ do the rules hold?
+    s.section(first_rule - 2, "Do the rules hold? Tested on M4 (method nodes, every node type, 3 layers)", col=2)
+    s.header(first_rule - 1, DRAFT_RULES)
+    s.ws.row_dimensions[first_rule - 1].height = 58
+    base = f"$G${first_rule}"
+    for i, row in enumerate(draft["rules"], first_rule):
+        r, limit = row.get("results") or {}, row.get("limit")
+        s.put(i, 1, i - first_rule or None, center=True)
+        s.put(i, 2, row["rule"], bold=True, wrap=True)
+        s.put(i, 3, row["run"], wrap=True)
+        s.put(i, 4, numbers_of(row["spec"], draft["keeps"]), center=True)
+        s.put(i, 5, row["status"], center=True)
+        s.put(i, 6, row.get("fails"), center=True)
+        s.put(i, 7, r.get("val"), "0.000", center=True)
+        change = verdict = None
+        if limit is not None:
+            change = f'=IF(AND(ISNUMBER(G{i}),ISNUMBER({base})),G{i}-{base},"")'
+            verdict = (f'=IF(ISNUMBER(H{i}),IF(H{i}{">" if limit < 0 else ">="}{limit},'
+                       f'IF(H{i}<{limit + CLOSE:.2f},"Fails, but close","Fails"),'
+                       f'IF(H{i}>{limit - CLOSE:.2f},"Holds, but close","Holds")),"")')
+        s.put(i, 8, change, signed, center=True)
+        s.put(i, 9, row.get("interval"), center=True)
+        s.put(i, 10, verdict, center=True)
+        s.put(i, 11, r.get("code_flips"), "0.0%", center=True)
+        for j, value in enumerate(row.get("simple") or [None, None], 12):
+            s.put(i, j, value, signed, center=True)
+    last = first_rule + len(draft["rules"]) - 1
+    s.live_pills(5, first_rule, last, pills)
+    s.live_pills(10, first_rule, last, VERDICTS, dropdown=False)
+    s.remark(last + 1, 2, draft["rules_note"])
+    s.remark(last + 2, 2, draft["simple_note"])
+
+    # ------------------------------------------------ every model again
+    s.section(first_model - 2, "Every model again, with the draft", col=2)
+    s.header(first_model - 1, DRAFT_MODELS)
+    s.ws.row_dimensions[first_model - 1].height = 58
+    here = {row["id"]: i for i, row in enumerate(draft["models"], first_model)}
+    for row in draft["models"]:
+        i, model, r = here[row["id"]], by_id[row["id"]], row.get("results") or {}
+        s.put(i, 1, row["id"], bold=True, center=True)
+        s.put(i, 2, row.get("name") or model["name"], bold=True, wrap=True)
+        s.put(i, 3, model.get("code"), wrap=True)
+        s.put(i, 4, model.get("layers"), center=True)
+        s.put(i, 5, row["status"], center=True)
+        s.put(i, 6, model.get("reads_from"), center=True)
+        old = f"{results_tab}!${val}${place[row['id']]}"
+        s.put(i, 7, f'=IF(ISNUMBER({old}),{old},"")', "0.000", center=True)
+        s.put(i, 8, r.get("val"), "0.000", center=True)
+        s.put(i, 9, f'=IF(AND(ISNUMBER(G{i}),ISNUMBER(H{i})),H{i}-G{i},"")', signed, center=True)
+        s.put(i, 10, row.get("interval"), center=True)
+        gained = passes = None
+        if model["beats"]:                                      # with the 41 inputs, and with the draft
+            refs = ",".join([f"{results_tab}!${val}${place[ref]}" for ref in model["beats"]]
+                            + [f"$H${here[ref]}" for ref in model["beats"] if ref in here])
+            gained = f'=IF(AND(ISNUMBER(H{i}),COUNT({refs})={refs.count(",") + 1}),H{i}-MAX({refs}),"")'
+            passes = f'=IF(ISNUMBER(K{i}),IF(K{i}>=0.02,"Yes","No"),"")'
+        s.put(i, 11, gained, signed, center=True)
+        s.put(i, 12, passes, center=True)
+        s.put(i, 13, r.get("code_flips"), "0.0%", center=True)
+    last = first_model + len(draft["models"]) - 1
+    s.live_pills(5, first_model, last, pills)
+    s.live_pills(12, first_model, last, {"Yes": "green", "No": "gray"}, dropdown=False)
+    s.remark(last + 1, 2, draft["models_note"])
+    s.ws.freeze_panes = "C4"
 
 
 def main() -> int:
