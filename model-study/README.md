@@ -74,7 +74,7 @@ and methods).
 | [tools/](tools/) | [graph-viewer](tools/graph-viewer/README.md): a PR's graph in every version an experiment builds, as an HTML page |
 | [results/](results/) | the scores of finished experiments. Committed, so every machine has them |
 | [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `prrisk-references`, `gnn-smoke`, `_template` |
-| [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md) |
+| [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md), [decisions](docs/decisions.md), the [code representations report](docs/representations-report/README.md) |
 | [tests/](tests/) | run with `python -m pytest` from the repository root |
 | `data/`, `runs/` | exports, builds and runs. Not committed |
 
