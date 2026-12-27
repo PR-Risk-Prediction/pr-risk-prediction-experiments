@@ -10,37 +10,22 @@ its layout and ast trees are copied here (`graphview.py` says from where).
 
 ## Run it
 
-From `model-study/`, with the tooling environment, as for every other command:
+[HOW_TO_USE.md](HOW_TO_USE.md) is the guide: setup, example commands, drawing the line graphs on the server, choosing
+a PR, reading a page, saving figures, and what to do about each error. In short, from `model-study/` with the tooling
+environment:
 
 ```bash
-python -m modelstudy view experiments/code-512.toml --pr 10000                  # the versions of one experiment
-python -m modelstudy view experiments/code-graphs.toml --pr 11311 --pr 10835    # several PRs, one page each
-python -m modelstudy view --graphs ../../PR_Risk_Main/study/graphs/kafka_S9 --pr 10000   # any folder of graphs
+python -m modelstudy view experiments/code-512.toml --pr 10000      # writes <runs>/views/code-512/PR_10000.html
 ```
 
-- `--pr` takes a PR number, or `owner/name#number` in a dataset of several repositories.
+- `--pr` takes a PR number, or `owner/name#number` in a dataset of several repositories. Repeat it for several PRs.
 - `--graphs` adds a folder of graphs to an experiment's versions, or draws it on its own.
-- Pages go to `<runs>/views/<experiment>/PR_<n>.html`, or to `--out`. Open one in a browser.
+- Pages go to `<runs>/views/<experiment>/PR_<n>.html`, or to `--out`.
 
-The page draws the versions built on this machine and lists the others as not built. The Phase 6 builds are on the
-department server, so draw those PRs there and copy the pages back:
-
-```bash
-# on the server, in ~/model-study-p6/pr-risk-prediction-experiments/model-study
-~/model-study/venv-tools/bin/python -m modelstudy view experiments/code-graphs.toml --pr 11311
-# on the laptop
-scp cse-fyp:/disk2/cse_g2/model-study-p6/runs/views/code-graphs/PR_11311.html .
-```
-
-The viewer runs in an environment with numpy, as the graph pickles need. Name it in local.toml:
-
-```toml
-[model-study.components."tools/graph-viewer"]
-python = "../PR_Risk_Main/.venv/Scripts/python.exe"      # on Linux: ../PR_Risk_Main/.venv/bin/python
-```
-
-It also reads the corpus export, for the code and the PR text, and PR_Risk_Main's `graph_schema.py`, for the names of
-the columns. Without them the page still draws, without code text or with unnamed columns, and says so.
+The page draws the versions built on this machine and lists the others as not built. The viewer runs in an environment
+with numpy, as the graph pickles need, named in `local.toml`. It also reads the corpus export, for the code and the PR
+text, and PR_Risk_Main's `graph_schema.py`, for the names of the columns. Without them the page still draws, without
+code text or with unnamed columns, and says so.
 
 ## What a page shows
 
@@ -127,6 +112,7 @@ One of the 138 lines is in no method node, so it has no `in_method` edge. Every 
 
 | File | What it does |
 |---|---|
+| `HOW_TO_USE.md` | the guide, with example commands |
 | `view.py` | reads the spec `python -m modelstudy view` writes, finds each version's file for the PR, writes the pages |
 | `graphview.py` | turns one graph into what the page draws: schema, layers, node details, line and ast views. numpy only |
 | `page.py` | puts the styles, the drawing code and the data into one HTML file |
