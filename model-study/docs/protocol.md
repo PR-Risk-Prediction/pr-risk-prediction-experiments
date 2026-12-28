@@ -51,6 +51,22 @@ The GNN trainer evaluates test itself after training. In a selection-phase exper
 screen before those numbers; they go to the run's `gnn/trainer.log` and `gnn/run.json`. Do not open them before
 selection.
 
+## Inside the training PRs
+
+An experiment with a `[split]` table reads the dataset's training PRs only, cut again in time order. `train` and `val`
+are shares of them, and the newest rest is held out:
+
+```toml
+[split]
+train = 0.55        # the oldest PRs
+val = 0.15          # the next ones choose the epoch and the threshold
+```
+
+The rule is applied to the held-out part, which chose nothing, and the intervals count the training seeds too. Use it to
+repeat a close call on more PRs, or to compare versions without wearing out the validation split. The phase stays
+`selection`. In the slice and in `predictions.csv` the held-out part is called `test`: it is never the dataset's test
+split.
+
 ## Code-input check
 
 A candidate that reads code writes `predictions_code_zeroed.csv` next to its predictions: the same PRs scored with

@@ -379,6 +379,7 @@ class Experiment:
     expect: dict
     device: str = "auto"
     study: Path = STUDY
+    split: dict = field(default_factory=dict)       # shares of the training PRs, cut again (docs/protocol.md)
 
     def build_order(self, names: list[str] | None = None) -> list[str]:
         """The given representations (all by default) and every build they depend on, sources first."""
@@ -461,6 +462,16 @@ class Experiment:
             found.append('[filter] change must be "any" or "resolved"')
         if self.phase not in PHASES:
             found.append(f"phase must be one of {PHASES}")
+        if self.split:
+            shares = list(self.split.values())
+            if set(self.split) != {"train", "val"} or not all(isinstance(s, float) and s > 0 for s in shares) \
+                    or sum(shares) >= 1:
+                found.append("[split] needs train and val, shares of the training PRs that leave some to score, for "
+                             "example train = 0.55 and val = 0.15")
+            if self.phase != "selection":
+                found.append('[split] scores training PRs only, so phase must be "selection"')
+            found += [f"{c.name}: a run made on another split cannot be imported beside [split]"
+                      for c in self.cells if c.is_import]
         if not any(c.role == "reference" for c in self.cells):
             found.append("no cell has role = \"reference\": every experiment compares against the references")
         for name in self.expect:
@@ -477,7 +488,7 @@ def load_experiment(path: Path, study: Path | None = None, local: Local | None =
     path = Path(path).resolve()
     data = read_toml(path)
     known = {"name", "description", "dataset", "phase", "seeds", "filter", "representations", "cells",
-             "imports", "rule", "expect", "device", "feature_spec"}
+             "imports", "rule", "expect", "device", "feature_spec", "split"}
     if set(data) - known:
         raise ConfigError(f"{path.name}: unknown keys {sorted(set(data) - known)}")
     if "dataset" not in data:
@@ -529,4 +540,5 @@ def load_experiment(path: Path, study: Path | None = None, local: Local | None =
         name=data.get("name") or path.stem, path=path, description=data.get("description", ""),
         dataset=dataset, phase=data.get("phase", "selection"), filter=dict(data.get("filter", {})),
         representations=representations, cells=cells, rule={**DEFAULT_RULE, **data.get("rule", {})},
-        expect=dict(data.get("expect", {})), device=data.get("device", "auto"), study=study)
+        expect=dict(data.get("expect", {})), device=data.get("device", "auto"), study=study,
+        split=dict(data.get("split", {})))

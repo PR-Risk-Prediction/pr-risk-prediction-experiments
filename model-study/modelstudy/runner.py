@@ -260,9 +260,18 @@ def even_sample(rows: list[dict], limit: int) -> list[dict]:
     return [rows[int(i * step)] for i in range(limit)]
 
 
+def split_again(rows: list[dict], shares: dict) -> list[dict]:
+    """The dataset's training PRs, cut again in time order: the oldest train, the next ones choose the epoch and the
+    threshold (val), and the newest are held out and scored (test). Its validation and test PRs are left out."""
+    rows = sorted((r for r in rows if r["split"] == "train"), key=lambda r: (r["created_at"], r["key"]))
+    first, second = (round(len(rows) * share) for share in (shares["train"], shares["train"] + shares["val"]))
+    return [{**r, "split": "train" if i < first else "val" if i < second else "test"} for i, r in enumerate(rows)]
+
+
 def make_slice(experiment: Experiment, local: Local, folders: dict[str, Path], limit: int | None = None,
                echo=print) -> tuple[list[dict], dict]:
-    """The PRs every cell sees: the export's split, minus the experiment's filter. Writes slice.csv."""
+    """The PRs every cell sees: the export's split, minus the experiment's filter. With a [split] table, only the
+    training PRs of it, cut again. Writes slice.csv."""
     rows = read_csv(export_dir(local, experiment.dataset) / "index.csv")
     report = {"export": len(rows)}
     flt = experiment.filter
@@ -279,6 +288,9 @@ def make_slice(experiment: Experiment, local: Local, folders: dict[str, Path], l
         ok = {k for k, status in coverage(folder).items() if status == "ok"}
         rows = [r for r in rows if r["key"] in ok]
         report[f"after covered by {name}"] = len(rows)
+    if experiment.split:
+        rows = split_again(rows, experiment.split)
+        report["training PRs, cut again"] = len(rows)
     if limit:
         rows = [r for split in SPLITS for r in even_sample([r for r in rows if r["split"] == split], limit)]
         report[f"limit {limit} per split"] = len(rows)

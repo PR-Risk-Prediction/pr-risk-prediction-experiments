@@ -58,6 +58,68 @@ def test_selection_phase_never_reads_test(setup):
     assert "## Test" not in text
 
 
+def cut_again(tmp, **changes):
+    """The toy experiment on its training PRs only: 40% train, 20% choose, the rest are held out."""
+    path = write_experiment(tmp, phase=changes.get("phase", "selection"))
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text + f"\n[split]\ntrain = {changes.get('train', 0.4)}\nval = {changes.get('val', 0.2)}\n",
+                    encoding="utf-8")
+    return path
+
+
+def test_a_split_cuts_the_training_prs_again_in_time_order_and_reads_no_other(setup):
+    tmp, local = setup
+    experiment = load_experiment(cut_again(tmp), local=local)
+    assert experiment.problems() == []
+    runner.build(experiment, local, echo=quiet)
+    assert runner.train(experiment, local, echo=quiet) == []
+    root = runner.runs_dir(experiment, local)
+    rows = runner.read_csv(root / "slice.csv")
+    export = {r["key"]: r["split"] for r in runner.read_csv(tmp / "data" / "prism-kafka" / "export" / "index.csv")}
+    assert {export[r["key"]] for r in rows} == {"train"} and len(rows) == 35     # one of the 36 is unresolved
+    assert [sum(r["split"] == s for r in rows) for s in ("train", "val", "test")] == [14, 7, 14]
+    newest = {s: max((r["created_at"], r["key"]) for r in rows if r["split"] == s) for s in ("train", "val")}
+    oldest = {s: min((r["created_at"], r["key"]) for r in rows if r["split"] == s) for s in ("val", "test")}
+    assert newest["train"] < oldest["val"] and newest["val"] < oldest["test"]
+
+    summary = score.score(experiment, local, echo=quiet)
+    held = [r for r in rows if r["split"] == "test"]
+    labels = [int(r["label"]) for r in held]
+    by_size = summary["cells"]["by-size"]["test"]["roc_auc"]["mean"]
+    assert by_size == pytest.approx(M.roc_auc(labels, [float(r["total_churn"]) for r in held]))
+    gain = summary["cells"]["smallest-first"]["test"]["roc_auc"]["mean"] - by_size
+    assert summary["selection"]["decisions"]["smallest-first"]["gains"]["by-size"] == pytest.approx(gain)
+    paired = summary["paired"]["smallest-first - by-size"]
+    assert paired["difference"] == pytest.approx(gain) and paired["interval"][0] <= gain <= paired["interval"][1]
+    assert summary["averaged"]["by-size"] == pytest.approx(by_size)              # one seed: its average is itself
+    text = (root / "scores" / "summary.md").read_text(encoding="utf-8")
+    assert "Held-out ROC-AUC" in text and "## Test" not in text and "alidation ROC-AUC" not in text
+    assert {r["split"] for r in runner.read_csv(root / "scores" / "runs.csv")} == {"val", "held-out"}
+
+
+def test_a_split_that_could_read_other_prs_or_leaves_none_is_refused(setup):
+    tmp, local = setup
+    for changes, words in (({"phase": "test"}, 'phase must be "selection"'), ({"train": 0.8}, "leave some to score")):
+        assert any(words in p for p in load_experiment(cut_again(tmp, **changes), local=local).problems())
+    path = cut_again(tmp)
+    path.write_text(path.read_text(encoding="utf-8") + '\n[[imports]]\nname = "elsewhere"\nruns = "x/seed{seed}"\n',
+                    encoding="utf-8")
+    assert any("cannot be imported" in p for p in load_experiment(path, local=local).problems())
+
+
+def test_an_interval_counts_the_seeds_as_well_as_the_prs():
+    labels = [0, 1] * 40
+    steady = [[y + 0.9 * ((7 * i) % 11) / 11 for i, y in enumerate(labels)]] * 3
+    shaky = [[y * k + 0.9 * ((7 * i) % 11) / 11 for i, y in enumerate(labels)] for k in (0.1, 0.4, 0.9)]
+    one, three = score.change_between(labels, [shaky[1]], [steady[0]]), score.change_between(labels, shaky, steady)
+    assert one["interval"][0] < one["difference"] < one["interval"][1]
+    aucs = [M.roc_auc(labels, s) for s in shaky]
+    assert three["difference"] == pytest.approx(M.mean(aucs) - M.roc_auc(labels, steady[0]))
+    seeds = M.sd(aucs) ** 2 / 2                                                 # the steady model adds nothing
+    width = (three["interval"][1] - three["interval"][0]) / 2
+    assert width == pytest.approx(1.96 * (M.paired_auc_variance(labels, shaky, steady) + seeds) ** 0.5)
+
+
 def test_builds_and_runs_are_reused_and_stale_runs_refused(setup):
     tmp, local = setup
     experiment = load_experiment(write_experiment(tmp), local=local)

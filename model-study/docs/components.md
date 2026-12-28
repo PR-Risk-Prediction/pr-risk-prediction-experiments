@@ -112,6 +112,7 @@ See [experiments/_template.toml](../experiments/_template.toml). The tables:
 |---|---|
 | top | `description`, `dataset`, `phase` (`selection` or `test`), `seeds`, `device`, `feature_spec` (filled into every component that reads one) |
 | `[filter]` | `change = "resolved"`; `covered_by = [representations]`; `repos = ["owner/name"]` |
+| `[split]` | `train` and `val`, shares of the training PRs, cut again in time order. The rest is held out and scored, and the dataset's validation and test PRs are left out ([protocol.md](protocol.md#inside-the-training-prs)) |
 | `[[representations]]` | `name`, `builder`, `params`; `"@name"` in a param is another representation of the experiment |
 | `[[cells]]` | `name`, `model`, `inputs`, `params`, `role` (`reference` or `candidate`), `seeds`, `note` |
 | `[[imports]]` | `name`, `runs` (a run folder pattern with `{seed}`), `seeds`, `role`, `note`: runs made elsewhere, such as PR_Risk_Main's |

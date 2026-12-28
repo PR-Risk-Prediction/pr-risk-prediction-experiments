@@ -8,6 +8,9 @@ and 2. Then:
     phase = "test"        the same, plus the test split: every measure, per repository, and paired bootstrap
                           intervals over the test PRs (the same draws for every model and seed)
 
+An experiment with a [split] table holds training PRs only, cut again in time order. Its rule is applied to the held-out
+part (the slice's "test"), which chose neither an epoch nor a threshold, and its intervals count the seeds too.
+
 A run folder may hold predictions_code_zeroed.csv: the same model rescored with its code input zeroed. The
 score then reports how far the scores moved and how many flags flipped, on the phase's split, because a model
 that ignores its code input cannot be explained by code edits (the Stage 3 finding on config E).
@@ -87,6 +90,20 @@ def code_check(folder: Path, data: SplitData, scores: list[float], threshold: fl
     return {"mean_abs_change": M.mean(moves), "max_abs_change": max(moves), "flips": flips, "n": len(scores)}
 
 
+def judged(summary: dict) -> str:
+    """The part of the slice the rule is applied to: validation, or the held-out training PRs of a [split]."""
+    return "test" if summary.get("split") else "val"
+
+
+def change_between(labels: list[int], new: list[list[float]], old: list[list[float]]) -> dict:
+    """The change in mean ROC-AUC between two cells, one score list per seed, with a 95% interval that counts both
+    kinds of chance: which PRs are scored (DeLong) and the training seeds."""
+    aucs = [[M.roc_auc(labels, s) for s in seeds] for seeds in (new, old)]
+    noise = M.paired_auc_variance(labels, new, old) + sum(M.sd(a) ** 2 / (len(a) - 1) for a in aucs if len(a) > 1)
+    change, reach = M.mean(aucs[0]) - M.mean(aucs[1]), 1.96 * math.sqrt(noise)
+    return {"difference": change, "interval": [change - reach, change + reach]}
+
+
 def publish(experiment: Experiment, root: Path, summary: dict, results: Path = RESULTS) -> Path | None:
     """
     Copy an experiment's scores to results/<experiment>/. A selection-phase experiment also keeps each run's score per
@@ -117,7 +134,8 @@ def score(experiment: Experiment, local: Local, limit: int | None = None, reps: 
     rows = read_csv(slice_path)
     val = SplitData([r for r in rows if r["split"] == "val"])
     test = SplitData([r for r in rows if r["split"] == "test"])
-    reading_test = experiment.phase == "test"
+    held_out = bool(experiment.split)                   # the slice's test part is made of training PRs
+    reading_test = experiment.phase == "test" or held_out
     rule = experiment.rule
     metric = rule["metric"]
     reps = reps or int(rule["reps"])
@@ -143,7 +161,8 @@ def score(experiment: Experiment, local: Local, limit: int | None = None, reps: 
                                          for repo in sorted(set(test.repos))}
             seeds[seed] = entry
             for split in ("val", "test") if reading_test else ("val",):
-                runs_csv.append({"cell": cell.name, "role": cell.role, "seed": seed, "split": split,
+                runs_csv.append({"cell": cell.name, "role": cell.role, "seed": seed,
+                                 "split": "held-out" if held_out and split == "test" else split,
                                  "threshold": round(threshold, 6),
                                  **{m: round(entry[split][m], 6) if isinstance(entry[split][m], float) else
                                     entry[split][m] for m in (*MEASURES, "n", "buggy_share")}})
@@ -155,6 +174,9 @@ def score(experiment: Experiment, local: Local, limit: int | None = None, reps: 
     summary = {"experiment": experiment.name, "dataset": experiment.dataset.name, "phase": experiment.phase,
                "rule": rule, "slice": json.loads((root / "slice.json").read_text(encoding="utf-8"))
                if (root / "slice.json").is_file() else None, "missing_runs": missing, "cells": {}}
+    if held_out:
+        summary["split"] = experiment.split
+    on = judged(summary)
     for name, c in cells.items():
         seeds = c["seeds"]
         item = {"role": c["cell"].role, "seeds": sorted(seeds), "note": c["cell"].note,
@@ -167,24 +189,31 @@ def score(experiment: Experiment, local: Local, limit: int | None = None, reps: 
                                     for repo in sorted(set(test.repos))}
         summary["cells"][name] = item
 
-    # ------------------------------------------------------------------ the rule, on validation
+    # ------------------------------------------------------------------ the rule, on validation or the held-out PRs
     references = [n for n, c in cells.items() if c["cell"].role == "reference"]
     candidates = [n for n, c in cells.items() if c["cell"].role == "candidate"]
     decisions = {}
     for name in candidates:
-        gains = {ref: summary["cells"][name]["val"][metric]["mean"] - summary["cells"][ref]["val"][metric]["mean"]
+        gains = {ref: summary["cells"][name][on][metric]["mean"] - summary["cells"][ref][on][metric]["mean"]
                  for ref in references}
         passes = bool(references) and all(g >= rule["min_gain"] for g in gains.values())
         decisions[name] = {"gains": gains, "passes": passes}
     passing = [n for n in candidates if decisions[n]["passes"]]
-    best = max(passing, key=lambda n: summary["cells"][n]["val"][metric]["mean"], default=None)
+    best = max(passing, key=lambda n: summary["cells"][n][on][metric]["mean"], default=None)
     summary["selection"] = {"metric": metric, "min_gain": rule["min_gain"], "references": references,
                             "decisions": decisions, "selected": best,
                             "missing_references": [c.name for c in experiment.cells
                                                    if c.role == "reference" and c.name not in cells]}
 
     # ------------------------------------------------------------------ test intervals and expectations
-    if reading_test and metric == "roc_auc":
+    if held_out:
+        scores = {n: [c["seeds"][s]["test_scores"] for s in c["seeds"]] for n, c in cells.items()}
+        summary["paired"] = {f"{cand} - {ref}": change_between(test.labels, scores[cand], scores[ref])
+                             for cand in candidates for ref in references}
+        # One model per cell, the mean of its seeds' scores: what is left of a gap when training is steadier.
+        summary["averaged"] = {n: M.roc_auc(test.labels, [M.mean(list(s)) for s in zip(*per_seed, strict=True)])
+                               for n, per_seed in scores.items()}
+    elif reading_test and metric == "roc_auc":
         draws = M.resample_counts(len(test.keys), reps, int(rule["bootstrap_seed"]))
         aucs = {n: [M.WeightedAuc(test.labels, c["seeds"][s]["test_scores"]) for s in c["seeds"]]
                 for n, c in cells.items()}
@@ -224,6 +253,8 @@ def cell_value(item: dict, split: str, measure: str, spread: bool = True) -> str
 
 
 def markdown(experiment: Experiment, summary: dict) -> str:
+    again, on = summary.get("split"), judged(summary)
+    part = "held-out" if again else "validation"
     lines = [f"# {experiment.name}", ""]
     if experiment.description:
         lines += [experiment.description, ""]
@@ -232,15 +263,19 @@ def markdown(experiment: Experiment, summary: dict) -> str:
               + ", ".join(f"{k} {v}" for k, v in sl.items()) + ".", "",
               "Thresholds are chosen on validation by the best MCC. Values are the mean over seeds, ± the "
               "standard deviation over seeds.", ""]
+    if again:
+        lines += ["These are the dataset's training PRs only, cut again in time order: the oldest "
+                  f"{again['train']:.0%} train, the next {again['val']:.0%} choose the epoch and the threshold, and "
+                  "the rest are held out and scored. No validation or test PR of the dataset is read.", ""]
     if summary["missing_runs"]:
         lines += [f"Runs missing or incomplete: {', '.join(summary['missing_runs'])}.", ""]
 
     sel = summary["selection"]
-    lines += ["## Validation and the rule", "",
-              f"A candidate is selected when its mean validation {sel['metric']} beats every reference by at "
+    lines += ["## The held-out PRs and the rule" if again else "## Validation and the rule", "",
+              f"A candidate is selected when its mean {part} {sel['metric']} beats every reference by at "
               f"least {sel['min_gain']}.", ""]
     refs = sel["references"] if sel["decisions"] else []      # gains only matter when there are candidates
-    header = ("| Cell | Role | Seeds | Validation ROC-AUC | Validation PR-AUC |"
+    header = (f"| Cell | Role | Seeds | {part.capitalize()} ROC-AUC | {part.capitalize()} PR-AUC |"
               + "".join(f" Gain over {r} |" for r in refs) + " Decision |")
     lines += [header, "|" + "---|" * (5 + len(refs) + 1)]
     for name, item in summary["cells"].items():
@@ -248,12 +283,22 @@ def markdown(experiment: Experiment, summary: dict) -> str:
         gains = "".join(f" {signed(decision['gains'][r])} |" if decision else " |" for r in refs)
         verdict = ("selected" if sel["selected"] == name else "passes" if decision["passes"] else "not selected") \
             if decision else "reference"
-        lines.append(f"| {name} | {item['role']} | {len(item['seeds'])} | {cell_value(item, 'val', 'roc_auc')} | "
-                     f"{cell_value(item, 'val', 'pr_auc')} |{gains} {verdict} |")
+        lines.append(f"| {name} | {item['role']} | {len(item['seeds'])} | {cell_value(item, on, 'roc_auc')} | "
+                     f"{cell_value(item, on, 'pr_auc')} |{gains} {verdict} |")
     lines += ["", f"Selected: {sel['selected'] or 'none'}."]
     if sel["missing_references"]:
         lines.append(f"References without runs: {', '.join(sel['missing_references'])}. The rule needs them all.")
     lines.append("")
+
+    if again:
+        lines += ["### Changes, and what the seeds' average keeps of them", "",
+                  "| Comparison | Change in ROC-AUC | 95% interval | Change with the seeds' scores averaged |",
+                  "|---|---|---|---|"]
+        for label, value in summary["paired"].items():
+            (lo, hi), (cand, ref) = value["interval"], label.split(" - ")
+            lines.append(f"| {label} | {signed(value['difference'])} | {signed(lo)} to {signed(hi)} | "
+                         f"{signed(summary['averaged'][cand] - summary['averaged'][ref])} |")
+        lines += ["", "The interval counts which PRs are held out and the training seeds.", ""]
 
     if summary["phase"] == "test":
         intervals = summary.get("intervals", {})
@@ -295,7 +340,7 @@ def markdown(experiment: Experiment, summary: dict) -> str:
 
     checks = {n: item["code_check"] for n, item in summary["cells"].items() if item["code_check"]}
     if checks:
-        split = "test" if summary["phase"] == "test" else "validation"
+        split = "test" if summary["phase"] == "test" else part
         lines += [f"## Code-input check ({split})", "",
                   "The model rescored with its code input zeroed. Few flips mean the model barely reads code.", "",
                   "| Cell | Seed | Mean change | Largest change | Flags flipped |", "|---|---|---|---|---|"]
