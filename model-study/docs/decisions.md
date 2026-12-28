@@ -107,7 +107,7 @@ The rest was looked at after the results. It does not change what decision 35 sa
   weights learned on the middle 15%. The four versions then reach 0.794 to 0.796, and the author and the timing add 0.001
   (-0.004 to +0.007) instead of 0.031. On validation, with equal weights, the draft reaches 0.774 and the version with
   both back 0.771.
-- **The code still adds something.** With its ten models averaged, the draft adds 0.016 (+0.007 to +0.025) to that
+- **The code still adds something** (corrected in "What the two runs found"). With its ten models averaged, the draft adds 0.016 (+0.007 to +0.025) to that
   logistic regression.
 - **It is not only the draft.** On validation, an equal mix with logistic regression on the 41 inputs raises every GNN of
   Phases 4 to 6, by 0.003 to 0.023 (the CFG with 2 layers from 0.781 to 0.791). Part of that is what averaging two
@@ -165,6 +165,63 @@ seeds and their standard deviation:
 
 **What to keep in mind.** The gap was found on the 923 PRs, so the gain of the new trainer on them may look a little better
 than it is. The validation PRs check it again when the models are repeated, and the six repositories after that.
+
+### What the two runs found
+
+Added after `draft-fix` and `draft-list` were scored. ROC-AUC on the 923 held-out training PRs: the mean over ten seeds
+(five for the runs with one option) and their standard deviation.
+
+**The trainer (`draft-fix`), compared with logistic regression.**
+
+| Version | ROC-AUC | Change (95%) | Change with the models averaged | Verdict |
+|---|---|---|---|---|
+| Logistic regression on the draft's 18 inputs | 0.791 | | | |
+| M4 with the draft, trainer as it was | 0.711 ± 0.013 | -0.080 | -0.061 | |
+| `log_counts` and `number_path` | 0.790 ± 0.009 | -0.001 (-0.022 to +0.020) | +0.010 | Close |
+| `log_counts` only | 0.720 ± 0.007 | -0.071 (-0.104 to -0.039) | -0.058 | Does not pass |
+| `number_path` only | 0.782 ± 0.009 | -0.009 (-0.034 to +0.017) | 0.000 | Close |
+
+- **By decision 38 it is close.** With both options the draft ends 0.001 below logistic regression. It reads its numbers
+  now, so `draft-list` settles the list. But it is no better than a model that reads no code.
+- **`number_path` does nearly all of the work.** Alone it lifts the old trainer's 0.711 to 0.782. `log_counts` alone
+  reaches 0.720.
+- **Logistic regression scores 0.791 here, not the 0.782 quoted above.** That number came from a table of the seniors'
+  original graphs (`kafka_A`). Their file lists also hold files that merge commits brought in, and their counts are raw.
+  `draft-fix` reads `kafka_E`, the graphs from each PR's real change that every GNN here is built on. On the same PRs,
+  the same model scores 0.782 on the first and 0.791 on the second. Against 0.782 the trainer would have passed. The
+  experiment's own reference is the fair one, and the stricter one.
+
+**The rules (`draft-list`), compared with the draft.** Each has one part of the inputs put back, or all numbers taken out.
+
+| Rule | Run | ROC-AUC | Change (95%) | Change with the models averaged | Verdict |
+|---|---|---|---|---|---|
+| | `draft` | 0.790 ± 0.009 | | | |
+| Drop the author and the timing | `author-timing-back` | 0.796 ± 0.008 | +0.006 (-0.005 to +0.017) | +0.008 | Holds: they stay out |
+| Drop the wording | `wording-back` | 0.793 ± 0.010 | +0.003 (-0.007 to +0.013) | +0.004 | Holds: it stays out |
+| Drop the repeats | `repeats-back` | 0.793 ± 0.011 | +0.003 (-0.007 to +0.013) | +0.004 | Holds: they stay out |
+| Keep the numbers that are recomputed | `code-only` | 0.705 ± 0.016 | -0.085 (-0.109 to -0.061) | -0.082 | Holds: they are needed |
+
+- **All four rules hold, so the list is settled: it is `draft-1` as it stands.** For the three parts that stay out, even
+  the upper end of the interval is below 0.02.
+- **The 0.031 of `draft-repeat` is gone.** The author and the timing add 0.006 once the model reads its numbers. This
+  replaces what decision 35 said, as decision 39 fixed before the runs.
+- **The timing stays out,** so the list no longer waits for when the tool scores a PR.
+- **A model without numbers is not an option.** It loses 0.085. In `draft-rules` it lost 0.004, because that model hardly
+  read its numbers.
+
+The rest was looked at after the results. It decides nothing.
+
+- **The code's text adds little.** With it blanked out in the trained models, the draft falls from 0.790 to 0.785. With
+  the ten models averaged the text adds 0.013 (-0.005 to +0.033), so it may add nothing. It changes 14% of the draft's
+  decisions. Without any numbers the text does count: averaged, 0.713 with it and 0.657 without. So most of what it says,
+  the numbers say too.
+- **This corrects "The code still adds something" above.** To the logistic regression with 0.791, the draft's GNN in the
+  old trainer adds 0.006 (-0.006 to +0.017), not 0.016. In the new trainer it adds 0.017 (+0.004 to +0.031), but there
+  the GNN also reads the method numbers, which logistic regression does not have.
+
+**What these runs do not show.** They compare parts of the list. What the draft costs as a whole against the 41 inputs, in
+the new trainer, is still to be measured: M4 and the CFG with 2 layers are trained with both lists next. And the 923 PRs
+are training PRs that were already looked at when the gap was found. The validation PRs check it again.
 
 ### What simple models say (training PRs only)
 
