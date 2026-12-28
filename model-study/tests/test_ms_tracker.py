@@ -206,23 +206,39 @@ def test_a_call_repeated_on_the_training_prs_shows_the_held_out_numbers(tmp_path
                "cells": {"draft": cell(0.70), "back": cell(0.74)}, "averaged": {"draft": 0.72, "back": 0.73},
                "paired": {"back - draft": {"difference": 0.04, "interval": [0.01, 0.07]}}}
     draft, back = tracker.results_of(summary, "draft"), tracker.results_of(summary, "back")
-    assert draft["val"] == 0.70 and "interval" not in draft
-    assert back["val"] == 0.74 and back["interval"] == [0.01, 0.07] and back["averaged"] == pytest.approx(0.01)
+    assert draft["val"] == 0.70 and "against" not in draft
+    assert back["val"] == 0.74 and back["against"]["draft"]["interval"] == [0.01, 0.07]
 
     plan = draft_plan()
-    plan["draft"].update({"repeat_title": "Again", "repeat_notes": ["a", "b", "c"], "repeat": [
-        {"rule": "The draft", "run": "", "spec": "draft-1", "status": "Done", "results": draft},
-        {"rule": "Drop", "run": "", "spec": "draft-1", "status": "Done", "results": back, "fails": "", "limit": 0.02}]})
+    plan["draft"]["tests"] = [
+        {"name": "again", "question": "", "title": "Again", "notes": ["a", "b", "c"], "rows": [
+            {"rule": "The draft", "run": "", "cell": "draft", "spec": "draft-1", "status": "Done", "results": draft},
+            {"rule": "Drop", "run": "", "cell": "back", "spec": "draft-1", "status": "Done", "results": back,
+             "fails": "it gains", "limit": 0.02}]},
+        {"name": "bar", "question": "", "title": "Bar", "base": "the simple model", "notes": ["a"], "rows": [
+            {"rule": "Simple", "run": "", "cell": "lr", "spec": "draft-1", "numbers": 18, "status": "Done",
+             "results": draft},
+            {"rule": "Before", "run": "", "cell": "back", "spec": "draft-1", "status": "Done", "results": back},
+            {"rule": "After", "run": "", "cell": "back", "spec": "draft-1", "status": "Done", "results": back,
+             "passes": "it is above", "limit": 0}]}]
     tracker.compare_draft(plan, tmp_path)
-    assert plan["draft"]["repeat"][1]["interval"] == "+0.010 to +0.070"
-    page, (_, rules, repeat, models) = Page(), tracker.draft_places(plan["draft"])
+    again, bar = (test["rows"] for test in plan["draft"]["tests"])
+    assert again[1]["interval"] == "+0.010 to +0.070" and bar[1]["interval"] is None     # no pair with this first row
+    page, (_, rules, (first, second), models) = Page(), tracker.draft_places(plan["draft"])
     tracker.write_draft(page, plan, {}, "Results", {"X1": 5, "X2": 6}, "G")
-    assert rules + 3 + 5 == repeat                                              # two notes, a gap, a title, a header
-    assert repeat + 2 + 6 == models                                             # three notes, and the same
-    assert page.cells[repeat, 7] == 0.70 and page.cells[repeat + 1, 8].endswith(f'G{repeat + 1}-$G${repeat},"")')
-    assert page.cells[repeat + 1, 10] == f'=IF(ISNUMBER(H{repeat + 1}),IF(H{repeat + 1}>=0.02,"Fails","Holds"),"")'
-    assert page.cells[repeat + 1, 12] == pytest.approx(0.01)
+    assert rules + 3 + 5 == first                                               # two notes, a gap, a title, a header
+    assert first + 2 + 6 == second and second + 3 + 4 == models                 # three notes and one, and the same
+    assert page.cells[first, 7] == 0.70 and page.cells[first + 1, 8].endswith(f'G{first + 1}-$G${first},"")')
+    assert page.cells[first + 1, 10] == f'=IF(ISNUMBER(H{first + 1}),IF(H{first + 1}>=0.02,"Fails","Holds"),"")'
+    assert page.cells[first + 1, 12] == pytest.approx(0.01)
     assert page.cells[models, 1] == "X1"
+    # a bar to pass: the runs beside it show their change too, and only a candidate gets a verdict
+    assert page.cells[second, 4] == 18 and page.cells[second, 8] is None
+    assert page.cells[second + 1, 8].endswith(f'-$G${second},"")') and page.cells[second + 1, 10] is None
+    after = second + 2
+    assert page.cells[after, 10] == (f'=IF(ISNUMBER(H{after}),IF(H{after}>0,"Passes",'
+                                     f'IF(H{after}>=-0.01,"Close","Does not pass")),"")')
+    assert "Change from the simple model" in tracker.test_header(plan["draft"]["tests"][1])
 
 
 class Page:

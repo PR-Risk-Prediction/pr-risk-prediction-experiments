@@ -98,6 +98,13 @@ where = "Laptop"
 status = "Done"
 
 [[steps]]
+name = "Make the GNN read its numbers"
+gives = "Two settings of the GNN trainer: the counts of the pull request and its author on a log scale, and a direct path from every number to the output. Two experiments on held-out training pull requests test them, then the draft's rules again."
+when = "28 Dec 2026"
+where = "Laptop"
+status = "Done"
+
+[[steps]]
 name = "Choose the features"
 gives = "Keep, Maybe or Drop for every feature, picked in the feature sheet once the draft's rules are tested. The choices become the feature list of the repeated experiments."
 link = "https://docs.google.com/spreadsheets/d/1sCkfswI6YxKkkkwNs-37vagPvk2s-rlCoWEMQKrnTIo/edit"
@@ -398,19 +405,13 @@ note = "Starts when a model beats every reference on validation. If none does, t
 [draft]
 tab = "Draft features"
 title = "The draft feature list: the same models with fewer inputs"
-note = "Means over seeds, on the validation pull requests unless a table says otherwise. Every limit was fixed before the runs it judges. Decisions 28 to 35 in the experiments repository give the reasons."
+note = "Means over seeds, on the validation pull requests unless a table says otherwise. Every limit was fixed before the runs it judges. Decisions 28 to 39 in the experiments repository give the reasons."
 spec = "draft-1"
 simple_models = "draft-rules/simple-models.json"
 beside = "Beside numbers, the draft leaves out the author node, and the CodeBERT embeddings of the PR's title and description and of the commit messages. The embeddings of the code stay."
 rules_note = "Close: within 0.01 of the limit, so the pair is repeated inside the training pull requests, where more can be scored. The 95% interval counts which pull requests are in the validation set and the training seeds. Read the first rule with care: this model gives its numbers little weight, so leaving them out shows little (see the next table)."
 simple_note = "The last two columns make the same change in simple models that read one row of inputs per pull request and no code: fitted on older training pull requests, scored on newer ones."
-repeat_title = "The close call once more, inside the training pull requests"
-repeat_notes = [
-    "Training pull requests only, in time order: the oldest 55% train, the next 15% decide when to stop, and the newest 30% (923) are held out and scored. Ten seeds each. If both together gain less than 0.02, both stay out. If they gain it, each half that gains 0.02 alone comes back, or both if neither does.",
-    "The result: by this rule both come back. But this model gives its numbers little weight: on these pull requests the number of changed lines alone scores 0.766, more than all four versions. Mixed with logistic regression on the draft's inputs, they score 0.794 to 0.796, and the author and the timing add 0.001.",
-    "The timing describes the review: in 58% of the training pull requests a commit was made more than a day after the opening. When a pull request opens, these numbers do not exist yet, so the team first decides when the tool gives its score.",
-]
-models_note = "Run in this order once the list is settled: R2 to S4, M1 to M3, G1 to G6. Each step is scored before the next. The best reference is looked for with the 41 inputs and with the draft, so weaker references do not lower the bar."
+models_note = "Run in this order once the list is settled, all with the new trainer: R2 to S4, M1 to M4, G1 to G6. Until then, M4's numbers here are from the old trainer. Each step is scored before the next. The best reference is looked for with the 41 inputs and with the draft, so weaker references do not lower the bar."
 
 [[draft.keeps]]
 node = "Pull request"
@@ -525,7 +526,18 @@ part = "the invalid ones too"
 fails = "it is 0.02 or more above the draft"
 limit = 0.02
 
-[[draft.repeat]]
+# ---- further tests, each a table of its own: its runs are compared with its first row, on held-out training PRs
+[[draft.tests]]
+name = "the close call"
+question = "Is the gain from the author and the timing real, and which half brings it?"
+title = "The close call once more, inside the training pull requests"
+notes = [
+    "Training pull requests only, in time order: the oldest 55% train, the next 15% decide when to stop, and the newest 30% (923) are held out and scored. Ten seeds each. If both together gain less than 0.02, both stay out. If they gain it, each half that gains 0.02 alone comes back, or both if neither does.",
+    "The result: by this rule both come back. But this model gives its numbers little weight: on these pull requests the number of changed lines alone scores 0.766, more than all four versions. Mixed with logistic regression on the draft's inputs, they score 0.794 to 0.796, and the author and the timing add 0.001.",
+    "The timing describes the review: in 58% of the training pull requests a commit was made more than a day after the opening. When a pull request opens, these numbers do not exist yet, so the team first decides when the tool gives its score.",
+]
+
+[[draft.tests.rows]]
 rule = "The draft"
 run = "M4 with the draft, trained on fewer pull requests than above. The runs below are compared with it."
 experiment = "draft-repeat"
@@ -533,7 +545,7 @@ cell = "draft"
 spec = "draft-1"
 status = "Ready to run"
 
-[[draft.repeat]]
+[[draft.tests.rows]]
 rule = "Drop the author"
 run = "The author node back, with 4 numbers: earlier pull requests, their average size, core contributor, first pull request"
 experiment = "draft-repeat"
@@ -543,7 +555,7 @@ status = "Ready to run"
 fails = "it gains 0.02 or more"
 limit = 0.02
 
-[[draft.repeat]]
+[[draft.tests.rows]]
 rule = "Drop the timing"
 run = "3 numbers back: how many commits there are, each one's place among them, and how long after the opening it was made"
 experiment = "draft-repeat"
@@ -553,7 +565,7 @@ status = "Ready to run"
 fails = "it gains 0.02 or more"
 limit = 0.02
 
-[[draft.repeat]]
+[[draft.tests.rows]]
 rule = "Drop the author and the timing"
 run = "Both back: 8 numbers and the author node, as in the third rule above"
 experiment = "draft-repeat"
@@ -562,6 +574,120 @@ spec = "draft-1-author-timing"
 status = "Ready to run"
 fails = "it gains 0.02 or more"
 limit = 0.02
+
+[[draft.tests]]
+name = "reading the numbers"
+question = "Does the GNN beat logistic regression once its trainer lets it read the numbers?"
+title = "A trainer that reads the numbers, on the same pull requests"
+base = "logistic regression"
+notes = [
+    "The GNNs above give their numbers little weight. Two changes to their trainer: the counts of the pull request and of its author go on a log scale, as those of commits, files and methods already are, and every number also reaches the output directly, through a linear layer.",
+    "Close: up to 0.01 below it. The model then reads its numbers, so the next table still settles the list, but it is no better than logistic regression yet. The last two rows only show which change does the work, with five seeds each instead of ten.",
+]
+
+[[draft.tests.rows]]
+rule = "Logistic regression"
+run = "The draft's 18 inputs, one row per pull request, and no code. The runs below are compared with it."
+experiment = "draft-fix"
+cell = "lr-draft"
+spec = "draft-1"
+numbers = 18
+status = "Ready to run"
+
+[[draft.tests.rows]]
+rule = "M4 with the draft, trainer as it was"
+run = "The first row of the table above"
+experiment = "draft-fix"
+cell = "draft-before"
+spec = "draft-1"
+status = "Ready to run"
+
+[[draft.tests.rows]]
+rule = "M4 with both changes"
+run = "The log scale and the direct path"
+experiment = "draft-fix"
+cell = "draft"
+spec = "draft-1"
+status = "Ready to run"
+passes = "it scores above logistic regression"
+limit = 0
+
+[[draft.tests.rows]]
+rule = "M4 with the log scale only"
+run = "The counts on a log scale, no direct path"
+experiment = "draft-fix"
+cell = "log-only"
+spec = "draft-1"
+status = "Ready to run"
+passes = "it scores above logistic regression"
+limit = 0
+
+[[draft.tests.rows]]
+rule = "M4 with the direct path only"
+run = "The direct path, counts as they were"
+experiment = "draft-fix"
+cell = "path-only"
+spec = "draft-1"
+status = "Ready to run"
+passes = "it scores above logistic regression"
+limit = 0
+
+[[draft.tests]]
+name = "the rules again"
+question = "Do the rules hold once the model reads its numbers?"
+title = "The rules once more, with the new trainer"
+notes = [
+    "Same pull requests, ten seeds each, and the limits of the first table of runs. This table settles the list if the new trainer passes above, or comes close.",
+    "If the author and the timing gain 0.02, the timing still waits for one decision: does the tool score a pull request when it opens, or after its review?",
+]
+
+[[draft.tests.rows]]
+rule = "The draft"
+run = "M4 with the draft and both changes to the trainer. The runs below are compared with it."
+experiment = "draft-list"
+cell = "draft"
+spec = "draft-1"
+status = "Ready to run"
+
+[[draft.tests.rows]]
+rule = "Drop the author and the timing"
+run = "8 numbers and the author node back"
+experiment = "draft-list"
+cell = "author-timing-back"
+spec = "draft-1-author-timing"
+status = "Ready to run"
+fails = "it gains 0.02 or more"
+limit = 0.02
+
+[[draft.tests.rows]]
+rule = "Drop the wording"
+run = "5 numbers back, and the embeddings of the PR's text and the commit messages"
+experiment = "draft-list"
+cell = "wording-back"
+spec = "draft-1-wording"
+status = "Ready to run"
+fails = "it gains 0.02 or more"
+limit = 0.02
+
+[[draft.tests.rows]]
+rule = "Drop the repeats"
+run = "The 6 inputs and 18 method numbers back"
+experiment = "draft-list"
+cell = "repeats-back"
+spec = "draft-1-repeats"
+status = "Ready to run"
+fails = "it gains 0.02 or more"
+limit = 0.02
+
+[[draft.tests.rows]]
+rule = "Keep the numbers that are recomputed when the code changes"
+run = "No numbers at all: only the text of the code and the shape of the graph"
+experiment = "draft-list"
+cell = "code-only"
+spec = "code-only"
+status = "Ready to run"
+fails = "it loses less than 0.02"
+limit = -0.02
 
 [[draft.models]]
 id = "R2"
