@@ -101,10 +101,20 @@ def test_a_split_that_could_read_other_prs_or_leaves_none_is_refused(setup):
     tmp, local = setup
     for changes, words in (({"phase": "test"}, 'phase must be "selection"'), ({"train": 0.8}, "leave some to score")):
         assert any(words in p for p in load_experiment(cut_again(tmp, **changes), local=local).problems())
-    path = cut_again(tmp)
-    path.write_text(path.read_text(encoding="utf-8") + '\n[[imports]]\nname = "elsewhere"\nruns = "x/seed{seed}"\n',
-                    encoding="utf-8")
-    assert any("cannot be imported" in p for p in load_experiment(path, local=local).problems())
+
+
+def test_beside_a_split_only_a_run_on_the_same_split_can_be_imported(setup):
+    tmp, local = setup
+    experiment = load_experiment(cut_again(tmp), local=local)
+    runner.build(experiment, local, echo=quiet)
+    runner.train(experiment, local, echo=quiet)
+    root, cell = runner.runs_dir(experiment, local), experiment.cell("smallest-first")
+    rows, source = runner.read_csv(root / "slice.csv"), root / "by-size" / "seed42"
+    out = runner.import_run(experiment, cell, 42, source, rows, local)
+    assert runner.read_csv(out / "predictions.csv") == runner.read_csv(source / "predictions.csv")
+    other = [{**r, "split": "test"} if r["split"] == "val" else r for r in rows]
+    with pytest.raises(ConfigError, match=r"the slice says test.*same \[split\]"):
+        runner.import_run(experiment, cell, 42, source, other, local)
 
 
 def test_an_interval_counts_the_seeds_as_well_as_the_prs():

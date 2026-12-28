@@ -65,7 +65,8 @@ val = 0.15          # the next ones choose the epoch and the threshold
 The rule is applied to the held-out part, which chose nothing, and the intervals count the training seeds too. Use it to
 repeat a close call on more PRs, or to compare versions without wearing out the validation split. The phase stays
 `selection`. In the slice and in `predictions.csv` the held-out part is called `test`: it is never the dataset's test
-split.
+split. A run of an earlier experiment can be imported if it was made with the same `[split]` and filter. Any other run is
+refused, because it may have trained on the held-out PRs.
 
 ## Code-input check
 

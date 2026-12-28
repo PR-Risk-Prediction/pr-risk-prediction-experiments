@@ -366,8 +366,9 @@ def import_run(experiment: Experiment, cell: Cell, seed: int, source: Path, rows
     write_csv(out / "predictions.csv", converted, ["key", "split", "label", "score"])
     problems = check_predictions(out / "predictions.csv", rows)
     if problems:
-        raise ConfigError(f"{cell.name} seed {seed}, imported from {source}: {summarise_problems(problems)}. "
-                          "Add a filter so the slice holds only PRs this run scored.")
+        advice = "Beside [split], import only a run made with the same [split] and filter." if experiment.split else \
+            "Add a filter so the slice holds only PRs this run scored."
+        raise ConfigError(f"{cell.name} seed {seed}, imported from {source}: {summarise_problems(problems)}. {advice}")
     source_info = read_json(source / "run.json") if source.is_dir() else None
     (out / "run.json").write_text(json.dumps({
         "status": "finished", "imported_from": str(source), "seed": seed,

@@ -470,8 +470,6 @@ class Experiment:
                              "example train = 0.55 and val = 0.15")
             if self.phase != "selection":
                 found.append('[split] scores training PRs only, so phase must be "selection"')
-            found += [f"{c.name}: a run made on another split cannot be imported beside [split]"
-                      for c in self.cells if c.is_import]
         if not any(c.role == "reference" for c in self.cells):
             found.append("no cell has role = \"reference\": every experiment compares against the references")
         for name in self.expect:
