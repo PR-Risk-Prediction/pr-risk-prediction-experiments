@@ -135,7 +135,9 @@ def test_the_overview_places_every_node_folds_long_layers_and_names_no_author():
     assert "someone@example.com" not in json.dumps(ov)
     assert next(n for n in ov["nodes"] if n["type"] == "author")["label"] == "author 1"
     method = next(n for n in ov["nodes"] if n["id"] == "method:1")
-    assert method["state"] == "added" and method["children"] == 1
+    assert method["children"] == 1
+    if schema_module() is not None:                         # PR_Risk_Main names the columns that hold the state
+        assert method["state"] == "added"
 
 
 def test_a_clicked_node_shows_its_numbers_by_name_and_the_text_it_embeds():
