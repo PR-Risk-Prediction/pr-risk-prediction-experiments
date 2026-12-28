@@ -26,5 +26,8 @@ role = "reference"
 Do not compute test measures from them before a model is selected ([protocol](../docs/protocol.md)). An experiment with a
 `[split]`, such as `draft-repeat`, is the exception: its `test` rows are training PRs that were held out.
 
+`fix-replay/<experiment>.<cell>/` is not from the scorer. `python -m modelstudy replay` writes it: whether the cell's
+models react when real fixes are put onto the PRs ([fix-replay](../tools/fix-replay/README.md)).
+
 `scale-probe` is an exploratory check, not an experiment of the plan: see its README. `draft-rules/simple-models.json`
 is not from the scorer either: [features/selection.py](../features/selection.py) writes it from the training PRs.

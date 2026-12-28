@@ -3,6 +3,101 @@
 Choices that shape the model study, with what else was possible, the evidence and how to change them later.
 Newest first.
 
+## 29 December 2026: replaying real fixes on M4
+
+A counterfactual says "change this code and the risk falls". That only helps a developer if M4's score falls when the code
+is really fixed. This test puts later bug fixes onto the PRs that needed them and scores the PRs again. Stage 2 asked the
+same of its own model on 30 November: real fixes lowered the score less than random edits did, so the answer was no.
+
+Decided before any replay was scored. By then only the counts and sizes of the edits were known, and that six PRs rebuilt
+without an edit gave back their stored graphs and scores.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 41 | What a real fix is | A bug-fixing commit from Stage 2's table of damaged lines: it later changed lines that the PR had added. Its changes to all of the PR's Java source files are put onto the PR's version by git's three-way merge, as `git cherry-pick` does. Every one of those files must merge without a conflict and still parse, or the fix is left out and the reason is kept | Stage 2's exact patch, which fitted 84 of 638 fixes; only the files with damaged lines | A quarter of the fixes also change other files of the PR, and without them half a fix would be scored. A fix's changes to files outside the PR cannot be shown to the model | `tools/fix-replay/cases.py` |
+| 42 | Which PRs and models | The 452 buggy PRs among the 923 held-out training PRs, with the ten M4 models of `draft-fix`, which never saw them. As a check, the 202 buggy validation PRs with the three final M4 models of `draft-methods` | The test PRs | The held-out PRs give twice as many fixes, and no test PR is read. The final models chose their epoch and threshold on the validation PRs, so those only check the result | the experiment and cell given to `python -m modelstudy replay` |
+| 43 | What a real fix is compared with | Up to five random edits of the same files with the same number of lines added, of the PR's own lines removed and of older lines removed (each within one line or 10%), in the same methods where they fit. They remove whole statements and members, and copy others in | Stage 2's random edits, which replaced numbers and texts and removed statements | M4 reads size. A fix adds lines, so against edits that add none it would look risky for its size alone | `edits.random_edit` |
+| 44 | How an edited PR is scored | Everything M4 reads from the code is made again by the code that made it: the numbers of the PR, its commits, files and methods, and the 512-token embeddings of the files' and methods' diffs. The last commit that changed a file takes the change in line counts. A PR is left out if its rebuild without an edit is not its stored graph, or if an embedding or a score is off by more than 0.001 | Change the numbers alone | A counterfactual search needs exactly this step, so it is tested here first | `rebuild.py`, `scoring.py` |
+| 45 | The rule | The unit is the PR: the mean over the models, then over a fix's comparison edits, then over the PR's fixes. M4 reacts to real fixes when both hold: the score falls on average, with a 95% interval above zero (10,000 resamples of the PRs), and it falls more than for random edits (two-sided paired Wilcoxon p below 0.05 and A12 of at least 0.56, Stage 2's limits) | The share of cleared flags | A flag clears only near the threshold, so it says little about most PRs. It is reported beside the rule | `report.py` |
+| 46 | What follows | If M4 reacts, the binary counterfactual search is built on it. If not, M4 is first trained on code before and after fixes, because an edit it accepts would not mean a repair. The validation check does not overrule the main result, but a different answer there is reported | | Agreed with the user on 29 December | |
+
+**Reported beside the rule.** (1) Up to five ordinary later commits to the same files that fixed no bug and are about as
+big as the fix, put on the same way. (2) A control where the answer is known: the PR's own change taken back where the
+fix touches it, which should lower the score if anything does. (3) The share of flagged PRs whose flag clears. (4) The
+change of the score split into the numbers that count size, the numbers that count what the code contains, the other
+numbers, and the GNN part that reads the code's text.
+
+**What can be replayed.** Of 481 fixes to 211 of the held-out PRs, 128 can be put on (102 PRs). 307 conflict with the PR's
+version, 22 are not in the clone, 13 remove, add or rename a file, and 11 have no random edit of their size. Of 203
+fixes to 83 validation PRs, 65 can (46 PRs). Stage 2 kept 84 of 638 fixes (77 PRs).
+
+### What the replay found
+
+Added after both replays were scored. **M4 does not react to real fixes.** Both parts of the rule fail on the held-out
+PRs, and the check on validation gives the same answer. So the second half of decision 46 applies: M4 is first trained on
+code before and after fixes.
+
+A fall is the score before the edit minus the score after it, so + means "less risky now".
+
+| | Held-out training PRs, ten models | Validation PRs, three final models |
+|---|---|---|
+| PRs and fixes replayed | 102 and 128 | 46 and 65 |
+| Fall for a real fix | -0.0122 (-0.0188 to -0.0069) | -0.0001 (-0.0051 to +0.0059) |
+| Fall for random edits of the same size | -0.0139 (-0.0199 to -0.0090) | -0.0043 (-0.0090 to -0.0001) |
+| **Real fixes against random edits** | +0.0017 (-0.0013 to +0.0047), p 0.644, A12 0.54 | +0.0042 (+0.0005 to +0.0086), p 0.116, A12 0.53 |
+| Real fixes against ordinary later commits | +0.0019 (-0.0012 to +0.0052), p 0.811, A12 0.50 | +0.0070 (+0.0010 to +0.0139), p 0.013, A12 0.64 |
+| Fall when the PR's own change is taken back | +0.0096 (+0.0021 to +0.0196) | +0.0058 (+0.0029 to +0.0091) |
+| Flags that a real fix clears | 1%, in 65 flagged PRs | 2%, in 41 flagged PRs |
+
+- **After a fix the PR looks a little riskier, as after any edit that adds lines.** On the held-out PRs half of the rise
+  comes from the numbers that only count size.
+- **The test itself works.** All 148 PRs rebuilt without an edit gave back their stored graphs and scores. When the PR's
+  own change is taken back, the score falls in 65% and 81% of the PRs, as it should.
+- **One comparison points the other way.** On validation, real fixes lower the score more than ordinary commits do
+  (p 0.013, 26 PRs). The held-out PRs do not show it (65 PRs), and a difference of 0.007 is far from clearing a flag.
+  The comparison is also not quite fair: every fix takes out some of the PR's own lines, but only one ordinary commit in
+  five does. With those alone it is -0.0029 on the held-out PRs (p 0.638, 25 PRs) and +0.0061 on validation (p 0.109,
+  7 PRs).
+- **An example.** The fix to PR 10652 (KAFKA-14314) adds a missing check: `if (upstreamTopic.equals(topic))` becomes
+  `if (upstreamTopic == null || upstreamTopic.equals(topic))`. The score is 0.734 before and after it. The five random
+  edits of the same size leave it between 0.731 and 0.735.
+
+The rest was looked at after the results. It helps to understand them and decides nothing.
+
+- **A flag is far out of a fix's reach.** In one model, a flagged PR sits a median of 0.110 above the threshold (0.170 in
+  the final models), and a real fix moves its score by a median of 0.002.
+- **M4 is shown the fix, but does not use what it is shown.** A real fix moves the embedding of its method's diff by 45%
+  (median) of the distance between two different methods. Yet blanking the text of every method moves a PR's score by only
+  0.0005 or less on average, in each of the 13 models. Blanking the text of the files moves it by 0.003 to 0.093, but 34%
+  of the fixes change no file embedding, because they lie after the 512 tokens that a file's window reads.
+- **There may be a trace of a reaction.** Without the size numbers and the flags, real fixes raise the score before the
+  softmax less than random edits do: by 0.017 (0.004 to 0.031, p 0.024), and by 0.017 on validation (p 0.093).
+- **Other code models have the same problem.** [Risse and Böhme (USENIX Security 2024)](https://arxiv.org/abs/2306.17193)
+  tested six vulnerability detectors. None could tell a vulnerable function from its patched version, and on average they
+  did worse than guessing. [Nam et al. (ReDef)](https://arxiv.org/abs/2509.09192) fine-tuned code models to predict
+  defects from changes. The scores hardly moved when added and deleted code were swapped.
+
+### Is there anything to learn from code before and after a fix?
+
+A first look, made before the training is built. It uses the oldest 2,153 training PRs only (decision 37), so the held-out
+PRs stay unused. 371 fixes can be put onto 279 of them. For every edit we took how it changes the embeddings of the PR's
+changed methods. A logistic regression then had to tell the fix from the other edits, on PRs it had not seen. 0.5 is chance.
+
+| What the embeddings are made from | Against random edits (244 PRs) | Against ordinary commits (41 PRs) |
+|---|---|---|
+| The diff without its + and -, as M4 reads it | 0.749 (0.716 to 0.780) | 0.641 (0.534 to 0.746) |
+| The diff with its + and - | 0.773 (0.744 to 0.805) | 0.626 (0.523 to 0.708) |
+| The method's whole new code | 0.847 (0.821 to 0.870) | 0.529 (0.448 to 0.621) |
+| No text, only the three size counts, as a control | 0.504 (0.500 to 0.509) | 0.499 (0.409 to 0.593) |
+
+Only edits that take out some of the PR's own lines are compared, because a fix does so by definition.
+
+- **There is something to learn.** The embeddings M4 already reads tell a fix from a random edit of the same size.
+- **Random edits make it look easier than it is.** Code put together at random looks unnatural. Against ordinary commits the
+  signal is weak, and 41 PRs cannot say how weak. So the training needs ordinary commits beside the random edits, and
+  the replay after it has to ask for both.
+- **Keeping the + and - does not clearly help,** so it is no reason to make the embeddings again.
+
 ## 28 December 2026: testing the draft feature list
 
 Recorded before any model was trained on the draft. The team fills in "Your decision" in the feature sheet after the

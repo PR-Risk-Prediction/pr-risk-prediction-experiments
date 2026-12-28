@@ -71,7 +71,7 @@ and methods).
 | [features/](features/) | the feature inventory workbook, its suggestions, and the feature specs a run reads |
 | [workbooks/](workbooks/) | the experiment tracker for the team: plan, status and results of every model |
 | [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
-| [tools/](tools/) | [graph-viewer](tools/graph-viewer/README.md): a PR's graph in every version an experiment builds, as an HTML page. [How to use it](tools/graph-viewer/HOW_TO_USE.md) |
+| [tools/](tools/) | [graph-viewer](tools/graph-viewer/README.md): a PR's graph in every version an experiment builds, as an HTML page ([how to use it](tools/graph-viewer/HOW_TO_USE.md)). [fix-replay](tools/fix-replay/README.md): puts later bug fixes onto the PRs and tests whether a model's score falls |
 | [results/](results/) | the scores of finished experiments. Committed, so every machine has them |
 | [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `draft-rules`, `draft-repeat`, `draft-fix`, `draft-list`, `draft-files`, `draft-methods`, `draft-graphs`, `prrisk-references`, `gnn-smoke`, `_template` |
 | [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md), [decisions](docs/decisions.md), the [code representations report](docs/representations-report/README.md) |
@@ -104,7 +104,7 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 
 [docs/components.md](docs/components.md) has the contract for builders and trainers.
 
-## State on 28 December 2026
+## State on 29 December 2026
 
 | Part | State |
 |---|---|
@@ -127,4 +127,5 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | a trainer that reads the numbers ([draft-fix](experiments/draft-fix.toml)) | done ([results](results/draft-fix/summary.md)): the draft on M4 scores 0.790 instead of 0.711. That is level with logistic regression on the same inputs (0.791), not above it ([what the two runs found](docs/decisions.md)) |
 | the rules again ([draft-list](experiments/draft-list.toml)) | done ([results](results/draft-list/summary.md)): the wording, the author and timing, and the repeats stay out (each adds 0.006 or less), and the numbers stay in (0.085) |
 | every model with the settled list ([draft-files](experiments/draft-files.toml), [draft-methods](experiments/draft-methods.toml), [draft-graphs](experiments/draft-graphs.toml)) | done: no candidate passes. The file-diff models S2 and S4 score highest, 0.782 on validation, and methods and lines add nothing to them. The draft list costs nothing: in the same trainer, M4 scores 0.779 with it and 0.758 with the 41 inputs ([decisions](docs/decisions.md), "Every model with the settled list") |
-| next | the team picks a model and fills in its choices in the feature sheet. Then real fixes are replayed on that model, before a counterfactual method is built on it |
+| real fixes replayed on M4 ([tools/fix-replay](tools/fix-replay/README.md)) | done: M4 does not react to them. A real fix lowers the score no more than a random edit of the same size, on the 923 held-out training PRs ([results](results/fix-replay/draft-fix.draft/summary.md)) and on validation ([results](results/fix-replay/draft-methods.methods-per_type-3/summary.md)). What it means is in the [decisions](docs/decisions.md), 41 to 46 |
+| next | M4 is trained on code before and after real fixes, and the replay is run again. A counterfactual method is built on it only if it then reacts. The team still fills in its choices in the feature sheet |
