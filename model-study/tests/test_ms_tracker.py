@@ -210,14 +210,15 @@ def test_a_call_repeated_on_the_training_prs_shows_the_held_out_numbers(tmp_path
     assert back["val"] == 0.74 and back["interval"] == [0.01, 0.07] and back["averaged"] == pytest.approx(0.01)
 
     plan = draft_plan()
-    plan["draft"].update({"repeat_title": "Again", "repeat_notes": ["a", "b"], "repeat": [
+    plan["draft"].update({"repeat_title": "Again", "repeat_notes": ["a", "b", "c"], "repeat": [
         {"rule": "The draft", "run": "", "spec": "draft-1", "status": "Done", "results": draft},
         {"rule": "Drop", "run": "", "spec": "draft-1", "status": "Done", "results": back, "fails": "", "limit": 0.02}]})
     tracker.compare_draft(plan, tmp_path)
     assert plan["draft"]["repeat"][1]["interval"] == "+0.010 to +0.070"
     page, (_, rules, repeat, models) = Page(), tracker.draft_places(plan["draft"])
     tracker.write_draft(page, plan, {}, "Results", {"X1": 5, "X2": 6}, "G")
-    assert rules + 3 + 5 == repeat and repeat + 2 + 5 == models                 # two notes, a gap, a title, a header
+    assert rules + 3 + 5 == repeat                                              # two notes, a gap, a title, a header
+    assert repeat + 2 + 6 == models                                             # three notes, and the same
     assert page.cells[repeat, 7] == 0.70 and page.cells[repeat + 1, 8].endswith(f'G{repeat + 1}-$G${repeat},"")')
     assert page.cells[repeat + 1, 10] == f'=IF(ISNUMBER(H{repeat + 1}),IF(H{repeat + 1}>=0.02,"Fails","Holds"),"")'
     assert page.cells[repeat + 1, 12] == pytest.approx(0.01)

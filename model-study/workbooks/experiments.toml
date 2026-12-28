@@ -402,12 +402,13 @@ note = "Means over seeds, on the validation pull requests unless a table says ot
 spec = "draft-1"
 simple_models = "draft-rules/simple-models.json"
 beside = "Beside numbers, the draft leaves out the author node, and the CodeBERT embeddings of the PR's title and description and of the commit messages. The embeddings of the code stay."
-rules_note = "Close: within 0.01 of the limit, so the pair is repeated inside the training pull requests, where more can be scored. The 95% interval counts which pull requests are in the validation set and the training seeds."
+rules_note = "Close: within 0.01 of the limit, so the pair is repeated inside the training pull requests, where more can be scored. The 95% interval counts which pull requests are in the validation set and the training seeds. Read the first rule with care: this model gives its numbers little weight, so leaving them out shows little (see the next table)."
 simple_note = "The last two columns make the same change in simple models that read one row of inputs per pull request and no code: fitted on older training pull requests, scored on newer ones."
 repeat_title = "The close call once more, inside the training pull requests"
 repeat_notes = [
     "Training pull requests only, in time order: the oldest 55% train, the next 15% decide when to stop, and the newest 30% (923) are held out and scored. Ten seeds each. If both together gain less than 0.02, both stay out. If they gain it, each half that gains 0.02 alone comes back, or both if neither does.",
-    "The timing describes the review: in 58% of the training pull requests a commit was made more than a day after the opening. When a pull request opens, these numbers do not exist yet. If they pass, the team first decides when the tool gives its score.",
+    "The result: by this rule both come back. But this model gives its numbers little weight: on these pull requests the number of changed lines alone scores 0.766, more than all four versions. Mixed with logistic regression on the draft's inputs, they score 0.794 to 0.796, and the author and the timing add 0.001.",
+    "The timing describes the review: in 58% of the training pull requests a commit was made more than a day after the opening. When a pull request opens, these numbers do not exist yet, so the team first decides when the tool gives its score.",
 ]
 models_note = "Run in this order once the list is settled: R2 to S4, M1 to M3, G1 to G6. Each step is scored before the next. The best reference is looked for with the 41 inputs and with the draft, so weaker references do not lower the bar."
 

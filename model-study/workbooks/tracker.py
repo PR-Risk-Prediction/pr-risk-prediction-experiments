@@ -371,7 +371,8 @@ def draft_places(draft: dict) -> tuple[int, int, int, int]:
     has one), the models."""
     rules = 6 + len(draft["keeps"]) + 4
     repeat = rules + len(draft["rules"]) + 5
-    return 6, rules, repeat, repeat + (len(draft["repeat"]) + 5 if draft.get("repeat") else 0)
+    again = len(draft["repeat"]) + len(draft["repeat_notes"]) + 3 if draft.get("repeat") else 0
+    return 6, rules, repeat, repeat + again
 
 
 def write(plan: dict, path: Path) -> None:

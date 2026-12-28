@@ -73,6 +73,58 @@ Recorded before `draft-repeat` ran.
 | 34 | How the close call is repeated | On training PRs only, in time order: the oldest 55% train, the next 15% choose the epoch, and the newest 30% (923 PRs) are held out and scored. Ten seeds of four versions: the draft, the author back, the timing back, both back (`experiments/draft-repeat.toml`) | More seeds on validation; several folds | The validation PRs also choose the epoch, which flatters a version whose curve is unsteady. 923 PRs are twice as many. With ten seeds, a result should be known to about 0.02 either way instead of 0.035. The halves are apart because simple models cannot tell which one matters (0.002 to 0.003 each) | `[split]` and `seeds` of the experiment |
 | 35 | What follows from it | The limit stays 0.02. If both together gain less, both stay out and the draft stands. If they gain it, each half that gains 0.02 alone comes back, or both if neither does. Before the timing comes back, the team decides when the tool scores a PR | Decide by the interval; keep the better half | When a PR opens, its later commits do not exist. A model that has learned from finished reviews could then take every new PR for a safe one. PR_Risk_Main's `NODE_FEATURE_DESIGN.md` (section 6) keeps what is known only after the review for a second score | A new limit, recorded as a change after seeing results |
 
+### What the repeat found
+
+Added after `draft-repeat` was scored. ROC-AUC on the 923 held-out training PRs, the mean of ten seeds and their
+standard deviation.
+
+| Version | ROC-AUC | Change from the draft (95%) | Change with the ten models averaged |
+|---|---|---|---|
+| `draft` | 0.711 ± 0.013 | | |
+| `author-back` | 0.713 ± 0.009 | +0.002 (-0.011 to +0.015) | +0.005 |
+| `timing-back` | 0.713 ± 0.010 | +0.002 (-0.011 to +0.016) | +0.001 |
+| `author-timing-back` | 0.742 ± 0.015 | +0.031 (+0.013 to +0.049) | +0.025 |
+
+- **What decision 35 says.** Both come back: together they gain more than 0.02, and neither half does alone. Before the
+  timing does, the team still has to decide when the tool scores a PR.
+- **A gap in this design.** `author-timing-back` also reads `commit_count_in_pr`, how many of the PR's commits its author
+  made. Neither half has it, and the trained models lean on it the most: switching it off costs 0.016, the three timing
+  numbers 0.008, and the author's four nothing.
+
+The rest was looked at after the results. It does not change what decision 35 says, but it changes what the scores mean.
+
+- **All four versions score below size.** On the same 923 PRs the number of changed lines alone (`total_churn`) reaches
+  0.766. Logistic regression on the draft's 18 inputs, fitted on the same training PRs, reaches 0.782.
+- **The draft's GNN gives its numbers little weight.** The table switches inputs off in the trained models and gives the
+  change in ROC-AUC. Only the version with both parts back uses its numbers much.
+
+  | Switched off | `draft`, held out | `author-timing-back`, held out | `draft`, validation | `author-timing-back`, validation |
+  |---|---|---|---|---|
+  | All numbers | -0.012 | -0.067 | -0.005 | -0.078 |
+  | All of the code's text | -0.005 | +0.027 | -0.080 | -0.040 |
+
+- **The gain goes away once the numbers are read.** Each GNN's score was mixed with the logistic regression above, with
+  weights learned on the middle 15%. The four versions then reach 0.794 to 0.796, and the author and the timing add 0.001
+  (-0.004 to +0.007) instead of 0.031. On validation, with equal weights, the draft reaches 0.774 and the version with
+  both back 0.771.
+- **The code still adds something.** With its ten models averaged, the draft adds 0.016 (+0.007 to +0.025) to that
+  logistic regression.
+- **It is not only the draft.** On validation, an equal mix with logistic regression on the 41 inputs raises every GNN of
+  Phases 4 to 6, by 0.003 to 0.023 (the CFG with 2 layers from 0.781 to 0.791). Part of that is what averaging two
+  different models often gives: XGBoost gains 0.004.
+- **One likely cause.** The counts of the PR node enter on their raw scale, while those of commits and files are put on a
+  log scale when the graphs are built. On raw counts, logistic regression falls from 0.782 to 0.742 here, and from 0.739
+  to 0.699 on validation. It cannot be the only cause, because the commit and file counts get little weight too.
+
+**What this corrects in "What the runs found".** `code-only` scores the same as the draft because the draft hardly uses its
+numbers. It does not show that the numbers are worth nothing. And the share of flags that go away without the code's text
+is unsteady: 56% for the draft and 44% with both parts back in this experiment, but anything from 0% to 100% for a single
+model. The 54% against 22% above does not show that one version rests on the code more.
+
+**Open, for the team.** The list is not settled yet. Proposed: first change the GNN so that it reads its numbers, then
+repeat this comparison with the same limit. `draft-files`, `draft-methods` and `draft-graphs` wait for it, because their
+models have the same gap.
+
 ### What simple models say (training PRs only)
 
 The same parts put back, on one row per PR, five times fitted on older training PRs and scored on newer ones. The models
