@@ -152,7 +152,7 @@ def fig_schema():
         d.arrow([a.b(), b.t()])
         d.label(a.cx + 12, (a.bottom + b.y) / 2 + 5, text, color=INK2, anchor="start", bg=None)
     for box, text in ((boxes[0], "cfg, cdg or ddg: the variant's line edges"),
-                      (boxes[2], "relates_to: files changed together")):
+                      (boxes[2], "relates_to: files in the same folder")):
         xr, y1, y2 = box.right, box.y + box.h * 0.3, box.y + box.h * 0.7
         d.raw(f'<path d="M{xr:.1f},{y1:.1f} C{xr + 64:.1f},{y1 - 12:.1f} {xr + 64:.1f},{y2 + 12:.1f} {xr + 4:.1f},'
               f'{y2:.1f}" fill="none" stroke="{GREEN}" stroke-width="1.5" marker-end="url(#{d._marker(GREEN)})"/>',
