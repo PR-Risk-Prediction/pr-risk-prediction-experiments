@@ -412,8 +412,10 @@ beside = "Beside numbers, the draft leaves out the author node, and the CodeBERT
 rules_note = "Close: within 0.01 of the limit, so the pair is repeated inside the training pull requests, where more can be scored. The 95% interval counts which pull requests are in the validation set and the training seeds. This model gives its numbers little weight, so these verdicts are not the last word: the table \"The rules once more, with the new trainer\" replaces them."
 simple_note = "The last two columns make the same change in simple models that read one row of inputs per pull request and no code: fitted on older training pull requests, scored on newer ones."
 models_notes = [
-    "In this order, each step scored before the next: R2 to S4, M1 to M4, G1 to G6. All GNNs here use the trainer that reads its numbers. The best reference is looked for in all three columns, so a weaker reference does not lower the bar.",
+    "All GNNs here use the trainer that reads its numbers. The best reference is looked for in all three columns, so a weaker reference does not lower the bar.",
     "M4 and G5 are trained in it with the 41 inputs too, so what the list costs is not mixed up with what the trainer gains. Logistic regression and XGBoost have no such trainer, so their change is from the first of the three columns.",
+    "The result: no model passes. S2 and S4 read only the file diffs and come closest, 0.016 above logistic regression on the 41 inputs. Method and line nodes add nothing to them. The draft costs nothing: with it, M4 and G5 score 0.021 and 0.013 more than with the 41 inputs.",
+    "The method nodes: the training switched them off in 10 of the 12 runs of M1 to M4. Its weight decay does that to a part that hardly lowers the error. In a trial that kept them on, the score did not rise. In G1 to G6 with the 41 inputs they were on, and added 0.000.",
 ]
 
 [[draft.keeps]]
