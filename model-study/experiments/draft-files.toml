@@ -7,8 +7,8 @@
 # must beat every reference by 0.02, with the 41 inputs and with the draft, so weaker references do not lower the bar.
 # The names are those of code-512. The version with the 41 inputs ends in -41 where both appear.
 #
-# On hold until draft-list is scored (docs/decisions.md, 39). Before it runs: name the settled list below, and add
-# log_counts = true and number_path = true to the params of every GNN.
+# The list is settled, and every GNN uses the trainer that reads its numbers (log_counts and number_path): see
+# "What the two runs found" in docs/decisions.md. The models with the 41 inputs are from the trainer as it was.
 description = "Kafka: the file-diff models and the simple models with the draft feature list"
 dataset = "prism-kafka"
 phase = "selection"
@@ -88,25 +88,25 @@ name = "files128-pr_only-std"
 model = "hetero-gnn"
 inputs = ["files128"]
 role = "candidate"
-params = { readout = "pr_only", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "files512-pr_only-std"
 model = "hetero-gnn"
 inputs = ["files512"]
 role = "candidate"
-params = { readout = "pr_only", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "pr_only", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "files128-per_type-std"
 model = "hetero-gnn"
 inputs = ["files128"]
 role = "candidate"
-params = { readout = "per_type", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "per_type", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "files512-per_type-std"
 model = "hetero-gnn"
 inputs = ["files512"]
 role = "candidate"
-params = { readout = "per_type", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "per_type", drop_groups = "method,ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }

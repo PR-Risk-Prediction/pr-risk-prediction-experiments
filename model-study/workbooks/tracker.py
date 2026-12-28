@@ -53,14 +53,16 @@ ISSUE_STATUS = {"Fixed": "green", "Avoided": "green", "Known limit": "amber", "C
 ISSUE_COLUMNS = [("#", 4), ("Problem", 26), ("What we saw", 46), ("What it would do to the line graphs", 38),
                  ("What we did", 50), ("Where", 24), ("Status", 13)]
 # The draft's tab: its tables share these columns
-DRAFT_WIDTHS = (6, 38, 46, 10, 14, 17, 13, 13, 17, 17, 16, 16, 16)
+DRAFT_WIDTHS = (6, 38, 46, 10, 14, 17, 13, 13, 17, 17, 16, 16, 16, 16)
 DRAFT_RULES = ("#", "Rule", "The run that tests it", "Numbers it reads", "Status", "The rule fails if",
                "Validation ROC-AUC", "Change from the draft", "95% interval of the change", "Does the rule hold?",
                "Decisions that change without the code text", "Same change in logistic regression",
                "Same change in boosted trees")
-DRAFT_MODELS = ("ID", "Model", "Code it reads", "Layers", "Status", "Reads from", "ROC-AUC with the 41 inputs",
-                "ROC-AUC with the draft", "Change", "95% interval of the change", "Gain over the best reference",
-                "Beats every reference by 0.02", "Decisions that change without the code text")
+DRAFT_MODELS = ("ID", "Model", "Code it reads", "Layers", "Status", "Reads from",
+                "ROC-AUC with the 41 inputs, old trainer", "ROC-AUC with the 41 inputs, new trainer",
+                "ROC-AUC with the draft, new trainer", "Change from the 41 inputs", "95% interval of the change",
+                "Gain over the best reference", "Beats every reference by 0.02",
+                "Decisions that change without the code text")
 VERDICTS = {"Holds": "green", "Holds, but close": "amber", "Fails, but close": "amber", "Fails": "red",
             "Passes": "green", "Close": "amber", "Does not pass": "red"}
 CLOSE = 0.01                                # a change this near its limit is called close
@@ -81,6 +83,10 @@ def read_plan(path: Path = HERE / "experiments.toml") -> dict:
                        **{k: v for k, v in group.items() if k not in ("name", "question", "models")},
                        **model, "group": group["name"]}
                       for group in plan["groups"] for model in group["models"]]
+    for row in (plan.get("draft") or {}).get("models", []):
+        if "with_41" in row:                                    # the same model with the 41 inputs, same trainer
+            row["with_41"] = {"rule": f"{row['id']} with the 41 inputs", "experiment": row["experiment"],
+                              "cell": row["with_41"], "spec": "seniors-41", "status": row["status"]}
     for row in draft_rows(plan):
         row.update({"status": row.get("status", "Planned"), "note": row.get("note", "")})
     return plan
@@ -88,10 +94,10 @@ def read_plan(path: Path = HERE / "experiments.toml") -> dict:
 
 def draft_rows(plan: dict) -> list[dict]:
     """The rows of the draft's tab that are runs: those that test its rules, those of the further tests, then the
-    models trained again."""
+    models trained again, and the same models with the 41 inputs where those are trained again too."""
     draft = plan.get("draft") or {}
     return [*draft.get("rules", []), *(row for test in draft.get("tests", []) for row in test["rows"]),
-            *draft.get("models", [])]
+            *draft.get("models", []), *(row["with_41"] for row in draft.get("models", []) if row.get("with_41"))]
 
 
 def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: Local | None = None) -> list[str]:
@@ -310,15 +316,17 @@ def kept_scores(model: dict, results: Path) -> tuple[list[str], list[int], list[
 def compare_draft(plan: dict, results: Path) -> None:
     """
     Give every scored row of the draft's tab the 95% interval of its change in validation ROC-AUC: a rule's run against
-    the draft, a model against itself with the 41 inputs. It counts two kinds of chance: which pull requests are in the
-    split, and the training seeds. Three seeds say little about one model, so the GNNs share one spread between seeds.
+    the draft, a model against itself with the 41 inputs. A GNN is only compared with one from the same trainer. The
+    interval counts two kinds of chance: which pull requests are in the split, and the training seeds. Three seeds say
+    little about one model, so the GNNs share one spread between seeds.
     """
     draft, by_id = plan["draft"], {m["id"]: m for m in plan["models"]}
     for row in draft["rules"]:
         if row.get("model"):                                    # a model of the plan as it is, already scored there
             row.update({k: by_id[row["model"]].get(k) for k in ("experiment", "cell", "status", "results")})
-    scored = {(m["experiment"], m["cell"]): m["results"] for m in (*plan["models"], *draft["rules"], *draft["models"])
-              if m.get("results")}
+    twins = [row["with_41"] for row in draft["models"] if row.get("with_41")]
+    scored = {(m["experiment"], m["cell"]): m["results"]
+              for m in (*plan["models"], *draft["rules"], *draft["models"], *twins) if m.get("results")}
 
     def spread(r: dict) -> float:
         return r["val_sd"] ** 2 * r["seeds"] / (r["seeds"] - 1) if r["seeds"] > 1 else 0.0
@@ -341,13 +349,20 @@ def compare_draft(plan: dict, results: Path) -> None:
         row["simple"] = [simple.get(row.get("part"), {}).get(kind, {}).get("change")
                          for kind in ("logistic regression", "boosted trees")]
     for row in draft["models"]:
-        row["interval"] = interval(row, by_id[row["id"]])
+        same = with_41(row, by_id[row["id"]])
+        row["interval"] = interval(row, same) if same else None
     for test in draft.get("tests", []):                         # scored on other pull requests: the scorer's interval
         for row in test["rows"]:
             against = (row.get("results") or {}).get("against", {}).get(test["rows"][0].get("cell"), {})
             low, high = against.get("interval") or (None, None)
             row["interval"] = f"{low:+.3f} to {high:+.3f}" if low is not None else None
             row["averaged"] = against.get("averaged")
+
+
+def with_41(row: dict, model: dict) -> dict | None:
+    """What a draft model is compared with: itself with the 41 inputs, trained the same way. Simple models (they have no
+    layers) do not have the GNN's trainer, so theirs is the model of the plan."""
+    return row.get("with_41") or (None if model.get("layers") else model)
 
 
 def numbers_of(spec: str, keeps: list[dict]) -> int:
@@ -684,24 +699,30 @@ def write_draft(s, plan: dict, pills: dict, results_tab: str, place: dict[str, i
         s.put(i, 4, model.get("layers"), center=True)
         s.put(i, 5, row["status"], center=True)
         s.put(i, 6, model.get("reads_from"), center=True)
-        old = f"{results_tab}!${val}${place[row['id']]}"
+        old, same = f"{results_tab}!${val}${place[row['id']]}", with_41(row, model)
         s.put(i, 7, f'=IF(ISNUMBER({old}),{old},"")', "0.000", center=True)
-        s.put(i, 8, r.get("val"), "0.000", center=True)
-        s.put(i, 9, f'=IF(AND(ISNUMBER(G{i}),ISNUMBER(H{i})),H{i}-G{i},"")', signed, center=True)
-        s.put(i, 10, row.get("interval"), center=True)
+        s.put(i, 8, ((row.get("with_41") or {}).get("results") or {}).get("val"), "0.000", center=True)
+        s.put(i, 9, r.get("val"), "0.000", center=True)
+        base = "G" if same is model else "H"
+        s.put(i, 10, f'=IF(AND(ISNUMBER({base}{i}),ISNUMBER(I{i})),I{i}-{base}{i},"")' if same else None, signed,
+              center=True)
+        s.put(i, 11, row.get("interval"), center=True)
         gained = passes = None
-        if model["beats"]:                                      # with the 41 inputs, and with the draft
+        if model["beats"]:                                      # the references with the 41 inputs, and with the draft
             refs = ",".join([f"{results_tab}!${val}${place[ref]}" for ref in model["beats"]]
-                            + [f"$H${here[ref]}" for ref in model["beats"] if ref in here])
-            gained = f'=IF(AND(ISNUMBER(H{i}),COUNT({refs})={refs.count(",") + 1}),H{i}-MAX({refs}),"")'
-            passes = f'=IF(ISNUMBER(K{i}),IF(K{i}>=0.02,"Yes","No"),"")'
-        s.put(i, 11, gained, signed, center=True)
-        s.put(i, 12, passes, center=True)
-        s.put(i, 13, r.get("code_flips"), "0.0%", center=True)
+                            + [f"$H${here[ref['id']]}" for ref in draft["models"]
+                               if ref["id"] in model["beats"] and ref.get("with_41")]
+                            + [f"$I${here[ref]}" for ref in model["beats"] if ref in here])
+            gained = f'=IF(AND(ISNUMBER(I{i}),COUNT({refs})={refs.count(",") + 1}),I{i}-MAX({refs}),"")'
+            passes = f'=IF(ISNUMBER(L{i}),IF(L{i}>=0.02,"Yes","No"),"")'
+        s.put(i, 12, gained, signed, center=True)
+        s.put(i, 13, passes, center=True)
+        s.put(i, 14, r.get("code_flips"), "0.0%", center=True)
     last = first_model + len(draft["models"]) - 1
     s.live_pills(5, first_model, last, pills)
-    s.live_pills(12, first_model, last, {"Yes": "green", "No": "gray"}, dropdown=False)
-    s.remark(last + 1, 2, draft["models_note"])
+    s.live_pills(13, first_model, last, {"Yes": "green", "No": "gray"}, dropdown=False)
+    for i, note in enumerate(draft["models_notes"], last + 1):
+        s.remark(i, 2, note)
     s.ws.freeze_panes = "C4"
 
 

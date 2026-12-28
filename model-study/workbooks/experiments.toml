@@ -106,7 +106,7 @@ status = "Done"
 
 [[steps]]
 name = "Choose the features"
-gives = "Keep, Maybe or Drop for every feature, picked in the feature sheet once the draft's rules are tested. The choices become the feature list of the repeated experiments."
+gives = "Keep, Maybe or Drop for every feature, picked in the feature sheet. The draft's rules are tested now and all of them hold, so the column Draft by the method can be followed. The repeated experiments use that list."
 link = "https://docs.google.com/spreadsheets/d/1sCkfswI6YxKkkkwNs-37vagPvk2s-rlCoWEMQKrnTIo/edit"
 when = ""
 where = "Team"
@@ -409,9 +409,12 @@ note = "Means over seeds, on the validation pull requests unless a table says ot
 spec = "draft-1"
 simple_models = "draft-rules/simple-models.json"
 beside = "Beside numbers, the draft leaves out the author node, and the CodeBERT embeddings of the PR's title and description and of the commit messages. The embeddings of the code stay."
-rules_note = "Close: within 0.01 of the limit, so the pair is repeated inside the training pull requests, where more can be scored. The 95% interval counts which pull requests are in the validation set and the training seeds. Read the first rule with care: this model gives its numbers little weight, so leaving them out shows little (see the next table)."
+rules_note = "Close: within 0.01 of the limit, so the pair is repeated inside the training pull requests, where more can be scored. The 95% interval counts which pull requests are in the validation set and the training seeds. This model gives its numbers little weight, so these verdicts are not the last word: the table \"The rules once more, with the new trainer\" replaces them."
 simple_note = "The last two columns make the same change in simple models that read one row of inputs per pull request and no code: fitted on older training pull requests, scored on newer ones."
-models_note = "Run in this order once the list is settled, all with the new trainer: R2 to S4, M1 to M4, G1 to G6. Until then, M4's numbers here are from the old trainer. Each step is scored before the next. The best reference is looked for with the 41 inputs and with the draft, so weaker references do not lower the bar."
+models_notes = [
+    "In this order, each step scored before the next: R2 to S4, M1 to M4, G1 to G6. All GNNs here use the trainer that reads its numbers. The best reference is looked for in all three columns, so a weaker reference does not lower the bar.",
+    "M4 and G5 are trained in it with the 41 inputs too, so what the list costs is not mixed up with what the trainer gains. Logistic regression and XGBoost have no such trainer, so their change is from the first of the three columns.",
+]
 
 [[draft.keeps]]
 node = "Pull request"
@@ -533,8 +536,8 @@ question = "Is the gain from the author and the timing real, and which half brin
 title = "The close call once more, inside the training pull requests"
 notes = [
     "Training pull requests only, in time order: the oldest 55% train, the next 15% decide when to stop, and the newest 30% (923) are held out and scored. Ten seeds each. If both together gain less than 0.02, both stay out. If they gain it, each half that gains 0.02 alone comes back, or both if neither does.",
-    "The result: by this rule both come back. But this model gives its numbers little weight: on these pull requests the number of changed lines alone scores 0.766, more than all four versions. Mixed with logistic regression on the draft's inputs, they score 0.794 to 0.796, and the author and the timing add 0.001.",
-    "The timing describes the review: in 58% of the training pull requests a commit was made more than a day after the opening. When a pull request opens, these numbers do not exist yet, so the team first decides when the tool gives its score.",
+    "The result: by this rule both come back. But this model gives its numbers little weight: on these pull requests the number of changed lines alone scores 0.766, more than all four versions. Mixed with logistic regression on the draft's inputs, they score 0.794 to 0.796, and the author and the timing add 0.001. So the trainer is changed first, and the rules are tested again below.",
+    "The timing describes the review: in 58% of the training pull requests a commit was made more than a day after the opening. When a pull request opens, these numbers do not exist yet.",
 ]
 
 [[draft.tests.rows]]
@@ -583,6 +586,7 @@ base = "logistic regression"
 notes = [
     "The GNNs above give their numbers little weight. Two changes to their trainer: the counts of the pull request and of its author go on a log scale, as those of commits, files and methods already are, and every number also reaches the output directly, through a linear layer.",
     "Close: up to 0.01 below it. The model then reads its numbers, so the next table still settles the list, but it is no better than logistic regression yet. The last two rows only show which change does the work, with five seeds each instead of ten.",
+    "The result: close. The model reads its numbers now, and the direct path does nearly all of the work. But it is level with logistic regression, which reads no code. With the text of the code blanked out, it still scores 0.785.",
 ]
 
 [[draft.tests.rows]]
@@ -637,8 +641,8 @@ name = "the rules again"
 question = "Do the rules hold once the model reads its numbers?"
 title = "The rules once more, with the new trainer"
 notes = [
-    "Same pull requests, ten seeds each, and the limits of the first table of runs. This table settles the list if the new trainer passes above, or comes close.",
-    "If the author and the timing gain 0.02, the timing still waits for one decision: does the tool score a pull request when it opens, or after its review?",
+    "Same pull requests, ten seeds each, and the limits of the first table of runs. The new trainer came close above, so this table settles the list.",
+    "The result: all four rules hold, so the draft list stays as it is. The author and the timing add 0.006, not the 0.031 of the close call: that gain came from a model that did not read its numbers. Without numbers the model loses 0.085.",
 ]
 
 [[draft.tests.rows]]
@@ -694,38 +698,38 @@ id = "R2"
 experiment = "draft-files"
 cell = "lr-draft"
 name = "Logistic regression on the inputs"
-status = "Waiting"
+status = "Ready to run"
 
 [[draft.models]]
 id = "R3"
 experiment = "draft-files"
 cell = "xgb-draft"
 name = "XGBoost on the inputs"
-status = "Waiting"
+status = "Ready to run"
 
 [[draft.models]]
 id = "S1"
 experiment = "draft-files"
 cell = "files128-pr_only-std"
-status = "Waiting"
+status = "Ready to run"
 
 [[draft.models]]
 id = "S2"
 experiment = "draft-files"
 cell = "files128-per_type-std"
-status = "Waiting"
+status = "Ready to run"
 
 [[draft.models]]
 id = "S3"
 experiment = "draft-files"
 cell = "files512-pr_only-std"
-status = "Waiting"
+status = "Ready to run"
 
 [[draft.models]]
 id = "S4"
 experiment = "draft-files"
 cell = "files512-per_type-std"
-status = "Waiting"
+status = "Ready to run"
 
 [[draft.models]]
 id = "M1"
@@ -747,9 +751,10 @@ status = "Waiting"
 
 [[draft.models]]
 id = "M4"
-experiment = "draft-rules"
-cell = "draft"
-status = "Ready to run"
+experiment = "draft-methods"
+cell = "methods-per_type-3"
+with_41 = "methods-per_type-3-41"
+status = "Waiting"
 
 [[draft.models]]
 id = "G1"
@@ -779,6 +784,7 @@ status = "Waiting"
 id = "G5"
 experiment = "draft-graphs"
 cell = "cfg-per_type-2"
+with_41 = "cfg-per_type-2-41"
 status = "Waiting"
 
 [[draft.models]]

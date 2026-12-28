@@ -1,14 +1,14 @@
-# code-methods again with the draft feature list: M1 to M3. M4 is the cell "draft" of draft-rules. Only training is
-# repeated.
+# code-methods again with the draft feature list: M1 to M4. Only training is repeated.
 #
-#   python -m modelstudy run   experiments/draft-methods.toml     9 GNNs
+#   python -m modelstudy run   experiments/draft-methods.toml     15 GNNs
 #   python -m modelstudy score experiments/draft-methods.toml
 #
-# Score draft-rules and draft-files first: their models are imported from results/. As in code-methods, a method model
-# must beat the file models with the same readout, here with the 41 inputs (-41) and with the draft.
+# Score draft-files first: its models are imported from results/. As in code-methods, a method model must beat the file
+# models with the same readout, here with the draft, and with the 41 inputs in the trainer as it was (-41-before).
 #
-# On hold until draft-list is scored (docs/decisions.md, 39). Before it runs: name the settled list below, and add
-# log_counts = true and number_path = true to the params of every GNN.
+# The list is settled, and every GNN here uses the trainer that reads its numbers (log_counts and number_path): see
+# "What the two runs found" in docs/decisions.md. methods-per_type-3-41 is M4 with the 41 inputs in that trainer. It
+# shows what the draft costs, and is not there to be selected: three of its inputs count bugs found later.
 description = "Kafka: the method-node models with the draft feature list"
 dataset = "prism-kafka"
 phase = "selection"
@@ -71,12 +71,12 @@ role = "reference"
 note = "F3, with the 41 inputs and raw embeddings"
 
 [[imports]]
-name = "files512-pr_only-std-41"
+name = "files512-pr_only-std-41-before"
 runs = "results/code-512/predictions/files512-pr_only-std/seed{seed}.csv"
 role = "reference"
 
 [[imports]]
-name = "files512-per_type-std-41"
+name = "files512-per_type-std-41-before"
 runs = "results/code-512/predictions/files512-per_type-std/seed{seed}.csv"
 role = "reference"
 
@@ -107,24 +107,34 @@ name = "methods-pr_only-3"
 model = "hetero-gnn"
 inputs = ["methods"]
 role = "candidate"
-params = { readout = "pr_only", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "pr_only", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "methods-pr_only-4"
 model = "hetero-gnn"
 inputs = ["methods"]
 role = "candidate"
-params = { readout = "pr_only", num_layers = 4, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "pr_only", num_layers = 4, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "methods-per_type-2"
 model = "hetero-gnn"
 inputs = ["methods"]
 role = "candidate"
-params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
-[[imports]]
+[[cells]]
 name = "methods-per_type-3"
-runs = "results/draft-rules/predictions/draft/seed{seed}.csv"
+model = "hetero-gnn"
+inputs = ["methods"]
 role = "candidate"
-note = "M4 with the draft, trained in draft-rules"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+
+# ---------------------------------------------------------------- M4 with the 41 inputs, in the same trainer
+[[cells]]
+name = "methods-per_type-3-41"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "seniors-41", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers", standardize_code_text = true, log_counts = true, number_path = true }
+note = "what the draft costs is measured against this one. Not to be selected"

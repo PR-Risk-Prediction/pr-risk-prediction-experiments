@@ -61,9 +61,11 @@ def test_mistakes_in_the_draft_are_named():
     draft["keeps"][0]["left_out"].pop()
     draft["rules"][1]["cell"], draft["rules"][2]["spec"] = "no-such-cell", "draft-1"
     draft["rules"][3]["status"], draft["models"][0]["id"] = "Almost", "R9"
+    next(m for m in draft["models"] if m["id"] == "M4")["with_41"]["cell"] = "methods-per_type-3"      # the draft's own
     found = " ".join(tracker.plan_problems(plan, local=machine))
     for text in ("Pull request: keeps 5 and leaves out 6 of 13", "no cell called no-such-cell",
-                 "wording-back reads another feature list", "unknown status 'Almost'", "R9 is not a model of the plan"):
+                 "wording-back reads another feature list", "unknown status 'Almost'", "R9 is not a model of the plan",
+                 "M4 with the 41 inputs: methods-per_type-3 reads another feature list"):
         assert text in found
 
 
@@ -163,8 +165,8 @@ def draft_plan():
         return {"experiment": "exp", "cell": cell, "spec": "draft-1", "status": "Planned", "note": "", **more}
 
     return {"steps": [], "models": [model("X1", "by-size", []), model("X2", "smallest-first", ["X1"])],
-            "draft": {**{k: "" for k in ("title", "note", "beside", "rules_note", "simple_note", "models_note")},
-                      "spec": "draft-1", "simple_models": "none.json", "keeps": [],
+            "draft": {**{k: "" for k in ("title", "note", "beside", "rules_note", "simple_note")},
+                      "models_notes": [""], "spec": "draft-1", "simple_models": "none.json", "keeps": [],
                       "rules": [row("by-size", rule="The draft", run=""),
                                 row("smallest-first", rule="Drop", run="", fails="it gains", limit=0.02),
                                 {"rule": "Whole", "run": "", "model": "X2", "spec": "draft-1", "limit": -0.02,
@@ -195,6 +197,16 @@ def test_the_draft_rows_carry_their_change_and_its_interval(setup):
     low, high = (float(x) for x in second["interval"].split(" to "))
     assert low < change < high and low + high == pytest.approx(2 * change, abs=0.0011)
     assert draft["models"][1]["interval"] == "+0.000 to +0.000"                 # X2 against itself
+
+    plan = draft_plan()                                                        # a GNN: only against its own trainer
+    for model in plan["models"]:
+        model["layers"] = 3
+    plan["draft"]["models"][0]["with_41"] = {"rule": "X1 with the 41 inputs", "experiment": "exp", "cell": "by-size",
+                                             "spec": "seniors-41", "status": "Waiting", "note": ""}
+    first_gnn, second_gnn = tracker.collect(plan, local, **follow_all)["draft"]["models"]
+    assert first_gnn["with_41"]["status"] == "Done"
+    assert first_gnn["interval"] == second["interval"]                          # the same two runs as the rule above
+    assert second_gnn["interval"] is None                                       # no 41-input run in its trainer
 
 
 def test_a_call_repeated_on_the_training_prs_shows_the_held_out_numbers(tmp_path):
@@ -264,6 +276,15 @@ def test_the_draft_tab_points_at_the_right_cells():
     assert ">=0.02," in gains and "<0.03," in gains and ">0.01," in gains
     assert ">-0.02," in loses and "<-0.01," in loses and ">-0.03," in loses
     assert page.cells[models, 7].startswith("=IF(ISNUMBER(Results!$G$5)")
-    assert page.cells[models, 11] is None                                      # X1 has nothing to beat
-    best = page.cells[models + 1, 11]                                          # X1 with the old inputs, and here
-    assert f"COUNT(Results!$G$5,$H${models})=2" in best and f"MAX(Results!$G$5,$H${models})" in best
+    assert page.cells[models, 10] == (f'=IF(AND(ISNUMBER(G{models}),ISNUMBER(I{models})),I{models}-G{models},"")')
+    assert page.cells[models, 12] is None                                      # X1 has nothing to beat
+    best = page.cells[models + 1, 12]                                          # X1 with the old inputs, and here
+    assert f"COUNT(Results!$G$5,$I${models})=2" in best and f"MAX(Results!$G$5,$I${models})" in best
+
+    for model in plan["models"]:                                               # GNNs: the change needs the new trainer
+        model["layers"] = 3
+    plan["draft"]["models"][0]["with_41"] = {"results": {"val": 0.7}}
+    tracker.write_draft(page, plan, {}, "Results", {"X1": 5, "X2": 6}, "G")
+    assert page.cells[models, 8] == 0.7 and page.cells[models + 1, 10] is None
+    assert page.cells[models, 10] == (f'=IF(AND(ISNUMBER(H{models}),ISNUMBER(I{models})),I{models}-H{models},"")')
+    assert f"COUNT(Results!$G$5,$H${models},$I${models})=3" in page.cells[models + 1, 12]

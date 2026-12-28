@@ -1,14 +1,16 @@
 # code-graphs again with the draft feature list: G1 to G6. Only training is repeated, not Joern and no embedding.
 #
-#   python -m modelstudy run   experiments/draft-graphs.toml     18 GNNs
+#   python -m modelstudy run   experiments/draft-graphs.toml     21 GNNs
 #   python -m modelstudy score experiments/draft-graphs.toml
 #
-# Score draft-rules, draft-files and draft-methods first: their models are imported from results/. As in code-graphs, a
-# code graph must beat the method models without lines, here with the 41 inputs (-41) and with the draft. The line nodes
-# keep their 21 numbers, which all describe the code (docs/decisions.md, 29).
+# Score draft-files and draft-methods first: their models are imported from results/. As in code-graphs, a code graph
+# must beat the method models without lines, here with the draft and with the 41 inputs, in this trainer (-41) and in
+# the one before it (-41-before). The line nodes keep their 21 numbers, which all describe the code
+# (docs/decisions.md, 29).
 #
-# On hold until draft-list is scored (docs/decisions.md, 39). Before it runs: name the settled list below, and add
-# log_counts = true and number_path = true to the params of every GNN.
+# The list is settled, and every GNN here uses the trainer that reads its numbers (log_counts and number_path): see
+# "What the two runs found" in docs/decisions.md. cfg-per_type-2-41 is G5 with the 41 inputs in that trainer. It
+# shows what the draft costs, and is not there to be selected: three of its inputs count bugs found later.
 description = "Kafka: the PDG, DFG and CFG models with the draft feature list"
 dataset = "prism-kafka"
 phase = "selection"
@@ -101,22 +103,22 @@ role = "reference"
 note = "F3, with the 41 inputs and raw embeddings"
 
 [[imports]]
-name = "files512-pr_only-std-41"
+name = "files512-pr_only-std-41-before"
 runs = "results/code-512/predictions/files512-pr_only-std/seed{seed}.csv"
 role = "reference"
 
 [[imports]]
-name = "files512-per_type-std-41"
+name = "files512-per_type-std-41-before"
 runs = "results/code-512/predictions/files512-per_type-std/seed{seed}.csv"
 role = "reference"
 
 [[imports]]
-name = "methods-per_type-2-41"
+name = "methods-per_type-2-41-before"
 runs = "results/code-methods/predictions/methods-per_type-2/seed{seed}.csv"
 role = "reference"
 
 [[imports]]
-name = "methods-per_type-3-41"
+name = "methods-per_type-3-41-before"
 runs = "results/code-methods/predictions/methods-per_type-3/seed{seed}.csv"
 role = "reference"
 
@@ -148,7 +150,12 @@ role = "reference"
 
 [[imports]]
 name = "methods-per_type-3"
-runs = "results/draft-rules/predictions/draft/seed{seed}.csv"
+runs = "results/draft-methods/predictions/methods-per_type-3/seed{seed}.csv"
+role = "reference"
+
+[[imports]]
+name = "methods-per_type-3-41"
+runs = "results/draft-methods/predictions/methods-per_type-3-41/seed{seed}.csv"
 role = "reference"
 
 # ---------------------------------------------------------------- G1 to G6, in the tie order of code-graphs
@@ -157,39 +164,48 @@ name = "dfg-per_type-2"
 model = "hetero-gnn"
 inputs = ["dfg"]
 role = "candidate"
-params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "cfg-per_type-2"
 model = "hetero-gnn"
 inputs = ["cfg"]
 role = "candidate"
-params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "pdg-per_type-2"
 model = "hetero-gnn"
 inputs = ["pdg"]
 role = "candidate"
-params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "dfg-per_type-3"
 model = "hetero-gnn"
 inputs = ["dfg"]
 role = "candidate"
-params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "cfg-per_type-3"
 model = "hetero-gnn"
 inputs = ["cfg"]
 role = "candidate"
-params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
 
 [[cells]]
 name = "pdg-per_type-3"
 model = "hetero-gnn"
 inputs = ["pdg"]
 role = "candidate"
-params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+
+# ---------------------------------------------------------------- G5 with the 41 inputs, in the same trainer
+[[cells]]
+name = "cfg-per_type-2-41"
+model = "hetero-gnn"
+inputs = ["cfg"]
+role = "candidate"
+params = { feature_spec = "seniors-41", readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers", standardize_code_text = true, log_counts = true, number_path = true }
+note = "what the draft costs is measured against this one. Not to be selected"
