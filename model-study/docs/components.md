@@ -100,9 +100,13 @@ gives the rows in the slice's order.
 ## A tool
 
 A tool reads builds and runs but makes neither. It lives in `tools/<name>/`, and its `[tool]` table names the
-command, `run = ["python", "view.py"]`. The harness command that uses it writes the spec. The only tool so far is
-[graph-viewer](../tools/graph-viewer/README.md): `python -m modelstudy view` gives it an experiment's builds in
-build order, the export and PR_Risk_Main, and it writes one HTML page per PR.
+command, `run = ["python", "view.py"]`. The harness command that uses it writes the spec. There are two:
+
+- [graph-viewer](../tools/graph-viewer/README.md): `python -m modelstudy view` gives it an experiment's builds in
+  build order, the export and PR_Risk_Main, and it writes one HTML page per PR.
+- [fix-replay](../tools/fix-replay/README.md): `python -m modelstudy replay` gives it one cell's graphs and trained
+  runs, the buggy PRs they were scored on, the export, the clone and the table of later fixes. It puts the fixes onto
+  the PRs, scores them again and writes `results/fix-replay/<experiment>.<cell>/`.
 
 ## An experiment
 

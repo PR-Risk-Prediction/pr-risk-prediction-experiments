@@ -13,6 +13,9 @@
     python -m modelstudy score experiments/<file>.toml       score every run and apply the rule
     python -m modelstudy status experiments/<file>.toml      what is exported, built, trained and missing
     python -m modelstudy import-run experiments/<file>.toml <cell> --seed N --from <run folder>
+    python -m modelstudy view experiments/<file>.toml --pr N    draw a PR's graph in every version (tools/graph-viewer)
+    python -m modelstudy replay experiments/<file>.toml <cell>  put later bug fixes onto the PRs that needed them and
+                                                             score them again (tools/fix-replay)
 """
 
 from __future__ import annotations
@@ -203,6 +206,17 @@ def cmd_view(args, local: Local) -> int:
     return 0
 
 
+def cmd_replay(args, local: Local) -> int:
+    experiment = experiment_of(args, local)
+    spec = runner.replay_spec(experiment, experiment.cell(args.cell), local, args.workers, args.limit)
+    out = runner.replay(spec, local, args.stage)
+    if args.stage in (None, "report"):
+        print(f"results in {out}")
+    else:
+        print(f"the {'cases' if args.stage == 'cases' else 'scores'} are in {spec['folder']}")
+    return 0
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m modelstudy", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -249,6 +263,13 @@ def make_parser() -> argparse.ArgumentParser:
     view.add_argument("--dataset", default="prism-kafka",
                       help="without an experiment: the dataset whose export holds the code text (default prism-kafka)")
     view.add_argument("--out", default=None, help="folder for the pages (default <runs>/views/<experiment>)")
+    again = sub.add_parser("replay", help="put later bug fixes onto the PRs that needed them and score them again")
+    again.add_argument("experiment")
+    again.add_argument("cell", help="a cell of trained GNNs on graphs down to the methods")
+    again.add_argument("--stage", choices=("cases", "score", "report"),
+                       help="one stage only: cases needs the clone, score needs the runs and a GPU (default: all)")
+    again.add_argument("--workers", type=int, default=4, help="processes that make files and graphs (default 4)")
+    again.add_argument("--limit", type=int, default=None, help="a trial on this many evenly spaced PRs")
     imp = sub.add_parser("import-run", help="import one run made elsewhere as a cell's seed")
     imp.add_argument("experiment")
     imp.add_argument("cell")
@@ -260,7 +281,7 @@ def make_parser() -> argparse.ArgumentParser:
 
 COMMANDS = {"list": cmd_list, "check": cmd_check, "env": cmd_env, "exec": cmd_exec, "export": cmd_export,
             "build": cmd_build, "train": cmd_train, "run": cmd_run, "score": cmd_score, "status": cmd_status,
-            "import-run": cmd_import_run, "view": cmd_view}
+            "import-run": cmd_import_run, "view": cmd_view, "replay": cmd_replay}
 
 
 def main(argv: list[str] | None = None) -> int:

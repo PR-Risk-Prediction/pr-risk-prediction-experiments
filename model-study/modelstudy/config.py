@@ -20,7 +20,8 @@ KINDS = {folder: kind for kind, folder in FOLDERS.items()}
 MANAGERS = ("venv", "conda", "external", "current")
 ENV_KEYS = {"manager", "python", "requirements", "file", "java"}
 SECTION_KEYS = {
-    "dataset": {"repos", "db", "splits", "clone", "exporter", "max_blob_bytes"},
+    # fixes: the table of lines that a PR added and a later bug fix changed, for tools/fix-replay.
+    "dataset": {"repos", "db", "splits", "clone", "exporter", "max_blob_bytes", "fixes"},
     # feature_spec: the parts of a feature spec a builder reads ("keep", "add"), or true for a model. A component
     # that declares it takes the experiment's feature_spec without naming it in its params.
     "representation": {"build", "reads_export", "feature_spec"},

@@ -8,3 +8,4 @@ repos = ["apache/kafka"]
 db = "prism_{name}_test"
 splits = "{pr_risk_main}/study/splits/{owner}_{name}"
 clone = "{pr_risk_main}/repos/kafka_repo"
+fixes = "{pr_risk_main}/study/data/kafka_damaged_lines.csv.gz"      # study/s10_damaged_lines.py. For the fix replay

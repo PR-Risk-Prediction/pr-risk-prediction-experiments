@@ -25,12 +25,14 @@ from modelstudy import envs
 from modelstudy.config import (
     REPO,
     SPLITS,
+    STUDY,
     Cell,
     Component,
     ConfigError,
     Experiment,
     Local,
     dataset_sources,
+    fill,
     get_component,
     references,
 )
@@ -253,7 +255,7 @@ def runs_dir(experiment: Experiment, local: Local, limit: int | None = None) -> 
     return local.runs_root / (experiment.name + (f"-limit{limit}" if limit else ""))
 
 
-def even_sample(rows: list[dict], limit: int) -> list[dict]:
+def even_sample(rows: list, limit: int) -> list:
     if limit >= len(rows):
         return rows
     step = len(rows) / limit
@@ -521,6 +523,7 @@ def status(experiment: Experiment, local: Local, limit: int | None = None, echo=
 
 # --------------------------------------------------------------------------- the graph viewer
 VIEWER = "tools/graph-viewer"
+REPLAY = "tools/fix-replay"
 
 
 def graph_folder(value) -> Path | None:
@@ -585,16 +588,68 @@ def view_spec(experiment: Experiment | None, local: Local, keys: list[str], out_
 
 def view(spec: dict, local: Local, out_dir: Path) -> list[Path]:
     """Write the spec beside the pages and run the viewer in its environment. Returns the pages."""
-    tool = get_component(VIEWER, "tool")
-    problems = tool.problems()
-    if problems:
-        raise ConfigError(f"{VIEWER}: " + "; ".join(problems))
     out_dir.mkdir(parents=True, exist_ok=True)
     spec_path = out_dir / "view-spec.json"
     spec_path.write_text(json.dumps(spec, indent=2), encoding="utf-8")
+    run_tool(VIEWER, ["--spec", str(spec_path)], local, "the graph viewer")
+    return [Path(item["out"]) for item in spec["prs"]]
+
+
+def run_tool(ref: str, args: list[str], local: Local, what: str) -> None:
+    """Run a tool in its environment, from its folder. A failure names the spec to look at."""
+    tool = get_component(ref, "tool")
+    problems = tool.problems()
+    if problems:
+        raise ConfigError(f"{ref}: " + "; ".join(problems))
     launch = envs.launch(tool, local)
-    code = subprocess.run(launch.command(tool.command()) + ["--spec", str(spec_path)], cwd=tool.dir,
+    code = subprocess.run(launch.command(tool.command()) + args, cwd=tool.dir,
                           env=envs.child_env(launch.env)).returncode
     if code:
-        raise ConfigError(f"the graph viewer failed (exit code {code}); its spec is {spec_path}")
-    return [Path(item["out"]) for item in spec["prs"]]
+        raise ConfigError(f"{what} failed (exit code {code}); its spec is {args[args.index('--spec') + 1]}")
+
+
+def replay_spec(experiment: Experiment, cell: Cell, local: Local, workers: int, limit: int | None = None,
+                results: Path = STUDY / "results") -> dict:
+    """
+    What tools/fix-replay does for a cell: the buggy PRs its models are scored on, and where everything is on this
+    machine. The PRs are the validation PRs or, for an experiment that cuts the training PRs again ([split]), the
+    held-out ones. Never the dataset's own test PRs. They come from the committed predictions, so that every machine
+    replays the same ones.
+    """
+    split = "test" if experiment.split else "val"
+    scores = results / experiment.name / "predictions" / cell.name / f"seed{cell.seeds[0]}.csv"
+    if not scores.is_file():
+        raise ConfigError(f"{scores} does not exist: score the experiment first (python -m modelstudy score)")
+    prs = [row["key"] for row in read_csv(scores) if row["split"] == split and int(float(row["label"])) == 1]
+    if limit:
+        prs = even_sample(prs, limit)
+    repos = {key.partition("#")[0] for key in prs}
+    source = next((s for s in dataset_sources(experiment.dataset, local) if {s.repo} == repos), None)
+    if source is None:
+        raise ConfigError(f"a replay needs the buggy PRs of one repository, not of {sorted(repos)}")
+    settings = {**experiment.dataset.section, **local.dataset(experiment.dataset.name)}
+    if not settings.get("fixes"):
+        raise ConfigError(f"{experiment.dataset.name} names no table of later fixes ([dataset] fixes)")
+    name = f"{experiment.name}.{cell.name}"
+    folder = local.runs_root / "replays" / (f"{name}-limit{limit}" if limit else name)
+    pr_risk_main = local.path("pr_risk_main")
+    return {"kind": "fix-replay", "experiment": experiment.name, "cell": cell.name, "split": split,
+            "prs": prs, "export": str(export_dir(local, experiment.dataset)),
+            "clone": str(source.clone), "fixes": str(local.resolve(fill(settings["fixes"], local))),
+            "pr_risk_main": str(pr_risk_main) if pr_risk_main else None,
+            "graphs": str(build_dir(experiment, cell.inputs[0], local)),
+            "runs": [{"seed": seed, "folder": str(runs_dir(experiment, local) / cell.name / f"seed{seed}")}
+                     for seed in cell.seeds],
+            "workers": workers, "folder": str(folder),
+            # A trial's results stay beside its work, so they never pass for the study's.
+            "results": str(folder / "results" if limit else results / "fix-replay" / name)}
+
+
+def replay(spec: dict, local: Local, stage: str | None = None) -> Path:
+    """Write the spec into the work folder and run the replay, or one stage of it. Returns the results folder."""
+    folder = Path(spec["folder"])
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "replay-spec.json"
+    path.write_text(json.dumps(spec, indent=2), encoding="utf-8")
+    run_tool(REPLAY, ["--spec", str(path)] + (["--stage", stage] if stage else []), local, "the fix replay")
+    return Path(spec["results"])

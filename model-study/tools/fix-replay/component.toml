@@ -1,0 +1,7 @@
+description = "Puts later bug fixes onto the PRs that needed them and scores them again (python -m modelstudy replay)"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv: PyTorch, the Java parser and scipy. Name it in local.toml
+
+[tool]
+run = ["python", "replay.py"]
