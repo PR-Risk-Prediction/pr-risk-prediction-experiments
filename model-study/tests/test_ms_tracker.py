@@ -1,6 +1,7 @@
 """The experiment tracker: the plan is sound, and statuses and results come from the harness, never from the plan."""
 
 import copy
+import json
 import math
 import os
 import shutil
@@ -288,3 +289,33 @@ def test_the_draft_tab_points_at_the_right_cells():
     assert page.cells[models, 8] == 0.7 and page.cells[models + 1, 10] is None
     assert page.cells[models, 10] == (f'=IF(AND(ISNUMBER(H{models}),ISNUMBER(I{models})),I{models}-H{models},"")')
     assert f"COUNT(Results!$G$5,$H${models},$I${models})=3" in page.cells[models + 1, 12]
+
+
+def replay_summary(reacts: bool) -> dict:
+    kind = {"prs": 3, "edits": 4, "mean": -0.012, "interval": [-0.02, -0.004], "prs_falling": 0.25, "cleared": 0.0}
+    against = {"difference": 0.002, "interval": [-0.001, 0.005], "p": 0.0004, "a12": 0.54}
+    return {"cases": {"fixes": 9, "prs": 8, "prs_with_a_fix": 5, "status": {"replayed": 4}, "replayed_prs": 3},
+            "kinds": {"real": kind, "random": kind}, "against": {"random": against}, "rule": {"reacts": reacts}}
+
+
+def test_the_replay_tab_shows_what_the_tool_wrote(setup):
+    tmp, local, _ = setup
+    folder = tmp / "results" / "fix-replay" / "exp.cell"
+    folder.mkdir(parents=True)
+    (folder / "summary.json").write_text(json.dumps(replay_summary(reacts=False)), encoding="utf-8")
+    replay = {**copy.deepcopy(tracker.read_plan()["replay"]),
+              "sets": [{"run": "not-there", "name": "n"}, {"run": "exp.cell", "name": "n"}]}
+    tracker.collect({**plan_for(), "replay": replay}, local, experiments=tmp, results=tmp / "results")
+
+    page = Page()
+    page.pill = lambda row, col, value, kind: page.put(row, col, (value, kind))
+    tracker.write_replay(page, replay)
+    assert page.cells[8, 1] == "Real fixes" and page.cells[8, 5] == -0.012         # the set without results is skipped
+    assert page.cells[8, 6] == "-0.0200 to -0.0040" and page.cells[8, 9] is None   # not compared with itself
+    assert page.cells[9, 9] == 0.002 and page.cells[9, 11] == "below 0.001"
+    assert page.cells[10, 2] == ("No", "red")                                      # kinds the replay lacks take no row
+
+
+def test_a_replay_without_results_is_named():
+    plan = {**plan_for(), "replay": {"sets": [{"run": "no-such.replay", "name": "n"}]}}
+    assert "no-such.replay has no summary.json" in " ".join(tracker.plan_problems(plan))

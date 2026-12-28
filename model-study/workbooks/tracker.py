@@ -52,6 +52,10 @@ ROLE_PILL = {"Reference": "blue", "Candidate": "purple"}        # any other role
 ISSUE_STATUS = {"Fixed": "green", "Avoided": "green", "Known limit": "amber", "Counted": "blue", "Checked": "gray"}
 ISSUE_COLUMNS = [("#", 4), ("Problem", 26), ("What we saw", 46), ("What it would do to the line graphs", 38),
                  ("What we did", 50), ("Where", 24), ("Status", 13)]
+REPLAY_COLUMNS = [("Edit", 38), ("What it is", 58), ("Pull requests", 10), ("Edits", 8),
+                  ("Fall of the score (minus: it rises)", 14), ("95% interval", 19),
+                  ("Pull requests whose score falls", 14), ("Risky flags that clear", 12),
+                  ("Real fixes lower it more by", 14), ("95% interval", 19), ("p", 12), ("A12", 8)]
 # The draft's tab: its tables share these columns
 DRAFT_WIDTHS = (6, 38, 46, 10, 14, 17, 13, 13, 17, 17, 16, 16, 16, 16)
 DRAFT_RULES = ("#", "Rule", "The run that tests it", "Numbers it reads", "Status", "The rule fails if",
@@ -114,6 +118,9 @@ def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: 
         missing = {"problem", "seen", "effect", "done", "where"} - set(issue)
         if missing:
             found.append(f"issue {i}: missing {sorted(missing)}")
+    for item in (plan.get("replay") or {}).get("sets", []):
+        if not (STUDY / "results" / "fix-replay" / item["run"] / "summary.json").is_file():
+            found.append(f"replay: results/fix-replay/{item['run']} has no summary.json")
     for model in plan["models"]:
         where = f"{model['id']}:"
         if set(model) - MODEL_KEYS - {"group"}:
@@ -297,6 +304,8 @@ def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments",
         if check else None
     if plan.get("draft"):
         compare_draft(plan, results)
+    for item in (plan.get("replay") or {}).get("sets", []):
+        item["summary"] = runner.read_json(results / "fix-replay" / item["run"] / "summary.json")
     return plan
 
 
@@ -592,6 +601,9 @@ def write(plan: dict, path: Path) -> None:
     if draft:
         write_draft(Sheet(wb, draft["tab"], "purple", DRAFT_WIDTHS), plan, pills, "Results", place, val)
 
+    if plan.get("replay"):
+        write_replay(Sheet(wb, plan["replay"]["tab"], "purple", [w for _, w in REPLAY_COLUMNS]), plan["replay"])
+
     # ---------------------------------------------------------------- problems met with a tool
     issues = plan.get("issues")
     if issues:
@@ -724,6 +736,50 @@ def write_draft(s, plan: dict, pills: dict, results_tab: str, place: dict[str, i
     for i, note in enumerate(draft["models_notes"], last + 1):
         s.remark(i, 2, note)
     s.ws.freeze_panes = "C4"
+
+
+def write_replay(s, replay: dict) -> None:
+    """The replay of real fixes: a table for each set of pull requests, from the summaries the tool wrote."""
+    def interval(pair) -> str:
+        return f"{pair[0]:+.4f} to {pair[1]:+.4f}"
+
+    fall = "+0.0000;-0.0000;0.0000"
+    s.title(replay["title"], replay["note"])
+    s.remark(3, 1, replay["rule"])
+    row = 5
+    for item in replay["sets"]:
+        found = item.get("summary")
+        if not found:
+            continue
+        cases = found["cases"]
+        s.section(row, item["name"])
+        s.remark(row + 1, 1, f"{cases['fixes']} later fixes change source files of {cases['prs_with_a_fix']} of these "
+                             f"{cases['prs']} buggy pull requests. {cases['status']['replayed']} could be put on, in "
+                             f"{cases['replayed_prs']} pull requests. Most of the others conflict with their code.")
+        s.header(row + 2, [name for name, _ in REPLAY_COLUMNS])
+        s.ws.row_dimensions[row + 2].height = 44
+        row += 3
+        for kind, name, what in replay["edits"]:
+            one, other = found["kinds"].get(kind), found["against"].get(kind)
+            if not one:
+                continue
+            s.put(row, 1, name, wrap=True, bold=kind == "real")
+            s.put(row, 2, what, wrap=True)
+            p = other and ("below 0.001" if other["p"] < 0.001 else other["p"])
+            values = [(one["prs"], None), (one["edits"], None), (one["mean"], fall), (interval(one["interval"]), None),
+                      (one["prs_falling"], "0%"), (one["cleared"], "0%"),
+                      *(((other["difference"], fall), (interval(other["interval"]), None), (p, "0.000"),
+                         (other["a12"], "0.00")) if other else [(None, None)] * 4)]
+            for col, (value, fmt) in enumerate(values, 3):
+                s.put(row, col, value, fmt, center=True)
+            row += 1
+        reacts = found["rule"]["reacts"]
+        s.put(row, 1, replay["question"], bold=True)
+        s.pill(row, 2, "Yes" if reacts else "No", "green" if reacts else "red")
+        row += 2
+    for text in replay["means"]:
+        s.remark(row, 1, text)
+        row += 1
 
 
 def main() -> int:

@@ -112,6 +112,13 @@ when = ""
 where = "Team"
 status = "Waiting"
 
+[[steps]]
+name = "Replay real fixes on M4"
+gives = "A tool that puts later bug fixes onto the pull requests that needed them, builds their graphs again and scores them. M4 does not react to real fixes: see the Real-fix replay tab. So M4 is first trained on code before and after fixes, and a counterfactual method is built on it only if it then reacts."
+when = "29 Dec 2026"
+where = "Laptop and server"
+status = "Done"
+
 # ---------------------------------------------------------------------------------------------- checks
 # Small runs that answered a question along the way. Their numbers are read from runs/<run>/scores/summary.json.
 [[checks]]
@@ -798,6 +805,33 @@ status = "Waiting"
 # ---------------------------------------------------------------------------------------------- problems with tools
 # Drawn as a tab of its own. Status: Fixed, Avoided (a pass or path not used), Known limit (kept and written down),
 # Counted (measured in every build), Checked (looked for, not found).
+# Every number of this tab is read from results/fix-replay/<run>/summary.json, which the replay tool writes.
+[replay]
+tab = "Real-fix replay"
+title = "Does M4's score fall when the code is really fixed?"
+note = "A counterfactual says: change this code and the risk falls. That only helps if the score falls when a bug is really fixed. So later bug fixes were put onto the pull requests that needed them, and M4 scored them again."
+question = "Does M4 react to real fixes?"
+rule = "The rule, fixed before the first run: the score falls for real fixes (95% interval above 0), and by more than for random edits of the same size (p below 0.05, and A12 at least 0.56). A12 is the chance that a real fix lowers the score more than the other edit does. 0.5 means no difference."
+edits = [
+    ["real", "Real fixes", "A later commit that fixed a bug in lines the pull request had added, put onto its version of the code."],
+    ["random", "Random edits of the same size", "As many lines added and removed in the same files, at random places. Up to five for each fix."],
+    ["ordinary", "Ordinary later commits", "Later changes to the same files that fixed no bug and are about as big. Up to five for each fix."],
+    ["undo", "The pull request's own change taken back", "A control: where the fix touches it, the change is undone. This should lower the score."],
+]
+means = [
+    "An example: the fix to pull request 10652 adds a missing check for null. The score is 0.734 before and after it.",
+    "The fix is in what M4 reads, but M4 does not use it. Blanking the text of every method hardly moves a score.",
+    "What follows: M4 is first trained on code before and after real fixes, and this test is run again.",
+]
+
+[[replay.sets]]
+run = "draft-fix.draft"
+name = "1. Held-out training pull requests, ten models. This set decides"
+
+[[replay.sets]]
+run = "draft-methods.methods-per_type-3"
+name = "2. Validation pull requests, the three final models. A check"
+
 [issues]
 tab = "Joern problems"
 title = "Joern: the problems we met and what we did"

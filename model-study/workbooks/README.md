@@ -26,6 +26,8 @@ pull. Upload the same file to the shared Google Sheet. The tabs:
   and the test columns for the final test;
 - **Draft features**: what the draft feature list keeps, the runs that test its rules with their limits, the further
   tests made inside the training PRs, and the models once more with the draft, beside their scores with the 41 inputs;
+- **Real-fix replay**: whether M4's score falls when later bug fixes are put onto the pull requests, read from
+  `results/fix-replay/`;
 - **Joern problems**: what went wrong with Joern and what was done.
 
 **Where its content comes from.** A model's name, description and notes come from `experiments.toml`. As soon as its
