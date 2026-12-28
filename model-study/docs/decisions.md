@@ -112,7 +112,7 @@ The rest was looked at after the results. It does not change what decision 35 sa
 - **It is not only the draft.** On validation, an equal mix with logistic regression on the 41 inputs raises every GNN of
   Phases 4 to 6, by 0.003 to 0.023 (the CFG with 2 layers from 0.781 to 0.791). Part of that is what averaging two
   different models often gives: XGBoost gains 0.004.
-- **One likely cause.** The counts of the PR node enter on their raw scale, while those of commits and files are put on a
+- **One likely cause** (the main one was found later, see "Every model with the settled list")**.** The counts of the PR node enter on their raw scale, while those of commits and files are put on a
   log scale when the graphs are built. On raw counts, logistic regression falls from 0.782 to 0.742 here, and from 0.739
   to 0.699 on validation. It cannot be the only cause, because the commit and file counts get little weight too.
 
@@ -220,8 +220,96 @@ The rest was looked at after the results. It decides nothing.
   the GNN also reads the method numbers, which logistic regression does not have.
 
 **What these runs do not show.** They compare parts of the list. What the draft costs as a whole against the 41 inputs, in
-the new trainer, is still to be measured: M4 and the CFG with 2 layers are trained with both lists next. And the 923 PRs
+the new trainer, is measured below, where M4 and the CFG with 2 layers are trained with both lists. And the 923 PRs
 are training PRs that were already looked at when the gap was found. The validation PRs check it again.
+
+### Every model with the settled list
+
+Added after `draft-files`, `draft-methods` and `draft-graphs` were scored. Validation ROC-AUC, the mean of three seeds.
+The first column of scores is the same model as Phases 4 to 6 trained it.
+
+| Model | 41 inputs, old trainer | Draft, new trainer |
+|---|---|---|
+| R2, R3: logistic regression, XGBoost | 0.766, 0.762 | 0.758, 0.748 |
+| S1, S2: file diffs at 128 tokens, PR node only and every node type | 0.767, 0.767 | 0.754, 0.782 |
+| S3, S4: the same at 512 tokens | 0.772, 0.771 | 0.768, 0.782 |
+| M1, M2: method diffs, PR node only, 3 and 4 layers | 0.773, 0.771 | 0.770, 0.770 |
+| M3, M4: method diffs, every node type, 2 and 3 layers | 0.768, 0.779 | 0.773, 0.779 |
+| G1, G2: program dependence graph, 2 and 3 layers | 0.756, 0.775 | 0.780, 0.773 |
+| G3, G4: data flow graph, 2 and 3 layers | 0.768, 0.761 | 0.776, 0.772 |
+| G5, G6: control flow graph, 2 and 3 layers | 0.781, 0.779 | 0.774, 0.770 |
+
+- **No model passes.** S2 and S4 come closest, 0.016 above logistic regression on the 41 inputs (S4: -0.014 to +0.047).
+- **The draft costs nothing, so it also stands as a whole.** In the new trainer, M4 scores 0.779 with it and 0.758 with
+  the 41 inputs (+0.021, -0.005 to +0.046). The control flow graph with 2 layers scores 0.774 and 0.761 (+0.013, -0.013
+  to +0.038).
+- **Methods and lines add nothing to the file diffs.** The best method model ends 0.003 below S4 (-0.029 to +0.022), and
+  so does the best code graph (-0.026 to +0.020). With the 41 inputs, the best of each ended 0.008 and 0.010 above S4,
+  which could be chance too.
+- **With this list, every node type should be read.** S2 ends 0.027 above S1 (+0.001 to +0.054), S4 0.015 above S3
+  (-0.007 to +0.036).
+
+The rest was looked at after the results. In the trained models, one part at a time was blanked out:
+
+| What it adds to ROC-AUC, on average | Draft, new trainer | 41 inputs, old trainer (G1 to G6) |
+|---|---|---|
+| Text of the file diffs, in the models with methods | 0.018 to 0.030 | 0.045 |
+| Text of the method diffs | 0.000 | 0.002 |
+| Text of the lines | 0.000 to 0.002 | 0.014 (-0.003 to +0.031) |
+| Method nodes as a whole | | 0.000 (-0.005 to +0.006) |
+| Line nodes as a whole | 0.000 to 0.002 | 0.019 (-0.005 to +0.039) |
+
+- **The numbers do most of the work.** `number_path` alone scores 0.749 to 0.756 in all 14 GNNs. The GNN's own layers add
+  0.021 on average here, on PRs that also chose the epoch. On the 923 held-out training PRs they added 0.003.
+- **The training switched node types off.** Each node type enters the GNN through two input layers. When one of them has no
+  weight left above 0.001 (they start at up to 0.04 and 0.09), almost nothing gets through: the type is off. The method nodes
+  are off in 10 of the 12 runs of M1 to M4, with both layers at zero, and in 3 of the 18 runs of G1 to G6. The line nodes
+  are off in 5 of the 18. Of all 42 runs, the PR node is off in 34, the commit node in 37 and the file node in 2. The
+  numbers of all of them still reach the output through `number_path`. In Phases 4 and 6 almost every type stayed on. The
+  trained models of Phase 5 were not kept, so they could not be checked.
+- **The cause is the weight decay.** The trainer uses Adam with an L2 penalty of 5e-4. Adam scales every step, so a
+  weight that hardly lowers the loss is pulled to zero about as fast as a useful one is learned. Once both layers are
+  zero, the node type cannot come back. The effect is known: [Mehta et al. (CVPR 2019)](https://arxiv.org/abs/1811.12495)
+  show it for Adam with this penalty, and [Loshchilov and Hutter (ICLR 2019)](https://arxiv.org/abs/1711.05101) explain
+  how the penalty differs from real weight decay.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 40 | The weight decay of the GNN trainer | It stays at 5e-4 | None, or 1e-5 | Without it every node type stays on, but the score does not rise on the PRs the design is chosen on (decision 37, and the first three rows below) | `weight_decay` in a cell's `params` |
+
+M4 with the draft on the oldest 2,153 training PRs, cut as for decision 37. ROC-AUC on 646 PRs, the mean of three seeds and
+their standard deviation. The last two columns come from blanking a part out inside the GNN's own layers.
+
+| Options of decision 36 | Weight decay | ROC-AUC | What the numbers add there | Without the method nodes |
+|---|---|---|---|---|
+| Both, as in the models above | 5e-4 | 0.735 ± 0.008 | 0.001 | 0.733 |
+| Both | 1e-5 | 0.721 ± 0.010 | 0.001 | 0.733 |
+| Both | none | 0.714 ± 0.027 | 0.007 | 0.740 |
+| Neither: the old trainer | 5e-4 | 0.649 ± 0.016 | 0.003 | 0.584 |
+| Neither | none | 0.670 ± 0.017 | 0.040 | 0.659 |
+| `log_counts` only | none | 0.660 ± 0.005 | 0.052 | 0.670 |
+| Logistic regression on the draft's 18 inputs | | 0.730 | | |
+
+- **Keeping the method nodes on does not help.** With both options and no decay, the model scores higher without them:
+  what they learn from the older PRs does not hold for the newer ones.
+- **The trial shows no gain, but it does not prove a loss.** With three seeds, a difference of 0.02 can be chance (none
+  against 5e-4 with both options: -0.021, -0.063 to +0.021).
+- **`number_path` was needed either way.** Without the decay the old trainer does read its numbers, but it still ends far
+  below the version with the direct path (0.670 against 0.735).
+
+**What this corrects above.**
+
+- What kept the GNN of `draft-rules` and `draft-repeat` from reading its numbers was mainly the weight decay, not the raw
+  scale of the PR's counts: in the trial, `log_counts` adds nothing once the decay is off. In `draft-repeat` the PR node
+  was off in 7 of the draft's 10 runs, and in none of the runs with the author and the timing back.
+- `wording-back` in `draft-list` reads the wording's text at the PR and commit nodes, which were off in 5 and 4 of its 10
+  runs. In the 5 runs with both on it scores 0.797, against the draft's 0.790. That is less than 0.02, so the rule holds.
+- Decision 12 has the same cause. In the 12 runs on raw embeddings, the largest weight on CodeBERT's 768 columns of the file
+  nodes shrank to between 0.000 and 0.018. In the 12 runs on standardised ones it is 0.047 to 0.067.
+
+**What follows.** On Kafka, with about 3,000 training PRs, a finer graph of the same code does not improve the prediction.
+More training PRs (the six repositories), or training on the lines that later fixes changed, still could. The next step is
+the one under "The limits, fixed before the first run": the team picks a model, and real fixes are replayed on it.
 
 ### What simple models say (training PRs only)
 
@@ -409,7 +497,8 @@ An exploratory probe on config E's design (Kafka, PR node only, validation, `run
 | each column standardised | 3 | 0.765 | 8.6% |
 | logistic regression on the 41 inputs | 1 | 0.766 | |
 
-The raw model ignored the code at kept epochs 1, 4 and 7, so short training is not the reason. The gain in ROC-AUC is
+The raw model ignored the code at kept epochs 1, 4 and 7, so short training is not the reason. The reason was found later:
+the weight decay ("Every model with the settled list"). The gain in ROC-AUC is
 0.011 with a 95% interval from -0.003 to 0.026, so it is not established. S1 repeats the probe's third row, so its
 result is not new evidence on its own.
 
