@@ -73,7 +73,7 @@ and methods).
 | [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
 | [tools/](tools/) | [graph-viewer](tools/graph-viewer/README.md): a PR's graph in every version an experiment builds, as an HTML page. [How to use it](tools/graph-viewer/HOW_TO_USE.md) |
 | [results/](results/) | the scores of finished experiments. Committed, so every machine has them |
-| [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `draft-rules`, `draft-files`, `draft-methods`, `draft-graphs`, `prrisk-references`, `gnn-smoke`, `_template` |
+| [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `draft-rules`, `draft-repeat`, `draft-files`, `draft-methods`, `draft-graphs`, `prrisk-references`, `gnn-smoke`, `_template` |
 | [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md), [decisions](docs/decisions.md), the [code representations report](docs/representations-report/README.md) |
 | [tests/](tests/) | run with `python -m pytest` from the repository root |
 | `data/`, `runs/` | exports, builds and runs. Not committed |
@@ -122,4 +122,6 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | method nodes ([code-methods](experiments/code-methods.toml)) | done: no candidate passes. The best, M4, reaches 0.779 on validation ([results](results/code-methods/summary.md)) |
 | graph viewer ([tools/graph-viewer](tools/graph-viewer/README.md)) | done: `python -m modelstudy view <experiment> --pr <n>` draws every version of a PR |
 | PDG, DFG and CFG ([code-graphs](experiments/code-graphs.toml)) | done: no candidate passes. The best, the CFG with 2 layers, reaches 0.781 on validation ([results](results/code-graphs/summary.md), [decisions](docs/decisions.md), 14 to 23) |
-| draft feature list ([draft-1](features/specs/draft-1.toml)) | ready to run, on the department server, where the graphs are. In this order, each scored before the next: [draft-rules](experiments/draft-rules.toml), [draft-files](experiments/draft-files.toml), [draft-methods](experiments/draft-methods.toml), [draft-graphs](experiments/draft-graphs.toml) ([decisions](docs/decisions.md), 28 to 33) |
+| draft feature list ([draft-1](features/specs/draft-1.toml)) | its rules are tested ([results](results/draft-rules/summary.md), [decisions](docs/decisions.md), 28 to 33): the wording and the repeats stay out, and leaving out the author and the timing costs 0.027 |
+| the close call ([draft-repeat](experiments/draft-repeat.toml)) | ready to run, on the department server, where the graphs are: the author and the timing apart, on training PRs only (decisions 34 and 35) |
+| every model with the settled list | waits for the close call. In this order, each scored before the next: [draft-files](experiments/draft-files.toml), [draft-methods](experiments/draft-methods.toml), [draft-graphs](experiments/draft-graphs.toml) |

@@ -52,12 +52,14 @@ ROLE_PILL = {"Reference": "blue", "Candidate": "purple"}        # any other role
 ISSUE_STATUS = {"Fixed": "green", "Avoided": "green", "Known limit": "amber", "Counted": "blue", "Checked": "gray"}
 ISSUE_COLUMNS = [("#", 4), ("Problem", 26), ("What we saw", 46), ("What it would do to the line graphs", 38),
                  ("What we did", 50), ("Where", 24), ("Status", 13)]
-# The draft's tab: three tables over the same columns
+# The draft's tab: its tables share these columns
 DRAFT_WIDTHS = (6, 38, 46, 10, 14, 17, 13, 13, 17, 17, 16, 16, 16)
 DRAFT_RULES = ("#", "Rule", "The run that tests it", "Numbers it reads", "Status", "The rule fails if",
                "Validation ROC-AUC", "Change from the draft", "95% interval of the change", "Does the rule hold?",
                "Decisions that change without the code text", "Same change in logistic regression",
                "Same change in boosted trees")
+DRAFT_REPEAT = (*DRAFT_RULES[:6], "Held-out ROC-AUC", *DRAFT_RULES[7:11],
+                "Change with the ten models averaged")
 DRAFT_MODELS = ("ID", "Model", "Code it reads", "Layers", "Status", "Reads from", "ROC-AUC with the 41 inputs",
                 "ROC-AUC with the draft", "Change", "95% interval of the change", "Gain over the best reference",
                 "Beats every reference by 0.02", "Decisions that change without the code text")
@@ -86,9 +88,10 @@ def read_plan(path: Path = HERE / "experiments.toml") -> dict:
 
 
 def draft_rows(plan: dict) -> list[dict]:
-    """The rows of the draft's tab that are runs: those that test its rules, then the models trained again."""
+    """The rows of the draft's tab that are runs: those that test its rules, the close call once more, then the models
+    trained again."""
     draft = plan.get("draft") or {}
-    return [*draft.get("rules", []), *draft.get("models", [])]
+    return [*draft.get("rules", []), *draft.get("repeat", []), *draft.get("models", [])]
 
 
 def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: Local | None = None) -> list[str]:
@@ -129,7 +132,7 @@ def draft_problems(draft: dict, ids: list[str], experiments: Path, local: Local 
         kept, left = spec.get(item["type"], "all"), [n for _, names in item["left_out"] for n in names]
         if kept != "all" and (len(kept) + len(left) != item["of"] or set(kept) & set(left)):
             found.append(f"draft, {item['node']}: keeps {len(kept)} and leaves out {len(left)} of {item['of']}")
-    for row in (*draft["rules"], *draft["models"]):
+    for row in draft_rows({"draft": draft}):
         where, path = f"draft, {row.get('id') or row['rule']}:", experiments / f"{row.get('experiment')}.toml"
         if row["status"] not in STATUS:
             found.append(f"{where} unknown status {row['status']!r}")
@@ -231,14 +234,19 @@ def kept_summary(name: str, experiment: Experiment | None = None, cell: str | No
 
 
 def results_of(summary: dict, cell: str) -> dict | None:
-    """One cell's numbers: means over seeds, and the share of decisions that change without the code text."""
+    """One cell's numbers: means over seeds, and the share of decisions that change without the code text. They are on
+    validation, or on the held-out part of an experiment that cuts the training PRs again."""
     item = summary["cells"].get(cell)
     if item is None:
         return None
-    checks = [c["flips"] / c["n"] for c in item["code_check"].values()]
-    found = {"seeds": len(item["seeds"]), "val": item["val"]["roc_auc"]["mean"],
-             "val_sd": item["val"]["roc_auc"]["sd"] if len(item["seeds"]) > 1 else None,
+    checks, on = [c["flips"] / c["n"] for c in item["code_check"].values()], item[scoring.judged(summary)]["roc_auc"]
+    found = {"seeds": len(item["seeds"]), "val": on["mean"], "val_sd": on["sd"] if len(item["seeds"]) > 1 else None,
              "code_flips": sum(checks) / len(checks) if checks else None}
+    for pair, change in (summary.get("paired") or {}).items() if summary.get("split") else ():
+        name, reference = pair.split(" - ")
+        if name == cell:                                        # one reference: the draft
+            found["interval"] = change["interval"]
+            found["averaged"] = summary["averaged"][cell] - summary["averaged"][reference]
     if summary["phase"] == "test":
         low, high = (summary.get("intervals") or {}).get(cell) or (None, None)
         found.update({"test": item["test"]["roc_auc"]["mean"], "low": low, "high": high,
@@ -306,7 +314,7 @@ def compare_draft(plan: dict, results: Path) -> None:
     for row in draft["rules"]:
         if row.get("model"):                                    # a model of the plan as it is, already scored there
             row.update({k: by_id[row["model"]].get(k) for k in ("experiment", "cell", "status", "results")})
-    scored = {(m["experiment"], m["cell"]): m["results"] for m in (*plan["models"], *draft_rows(plan))
+    scored = {(m["experiment"], m["cell"]): m["results"] for m in (*plan["models"], *draft["rules"], *draft["models"])
               if m.get("results")}
 
     def spread(r: dict) -> float:
@@ -331,6 +339,9 @@ def compare_draft(plan: dict, results: Path) -> None:
                          for kind in ("logistic regression", "boosted trees")]
     for row in draft["models"]:
         row["interval"] = interval(row, by_id[row["id"]])
+    for row in draft.get("repeat", []):                         # scored on other pull requests: the scorer's interval
+        low, high = (row.get("results") or {}).get("interval") or (None, None)
+        row["interval"] = f"{low:+.3f} to {high:+.3f}" if low is not None else None
 
 
 def numbers_of(spec: str, keeps: list[dict]) -> int:
@@ -355,10 +366,12 @@ def column(columns: list[tuple[str, int]], name: str) -> int:
     return [c[0] for c in columns].index(name) + 1
 
 
-def draft_places(draft: dict) -> tuple[int, int, int]:
-    """The first row of each of the draft tab's tables: what it keeps, the rules, the models."""
+def draft_places(draft: dict) -> tuple[int, int, int, int]:
+    """The first row of each of the draft tab's tables: what it keeps, the rules, the close call once more (if the plan
+    has one), the models."""
     rules = 6 + len(draft["keeps"]) + 4
-    return 6, rules, rules + len(draft["rules"]) + 5
+    repeat = rules + len(draft["rules"]) + 5
+    return 6, rules, repeat, repeat + (len(draft["repeat"]) + 5 if draft.get("repeat") else 0)
 
 
 def write(plan: dict, path: Path) -> None:
@@ -391,12 +404,14 @@ def write(plan: dict, path: Path) -> None:
     counted = [(group["name"], group["question"], None) for group in plan["groups"]]
     draft = plan.get("draft")
     if draft:
-        _, rules, models = draft_places(draft)
+        _, rules, repeat, models = draft_places(draft)
         counted += [(f"{draft['tab']}: {name}", question, f"'{draft['tab']}'!$E${start}:$E${start + len(rows) - 1}")
                     for name, question, start, rows in (
                         ("the rules", "Do the rules behind the draft feature list hold?", rules, draft["rules"]),
+                        ("the close call", "Is the gain from the author and the timing real, and which half brings it?",
+                         repeat, draft.get("repeat", [])),
                         ("every model", "Do the answers stay the same when the models read the draft instead of the "
-                                        "41 inputs?", models, draft["models"]))]
+                                        "41 inputs?", models, draft["models"])) if rows]
     for name, question, cells in counted:
         def count(word: str | None = None, cell: str = f"$B{row}", cells: str | None = cells) -> str:
             if cells:                                           # the draft's tab: the status cells of one table
@@ -410,8 +425,8 @@ def write(plan: dict, path: Path) -> None:
         s.put(row, 5, f"={count('Done')}", center=True)
         s.put(row, 6, f'=IF({count("Done")}={count()},"Done",IF({count("Failed")}>0,"Failed",'
                       f'IF({count("Running")}+{count("Building")}>0,"Running",'
-                      f'IF({count("Ready to run")}+{count("Done")}>0,"Ready to run",'
-                      f'IF({count("Waiting")}={count()},"Waiting","Planned")))))', center=True)
+                      f'IF({count("Ready to run")}>0,"Ready to run",IF({count("Waiting")}>0,"Waiting",'
+                      f'IF({count("Done")}>0,"Ready to run","Planned"))))))', center=True)
         row += 1
     s.live_pills(6, first, row - 1, pills, dropdown=False)
 
@@ -564,7 +579,7 @@ def write(plan: dict, path: Path) -> None:
 def write_draft(s, plan: dict, pills: dict, results_tab: str, place: dict[str, int], val: str) -> None:
     """The draft's tab. `place` has each model's row in the results tab, and `val` is its validation ROC-AUC column."""
     draft, by_id = plan["draft"], {m["id"]: m for m in plan["models"]}
-    first_kept, first_rule, first_model = draft_places(draft)
+    first_kept, first_rule, first_repeat, first_model = draft_places(draft)
     signed, last_col = "+0.000;-0.000;0.000", len(DRAFT_WIDTHS)
     s.title(draft["title"], draft["note"])
 
@@ -593,36 +608,46 @@ def write_draft(s, plan: dict, pills: dict, results_tab: str, place: dict[str, i
     s.remark(first_kept + len(draft["keeps"]), 2, draft["beside"])
 
     # ------------------------------------------------ do the rules hold?
-    s.section(first_rule - 2, "Do the rules hold? Tested on M4 (method nodes, every node type, 3 layers)", col=2)
-    s.header(first_rule - 1, DRAFT_RULES)
-    s.ws.row_dimensions[first_rule - 1].height = 58
-    base = f"$G${first_rule}"
-    for i, row in enumerate(draft["rules"], first_rule):
-        r, limit = row.get("results") or {}, row.get("limit")
-        s.put(i, 1, i - first_rule or None, center=True)
-        s.put(i, 2, row["rule"], bold=True, wrap=True)
-        s.put(i, 3, row["run"], wrap=True)
-        s.put(i, 4, numbers_of(row["spec"], draft["keeps"]), center=True)
-        s.put(i, 5, row["status"], center=True)
-        s.put(i, 6, row.get("fails"), center=True)
-        s.put(i, 7, r.get("val"), "0.000", center=True)
-        change = verdict = None
-        if limit is not None:
-            change = f'=IF(AND(ISNUMBER(G{i}),ISNUMBER({base})),G{i}-{base},"")'
-            verdict = (f'=IF(ISNUMBER(H{i}),IF(H{i}{">" if limit < 0 else ">="}{limit},'
-                       f'IF(H{i}<{limit + CLOSE:.2f},"Fails, but close","Fails"),'
-                       f'IF(H{i}>{limit - CLOSE:.2f},"Holds, but close","Holds")),"")')
-        s.put(i, 8, change, signed, center=True)
-        s.put(i, 9, row.get("interval"), center=True)
-        s.put(i, 10, verdict, center=True)
-        s.put(i, 11, r.get("code_flips"), "0.0%", center=True)
-        for j, value in enumerate(row.get("simple") or [None, None], 12):
-            s.put(i, j, value, signed, center=True)
-    last = first_rule + len(draft["rules"]) - 1
-    s.live_pills(5, first_rule, last, pills)
-    s.live_pills(10, first_rule, last, VERDICTS, dropdown=False)
-    s.remark(last + 1, 2, draft["rules_note"])
-    s.remark(last + 2, 2, draft["simple_note"])
+    def tested(first: int, title: str, header: tuple, rows: list[dict], notes: tuple, last_word: bool) -> None:
+        """A table of runs, each compared with the draft in its first row. A close call is named unless this table has
+        the last word on it."""
+        s.section(first - 2, title, col=2)
+        s.header(first - 1, header)
+        s.ws.row_dimensions[first - 1].height = 58
+        base, last = f"$G${first}", first + len(rows) - 1
+        for i, row in enumerate(rows, first):
+            r, limit = row.get("results") or {}, row.get("limit")
+            s.put(i, 1, i - first or None, center=True)
+            s.put(i, 2, row["rule"], bold=True, wrap=True)
+            s.put(i, 3, row["run"], wrap=True)
+            s.put(i, 4, numbers_of(row["spec"], draft["keeps"]), center=True)
+            s.put(i, 5, row["status"], center=True)
+            s.put(i, 6, row.get("fails"), center=True)
+            s.put(i, 7, r.get("val"), "0.000", center=True)
+            change = verdict = None
+            if limit is not None:
+                change = f'=IF(AND(ISNUMBER(G{i}),ISNUMBER({base})),G{i}-{base},"")'
+                fails, holds = '"Fails"', '"Holds"'
+                if not last_word:
+                    fails = f'IF(H{i}<{limit + CLOSE:.2f},"Fails, but close","Fails")'
+                    holds = f'IF(H{i}>{limit - CLOSE:.2f},"Holds, but close","Holds")'
+                verdict = f'=IF(ISNUMBER(H{i}),IF(H{i}{">" if limit < 0 else ">="}{limit},{fails},{holds}),"")'
+            s.put(i, 8, change, signed, center=True)
+            s.put(i, 9, row.get("interval"), center=True)
+            s.put(i, 10, verdict, center=True)
+            s.put(i, 11, r.get("code_flips"), "0.0%", center=True)
+            for j, value in enumerate([r.get("averaged")] if last_word else row.get("simple") or [None, None], 12):
+                s.put(i, j, value, signed, center=True)
+        s.live_pills(5, first, last, pills)
+        s.live_pills(10, first, last, VERDICTS, dropdown=False)
+        for i, note in enumerate(notes, last + 1):
+            s.remark(i, 2, note)
+
+    tested(first_rule, "Do the rules hold? Tested on M4 (method nodes, every node type, 3 layers)", DRAFT_RULES,
+           draft["rules"], (draft["rules_note"], draft["simple_note"]), last_word=False)
+    if draft.get("repeat"):
+        tested(first_repeat, draft["repeat_title"], DRAFT_REPEAT, draft["repeat"], draft["repeat_notes"],
+               last_word=True)
 
     # ------------------------------------------------ every model again
     s.section(first_model - 2, "Every model again, with the draft", col=2)

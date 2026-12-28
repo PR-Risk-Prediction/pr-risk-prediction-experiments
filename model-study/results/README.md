@@ -23,7 +23,8 @@ role = "reference"
 ```
 
 **The test split.** The prediction files hold scores for validation and test PRs, because the harness checks both.
-Do not compute test measures from them before a model is selected ([protocol](../docs/protocol.md)).
+Do not compute test measures from them before a model is selected ([protocol](../docs/protocol.md)). An experiment with a
+`[split]`, such as `draft-repeat`, is the exception: its `test` rows are training PRs that were held out.
 
 `scale-probe` is an exploratory check, not an experiment of the plan: see its README. `draft-rules/simple-models.json`
 is not from the scorer either: [features/selection.py](../features/selection.py) writes it from the training PRs.

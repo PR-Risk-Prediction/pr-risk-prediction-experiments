@@ -24,8 +24,8 @@ pull. Upload the same file to the shared Google Sheet. The tabs:
 - **Experiments**: one row per model, with its inputs, role, seeds, machine, status and notes;
 - **Results**: validation ROC-AUC, the gain over the best reference, how many decisions change without the code text,
   and the test columns for the final test;
-- **Draft features**: what the draft feature list keeps, the runs that test its rules with their limits, and the models
-  once more with the draft, beside their scores with the 41 inputs;
+- **Draft features**: what the draft feature list keeps, the runs that test its rules with their limits, the one close
+  call repeated inside the training PRs, and the models once more with the draft, beside their scores with the 41 inputs;
 - **Joern problems**: what went wrong with Joern and what was done.
 
 **Where its content comes from.** A model's name, description and notes come from `experiments.toml`. As soon as its
@@ -37,7 +37,8 @@ read, never scored, so the tracker cannot read the test split on its own.
 **The 95% intervals in Draft features.** They are for the change between two models on the same validation PRs. They
 count which PRs are in the split (`paired_auc_variance` in [modelstudy/metrics.py](../modelstudy/metrics.py)) and the
 training seeds. Three seeds say little about one model, so the GNNs share one spread between seeds. The predictions come
-from `results/`, so an interval appears once the whole experiment has been scored.
+from `results/`, so an interval appears once the whole experiment has been scored. The repeat inside the training PRs has
+ten seeds, so each of its models uses its own spread, and its intervals come from the scorer.
 
 **Runs made on another machine.** Scoring a finished experiment copies its scores to [results/](../results/), which git
 keeps. Commit that folder there and pull it here. A model that has not run on this machine then takes its status and

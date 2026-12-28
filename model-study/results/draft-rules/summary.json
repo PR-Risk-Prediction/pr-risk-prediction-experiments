@@ -1,0 +1,459 @@
+{
+  "experiment": "draft-rules",
+  "dataset": "prism-kafka",
+  "phase": "selection",
+  "rule": {
+    "metric": "roc_auc",
+    "min_gain": 0.02,
+    "reps": 1000,
+    "bootstrap_seed": 0
+  },
+  "slice": {
+    "export": 4399,
+    "after covered by methods": 4395,
+    "by split": {
+      "train": 3076,
+      "val": 440,
+      "test": 879
+    }
+  },
+  "missing_runs": [],
+  "cells": {
+    "draft": {
+      "role": "reference",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "note": "M4 with the draft: 18 inputs and 21 method numbers",
+      "thresholds": {
+        "42": 0.5281133,
+        "43": 0.50700736,
+        "44": 0.49714936000000004
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7478332917325347,
+          "sd": 0.018166522976253697
+        },
+        "pr_auc": {
+          "mean": 0.7182199771999375,
+          "sd": 0.017733962878340906
+        },
+        "mcc": {
+          "mean": 0.39762168367363593,
+          "sd": 0.025411583909980204
+        },
+        "recall_at_20_effort": {
+          "mean": 0.6023102310231022,
+          "sd": 0.002333685746490258
+        },
+        "flag_rate": {
+          "mean": 0.5234848484848486,
+          "sd": 0.057685302487277205
+        },
+        "precision": {
+          "mean": 0.6485457635672228,
+          "sd": 0.018011279022229144
+        },
+        "recall": {
+          "mean": 0.7376237623762377,
+          "sd": 0.06505083612022121
+        },
+        "buggy_share": {
+          "mean": 0.45909090909090916,
+          "sd": 5.551115123125783e-17
+        },
+        "n": 440
+      },
+      "code_check": {
+        "42": {
+          "mean_abs_change": 0.09809956818181818,
+          "max_abs_change": 0.39703,
+          "flips": 159,
+          "n": 440
+        },
+        "43": {
+          "mean_abs_change": 0.09321586590909091,
+          "max_abs_change": 0.371342,
+          "flips": 155,
+          "n": 440
+        },
+        "44": {
+          "mean_abs_change": 0.06549764545454545,
+          "max_abs_change": 0.254448,
+          "flips": 161,
+          "n": 440
+        }
+      }
+    },
+    "wording-back": {
+      "role": "candidate",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "note": "5 numbers, and the embeddings of the PR text and commit messages",
+      "thresholds": {
+        "42": 0.5122206499999999,
+        "43": 0.46809372,
+        "44": 0.511712685
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7465124663726878,
+          "sd": 0.018886877801466685
+        },
+        "pr_auc": {
+          "mean": 0.7201928151122766,
+          "sd": 0.015885508060845082
+        },
+        "mcc": {
+          "mean": 0.38947072009262146,
+          "sd": 0.027991401359566476
+        },
+        "recall_at_20_effort": {
+          "mean": 0.6023102310231022,
+          "sd": 0.002333685746490258
+        },
+        "flag_rate": {
+          "mean": 0.5295454545454545,
+          "sd": 0.10216324105905933
+        },
+        "precision": {
+          "mean": 0.6467338320162259,
+          "sd": 0.04761016291603222
+        },
+        "recall": {
+          "mean": 0.735973597359736,
+          "sd": 0.0919365562850437
+        },
+        "buggy_share": {
+          "mean": 0.45909090909090916,
+          "sd": 5.551115123125783e-17
+        },
+        "n": 440
+      },
+      "code_check": {
+        "42": {
+          "mean_abs_change": 0.08955073181818181,
+          "max_abs_change": 0.40288599999999997,
+          "flips": 169,
+          "n": 440
+        },
+        "43": {
+          "mean_abs_change": 0.06071016590909091,
+          "max_abs_change": 0.22747099999999998,
+          "flips": 144,
+          "n": 440
+        },
+        "44": {
+          "mean_abs_change": 0.057717986363636356,
+          "max_abs_change": 0.24429900000000002,
+          "flips": 183,
+          "n": 440
+        }
+      }
+    },
+    "author-timing-back": {
+      "role": "candidate",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "note": "8 numbers and the author node, without the three counts that use later labels",
+      "thresholds": {
+        "42": 0.46569322500000004,
+        "43": 0.50312971,
+        "44": 0.56496422
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.774613805918407,
+          "sd": 0.007587943368706559
+        },
+        "pr_auc": {
+          "mean": 0.7335494584478642,
+          "sd": 0.006400264584036107
+        },
+        "mcc": {
+          "mean": 0.4340594639489736,
+          "sd": 0.010752549718064164
+        },
+        "recall_at_20_effort": {
+          "mean": 0.6023102310231022,
+          "sd": 0.002333685746490258
+        },
+        "flag_rate": {
+          "mean": 0.5553030303030303,
+          "sd": 0.12287215540894245
+        },
+        "precision": {
+          "mean": 0.6596053413390875,
+          "sd": 0.05861275902629291
+        },
+        "recall": {
+          "mean": 0.7821782178217821,
+          "sd": 0.11461224656227945
+        },
+        "buggy_share": {
+          "mean": 0.45909090909090916,
+          "sd": 5.551115123125783e-17
+        },
+        "n": 440
+      },
+      "code_check": {
+        "42": {
+          "mean_abs_change": 0.07143544318181819,
+          "max_abs_change": 0.294315,
+          "flips": 88,
+          "n": 440
+        },
+        "43": {
+          "mean_abs_change": 0.052109113636363634,
+          "max_abs_change": 0.29133000000000003,
+          "flips": 85,
+          "n": 440
+        },
+        "44": {
+          "mean_abs_change": 0.048387572727272725,
+          "max_abs_change": 0.22193799999999997,
+          "flips": 68,
+          "n": 440
+        }
+      }
+    },
+    "repeats-back": {
+      "role": "candidate",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "note": "6 inputs and 18 method numbers that repeat the others",
+      "thresholds": {
+        "42": 0.47611064999999997,
+        "43": 0.5146678800000001,
+        "44": 0.51351287
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7383136422885986,
+          "sd": 0.02014147063896056
+        },
+        "pr_auc": {
+          "mean": 0.7087369109432173,
+          "sd": 0.024984194857386635
+        },
+        "mcc": {
+          "mean": 0.3727235403700899,
+          "sd": 0.026752077579430975
+        },
+        "recall_at_20_effort": {
+          "mean": 0.6023102310231022,
+          "sd": 0.002333685746490258
+        },
+        "flag_rate": {
+          "mean": 0.49318181818181817,
+          "sd": 0.04316187737346704
+        },
+        "precision": {
+          "mean": 0.6488680871797755,
+          "sd": 0.02638269240311714
+        },
+        "recall": {
+          "mean": 0.6947194719471947,
+          "sd": 0.03484935987119284
+        },
+        "buggy_share": {
+          "mean": 0.45909090909090916,
+          "sd": 5.551115123125783e-17
+        },
+        "n": 440
+      },
+      "code_check": {
+        "42": {
+          "mean_abs_change": 0.08726546136363636,
+          "max_abs_change": 0.42066100000000006,
+          "flips": 185,
+          "n": 440
+        },
+        "43": {
+          "mean_abs_change": 0.09056895227272727,
+          "max_abs_change": 0.325507,
+          "flips": 165,
+          "n": 440
+        },
+        "44": {
+          "mean_abs_change": 0.07122255,
+          "max_abs_change": 0.254506,
+          "flips": 192,
+          "n": 440
+        }
+      }
+    },
+    "code-only": {
+      "role": "candidate",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "note": "no numbers at all: the diffs of the files and methods, and the shape of the graph",
+      "thresholds": {
+        "42": 0.60399886,
+        "43": 0.556808025,
+        "44": 0.50313352
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7433334720026625,
+          "sd": 0.024218007797521483
+        },
+        "pr_auc": {
+          "mean": 0.7163502046401958,
+          "sd": 0.018191772124362602
+        },
+        "mcc": {
+          "mean": 0.3777644155608188,
+          "sd": 0.02801967277039778
+        },
+        "recall_at_20_effort": {
+          "mean": 0.6023102310231022,
+          "sd": 0.002333685746490258
+        },
+        "flag_rate": {
+          "mean": 0.33712121212121215,
+          "sd": 0.1572877612946291
+        },
+        "precision": {
+          "mean": 0.7527824431754562,
+          "sd": 0.0970934922131215
+        },
+        "recall": {
+          "mean": 0.5198019801980198,
+          "sd": 0.1960296027051815
+        },
+        "buggy_share": {
+          "mean": 0.45909090909090916,
+          "sd": 5.551115123125783e-17
+        },
+        "n": 440
+      },
+      "code_check": {
+        "42": {
+          "mean_abs_change": 0.09980497727272727,
+          "max_abs_change": 0.39127199999999995,
+          "flips": 60,
+          "n": 440
+        },
+        "43": {
+          "mean_abs_change": 0.10379872954545455,
+          "max_abs_change": 0.38460799999999995,
+          "flips": 156,
+          "n": 440
+        },
+        "44": {
+          "mean_abs_change": 0.06697651136363636,
+          "max_abs_change": 0.227618,
+          "flips": 229,
+          "n": 440
+        }
+      }
+    },
+    "inputs-41": {
+      "role": "candidate",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "note": "M4 as it is: the 41 inputs, all 39 method numbers, the author node and the texts",
+      "thresholds": {
+        "42": 0.56098508,
+        "43": 0.62429098,
+        "44": 0.56680398
+      },
+      "val": {
+        "roc_auc": {
+          "mean": 0.7791898937792938,
+          "sd": 0.004220528092081071
+        },
+        "pr_auc": {
+          "mean": 0.7421451509664552,
+          "sd": 0.001701259896418497
+        },
+        "mcc": {
+          "mean": 0.43104245740990943,
+          "sd": 0.00480083060026759
+        },
+        "recall_at_20_effort": {
+          "mean": 0.6006600660066006,
+          "sd": 0.004667371492980516
+        },
+        "flag_rate": {
+          "mean": 0.3803030303030303,
+          "sd": 0.06071013790802781
+        },
+        "precision": {
+          "mean": 0.7363744076704926,
+          "sd": 0.033194907840362636
+        },
+        "recall": {
+          "mean": 0.6056105610561056,
+          "sd": 0.06887338862940329
+        },
+        "buggy_share": {
+          "mean": 0.45909090909090916,
+          "sd": 5.551115123125783e-17
+        },
+        "n": 440
+      },
+      "code_check": {}
+    }
+  },
+  "selection": {
+    "metric": "roc_auc",
+    "min_gain": 0.02,
+    "references": [
+      "draft"
+    ],
+    "decisions": {
+      "wording-back": {
+        "gains": {
+          "draft": -0.0013208253598469
+        },
+        "passes": false
+      },
+      "author-timing-back": {
+        "gains": {
+          "draft": 0.02678051418587235
+        },
+        "passes": true
+      },
+      "repeats-back": {
+        "gains": {
+          "draft": -0.009519649443936018
+        },
+        "passes": false
+      },
+      "code-only": {
+        "gains": {
+          "draft": -0.004499819729872123
+        },
+        "passes": false
+      },
+      "inputs-41": {
+        "gains": {
+          "draft": 0.03135660204675916
+        },
+        "passes": true
+      }
+    },
+    "selected": "inputs-41",
+    "missing_references": []
+  }
+}

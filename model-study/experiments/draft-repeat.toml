@@ -1,0 +1,76 @@
+# The close call of draft-rules, repeated on more pull requests: is the gain from the author and the timing real, and
+# which half brings it? The limit and what follows from it were fixed before the first run (docs/decisions.md, 34 and 35).
+#
+#   python -m modelstudy run   experiments/draft-repeat.toml     40 GNNs. Nothing is built again if code-methods ran here
+#   python -m modelstudy score experiments/draft-repeat.toml
+#
+# It reads training PRs only. [split] cuts them again in time order: the oldest 55% train, the next 15% choose the epoch
+# and the threshold, and the newest 30% are held out and scored. That is twice the validation set, and no epoch was
+# chosen on them. Ten seeds, because most of the doubt in draft-rules came from the seeds.
+description = "Kafka, training PRs only: the draft with the author, the timing, or both put back"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+feature_spec = "draft-1"
+
+[filter]
+covered_by = ["methods"]
+
+[split]
+train = 0.55
+val = 0.15
+
+# ---------------------------------------------------------------- the graphs, as in code-methods
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "methods"
+builder = "pr-extras"
+params = { source = "@graphs-methods" }
+
+# ---------------------------------------------------------------- the draft on M4, as in draft-rules
+[[cells]]
+name = "draft"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "reference"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+note = "M4 with the draft: 18 inputs and 21 method numbers"
+
+# ---------------------------------------------------------------- one half back, then both
+[[cells]]
+name = "author-back"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "draft-1-author", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,message_text", standardize_code_text = true }
+note = "the author node with 4 numbers: earlier PRs, their size, core contributor, first PR"
+
+[[cells]]
+name = "timing-back"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "draft-1-timing", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true }
+note = "3 numbers: how many commits, each one's place among them, and how long after the opening it was made"
+
+[[cells]]
+name = "author-timing-back"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "draft-1-author-timing", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,message_text", standardize_code_text = true }
+note = "both halves, as in draft-rules: 8 numbers and the author node"

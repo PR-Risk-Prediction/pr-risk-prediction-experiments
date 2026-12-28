@@ -38,6 +38,41 @@ All on validation ROC-AUC, means of three seeds, against M4 with the draft.
   model. If they lower its score, the counterfactual method is built on it, for the yes or no label first. If they do
   not, the model is first trained on code before and after a fix.
 
+### What the runs found
+
+Added after `draft-rules` was scored. Validation ROC-AUC, the mean of three seeds and their standard deviation. The
+interval counts two kinds of chance: which PRs are in the split, and the training seeds.
+
+| Rule | Run | ROC-AUC | Change from the draft (95%) | Verdict |
+|---|---|---|---|---|
+| | `draft` | 0.748 ± 0.018 | | |
+| Keep the numbers that are recomputed | `code-only` | 0.743 ± 0.024 | -0.004 (-0.028 to +0.019) | Fails: a model without numbers is an option |
+| Drop the wording | `wording-back` | 0.747 ± 0.019 | -0.001 (-0.025 to +0.022) | Holds: it stays out |
+| Drop the author and the timing | `author-timing-back` | 0.775 ± 0.008 | +0.027 (-0.008 to +0.061) | Fails, but close: repeated below |
+| Drop the repeats | `repeats-back` | 0.738 ± 0.020 | -0.010 (-0.034 to +0.015) | Holds: they stay out |
+| Use the draft as a whole | `inputs-41` | 0.779 ± 0.004 | +0.031 (-0.004 to +0.067) | Fails: 0.027 of it is the author and the timing |
+
+The rest was looked at after the results. It helps to understand them and decides nothing.
+
+- **About half of the draft's cost is unsteady training.** When each version's three models are averaged, the author and
+  the timing add 0.014 (-0.016 to +0.042) instead of 0.027.
+- **Without them, more flags rest on the code.** With the code text blanked out, 54% of the draft's flags go away,
+  against 22% when the author and the timing are back.
+- **They do not help between PRs of about the same size.** The draft ranks the buggy one higher in 70.5% of such pairs,
+  and in 69.5% with them back.
+- **The timing describes the review.** 58% of the training PRs have a commit made more than a day after the opening. The
+  number of commits made up to an hour after it ranks buggy PRs no better than chance (0.509), the number of later ones
+  reaches 0.684. The number of the author's earlier PRs reaches 0.526.
+
+### The close call, repeated
+
+Recorded before `draft-repeat` ran.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 34 | How the close call is repeated | On training PRs only, in time order: the oldest 55% train, the next 15% choose the epoch, and the newest 30% (923 PRs) are held out and scored. Ten seeds of four versions: the draft, the author back, the timing back, both back (`experiments/draft-repeat.toml`) | More seeds on validation; several folds | The validation PRs also choose the epoch, which flatters a version whose curve is unsteady. 923 PRs are twice as many. With ten seeds, a result should be known to about 0.02 either way instead of 0.035. The halves are apart because simple models cannot tell which one matters (0.002 to 0.003 each) | `[split]` and `seeds` of the experiment |
+| 35 | What follows from it | The limit stays 0.02. If both together gain less, both stay out and the draft stands. If they gain it, each half that gains 0.02 alone comes back, or both if neither does. Before the timing comes back, the team decides when the tool scores a PR | Decide by the interval; keep the better half | When a PR opens, its later commits do not exist. A model that has learned from finished reviews could then take every new PR for a safe one. PR_Risk_Main's `NODE_FEATURE_DESIGN.md` (section 6) keeps what is known only after the review for a second score | A new limit, recorded as a change after seeing results |
+
 ### What simple models say (training PRs only)
 
 The same parts put back, on one row per PR, five times fitted on older training PRs and scored on newer ones. The models

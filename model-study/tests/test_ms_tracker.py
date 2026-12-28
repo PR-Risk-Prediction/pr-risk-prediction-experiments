@@ -197,6 +197,33 @@ def test_the_draft_rows_carry_their_change_and_its_interval(setup):
     assert draft["models"][1]["interval"] == "+0.000 to +0.000"                 # X2 against itself
 
 
+def test_a_call_repeated_on_the_training_prs_shows_the_held_out_numbers(tmp_path):
+    def cell(held_out):
+        return {"seeds": [42, 43], "code_check": {}, "val": {"roc_auc": {"mean": 0.9, "sd": 0.0}},
+                "test": {"roc_auc": {"mean": held_out, "sd": 0.02}}}
+
+    summary = {"phase": "selection", "split": {"train": 0.55, "val": 0.15},     # as the scorer writes it
+               "cells": {"draft": cell(0.70), "back": cell(0.74)}, "averaged": {"draft": 0.72, "back": 0.73},
+               "paired": {"back - draft": {"difference": 0.04, "interval": [0.01, 0.07]}}}
+    draft, back = tracker.results_of(summary, "draft"), tracker.results_of(summary, "back")
+    assert draft["val"] == 0.70 and "interval" not in draft
+    assert back["val"] == 0.74 and back["interval"] == [0.01, 0.07] and back["averaged"] == pytest.approx(0.01)
+
+    plan = draft_plan()
+    plan["draft"].update({"repeat_title": "Again", "repeat_notes": ["a", "b"], "repeat": [
+        {"rule": "The draft", "run": "", "spec": "draft-1", "status": "Done", "results": draft},
+        {"rule": "Drop", "run": "", "spec": "draft-1", "status": "Done", "results": back, "fails": "", "limit": 0.02}]})
+    tracker.compare_draft(plan, tmp_path)
+    assert plan["draft"]["repeat"][1]["interval"] == "+0.010 to +0.070"
+    page, (_, rules, repeat, models) = Page(), tracker.draft_places(plan["draft"])
+    tracker.write_draft(page, plan, {}, "Results", {"X1": 5, "X2": 6}, "G")
+    assert rules + 3 + 5 == repeat and repeat + 2 + 5 == models                 # two notes, a gap, a title, a header
+    assert page.cells[repeat, 7] == 0.70 and page.cells[repeat + 1, 8].endswith(f'G{repeat + 1}-$G${repeat},"")')
+    assert page.cells[repeat + 1, 10] == f'=IF(ISNUMBER(H{repeat + 1}),IF(H{repeat + 1}>=0.02,"Fails","Holds"),"")'
+    assert page.cells[repeat + 1, 12] == pytest.approx(0.01)
+    assert page.cells[models, 1] == "X1"
+
+
 class Page:
     """Stands in for style.Sheet, which needs openpyxl: it remembers what is written where."""
 
@@ -212,7 +239,7 @@ class Page:
 
 def test_the_draft_tab_points_at_the_right_cells():
     plan = draft_plan()
-    page, (_, rules, models) = Page(), tracker.draft_places(plan["draft"])
+    page, (_, rules, _, models) = Page(), tracker.draft_places(plan["draft"])
     tracker.write_draft(page, plan, {}, "Results", {"X1": 5, "X2": 6}, "G")
     assert page.cells[rules, 8] is None                                        # the draft is not compared with itself
     assert page.cells[rules + 1, 8].endswith(f'G{rules + 1}-$G${rules},"")')
