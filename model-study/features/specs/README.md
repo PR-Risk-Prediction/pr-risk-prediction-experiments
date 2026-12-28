@@ -24,6 +24,6 @@ out of date; they are kept until you pass `--force`.)
 |---|---|
 | [seniors-41.toml](seniors-41.toml) | the 41 inputs of the seniors' graphs, as they are |
 | [draft-1.toml](draft-1.toml) | the draft (decisions 28 to 30): 18 of the 41 and 21 of the 39 method numbers. Its cells also drop `author` and `message_text` |
-| [draft-1-wording.toml](draft-1-wording.toml), [draft-1-author-timing.toml](draft-1-author-timing.toml), [draft-1-repeats.toml](draft-1-repeats.toml) | the draft with one part put back, for `experiments/draft-rules.toml` |
+| [draft-1-wording.toml](draft-1-wording.toml), [draft-1-author-timing.toml](draft-1-author-timing.toml), [draft-1-repeats.toml](draft-1-repeats.toml) | the draft with one part put back, for `experiments/draft-rules.toml` and `experiments/draft-list.toml` |
 | [draft-1-author.toml](draft-1-author.toml), [draft-1-timing.toml](draft-1-timing.toml) | the draft with one half of the author and timing part put back, for `experiments/draft-repeat.toml` |
-| [code-only.toml](code-only.toml) | no numbers at all, for the same experiment |
+| [code-only.toml](code-only.toml) | no numbers at all, for `draft-rules` and `draft-list` |

@@ -6,6 +6,9 @@
 #
 # Score draft-rules and draft-files first: their models are imported from results/. As in code-methods, a method model
 # must beat the file models with the same readout, here with the 41 inputs (-41) and with the draft.
+#
+# On hold until draft-list is scored (docs/decisions.md, 39). Before it runs: name the settled list below, and add
+# log_counts = true and number_path = true to the params of every GNN.
 description = "Kafka: the method-node models with the draft feature list"
 dataset = "prism-kafka"
 phase = "selection"

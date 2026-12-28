@@ -1,0 +1,82 @@
+# Which inputs come back once the GNN reads its numbers? The rules of draft-rules once more, with the trainer that
+# draft-fix tests. Until then the model gave its numbers little weight, so putting some back could show little.
+# The limits are those of draft-rules, and were fixed again before the first run (docs/decisions.md, 36 to 39).
+#
+#   python -m modelstudy run   experiments/draft-list.toml     40 GNNs. Run and score draft-fix first
+#   python -m modelstudy score experiments/draft-list.toml
+#
+# The PRs are draft-repeat's: training PRs only, cut again in time order. The newest 30% are held out and scored.
+# author-timing-back also has the number of commits the author made in the PR, as in draft-rules.
+description = "Kafka, training PRs only: one part of the inputs put back at a time, with a trainer that reads the numbers"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+feature_spec = "draft-1"
+
+[filter]
+covered_by = ["methods"]
+
+[split]
+train = 0.55
+val = 0.15
+
+# ---------------------------------------------------------------- the graphs, as in draft-repeat
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "methods"
+builder = "pr-extras"
+params = { source = "@graphs-methods" }
+
+# ---------------------------------------------------------------- the draft, trained in draft-fix
+[[imports]]
+name = "draft"
+runs = "results/draft-fix/predictions/draft/seed{seed}.csv"
+role = "reference"
+note = "M4 with the draft and both changes to the trainer"
+
+# ---------------------------------------------------------------- one part back at a time, as in draft-rules
+[[cells]]
+name = "author-timing-back"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "draft-1-author-timing", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+note = "8 numbers and the author node"
+
+[[cells]]
+name = "wording-back"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "draft-1-wording", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author", standardize_code_text = true, log_counts = true, number_path = true }
+note = "5 numbers, and the embeddings of the PR's text and the commit messages"
+
+[[cells]]
+name = "repeats-back"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "draft-1-repeats", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+note = "6 inputs and 18 method numbers"
+
+[[cells]]
+name = "code-only"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { feature_spec = "code-only", readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+note = "no numbers at all: the text of the code and the shape of the graph"

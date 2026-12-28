@@ -6,6 +6,9 @@
 # The raw models (R4 and F1 to F3) are not repeated: they do not read the code (docs/decisions.md, 12 and 32). A model
 # must beat every reference by 0.02, with the 41 inputs and with the draft, so weaker references do not lower the bar.
 # The names are those of code-512. The version with the 41 inputs ends in -41 where both appear.
+#
+# On hold until draft-list is scored (docs/decisions.md, 39). Before it runs: name the settled list below, and add
+# log_counts = true and number_path = true to the params of every GNN.
 description = "Kafka: the file-diff models and the simple models with the draft feature list"
 dataset = "prism-kafka"
 phase = "selection"

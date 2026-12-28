@@ -36,3 +36,11 @@ Existing runs (Stage 1's A and B, config E's five seeds) need no retraining: an 
 `params = { ..., standardize_code_text = true }` puts each embedding column of the code's text (file diffs, method
 diffs, code lines) on the scale of the other inputs: minus its mean, divided by its standard deviation, both from the
 training PRs. Without it the model does not use the code. The evidence is in [decisions](../../docs/decisions.md), 12.
+
+## Reading the numbers
+
+`params = { ..., log_counts = true, number_path = true }` makes the model read its numbers. The first option puts the
+PR's and the author's numbers on a log scale. The second lets every number reach the output directly, through a linear
+layer beside the GNN's own layers. Without them the GNN can score below logistic regression on the same inputs. The
+evidence is in [decisions](../../docs/decisions.md), 36 to 39, and the details are in PR_Risk_Main's
+`graph_training/README.md`.

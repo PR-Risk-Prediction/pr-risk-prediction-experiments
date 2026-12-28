@@ -121,9 +121,50 @@ numbers. It does not show that the numbers are worth nothing. And the share of f
 is unsteady: 56% for the draft and 44% with both parts back in this experiment, but anything from 0% to 100% for a single
 model. The 54% against 22% above does not show that one version rests on the code more.
 
-**Open, for the team.** The list is not settled yet. Proposed: first change the GNN so that it reads its numbers, then
-repeat this comparison with the same limit. `draft-files`, `draft-methods` and `draft-graphs` wait for it, because their
+**What follows.** The list is not settled yet. The GNN is changed first, so that it reads its numbers, and the comparison
+is repeated with the same limits (below). `draft-files`, `draft-methods` and `draft-graphs` wait for it, because their
 models have the same gap.
+
+### A trainer that reads the numbers
+
+Recorded before `draft-fix` and `draft-list` ran.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 36 | How the GNN is made to read its numbers | Two options of the trainer, used together. `log_counts`: the PR's and the author's numbers go on a log scale before they are standardised, as those of commits and files already are. `number_path`: a linear layer beside the GNN's own layers adds to the score. It reads the PR's numbers, and the mean and the largest value of each number over the PR's authors, commits, files, methods and lines | Average the GNN with logistic regression; give it that model's score as an input; fit the linear layer first, then train the rest | It stays one model, to train and to explain. The layer reads only numbers the model already has: what the list leaves out is left out there too, and so is how many commits or files there are. A number's part of the score is its weight times its value, which an explanation can read off | `log_counts` and `number_path` in a cell's `params` (PR_Risk_Main, `graph_training/README.md`) |
+| 37 | Where the design was chosen | On the oldest 2,153 training PRs. The 923 PRs that judge it were not used (table below) | Try the variants on the 923 PRs, or on validation | A design picked on the PRs that judge it looks better than it is | |
+| 38 | When the new trainer is accepted | On the 923 held-out training PRs, with ten seeds, the draft with both options scores above logistic regression on its 18 inputs (0.782). The old trainer gave 0.711. The table below says what each result means (`experiments/draft-fix.toml`) | A margin of 0.02; decide by the interval | The trainer is a tool, not a candidate of the study, so there is no margin of 0.02. A model that reads the code and the numbers should not lose to one that reads only the numbers | `min_gain` under `[rule]` |
+| 39 | What follows from it | The rules of decision 31 are tested once more with the new trainer, on the same 923 PRs, with ten seeds and the same limit of 0.02 (`experiments/draft-list.toml`). That result replaces the verdicts above and what decision 35 said. The timing still waits for when the tool scores a PR. Then `draft-files`, `draft-methods` and `draft-graphs` run with the settled list and the new trainer, and M4 and the CFG with 2 layers are trained with the 41 inputs in it too | Repeat only the author and the timing, and keep the other verdicts | Every rule was tested with a model that gave its numbers little weight, so putting some back could show little. And a draft model in the new trainer cannot be compared with a 41-input model from the old one | A new list, recorded as a change after seeing results |
+
+**What the result of `draft-fix` means.** The runs with one option only show which one does the work.
+
+| The draft with both options | What follows |
+|---|---|
+| Above logistic regression | The trainer passes, and `draft-list` settles the list |
+| Up to 0.01 below it | Close. The model reads its numbers, so `draft-list` still settles the list. But the GNN is no better than logistic regression yet, and we say so |
+| Lower | It does not pass. If one option alone passes, `draft-list` is run again with that one. If not, `draft-list` settles nothing and the team decides how to go on |
+
+**How the design was chosen.** On the oldest 2,153 training PRs, cut again in time order: 1,184 train, 323 choose the
+epoch and 646 are scored. The model is smaller than M4: file diffs only (S4), with the draft. ROC-AUC, the mean of three
+seeds and their standard deviation:
+
+| Version | ROC-AUC | Epoch kept |
+|---|---|---|
+| Trainer as it was | 0.635 ± 0.059 | 1, 1, 15 |
+| `log_counts` | 0.675 ± 0.026 | 10, 25, 23 |
+| `log_counts` and `number_path` | 0.724 ± 0.003 | 15, 19, 14 |
+| The same, with the linear layer fitted before the rest | 0.723 ± 0.017 | 20, 21, 11 |
+| Logistic regression on what `number_path` reads | 0.724 | |
+| Logistic regression on the draft's 18 inputs, as in `draft-fix` | 0.734 | |
+
+- The two options together bring the GNN level with logistic regression on the same numbers (0.724), but still 0.010
+  below the one that `draft-fix` compares it with (0.734). So it is not certain that `draft-fix` passes.
+- They also steady the training. Without `number_path`, the seeds differ by 0.05 to 0.12.
+- Fitting the linear layer first is more work and gives the same score, so it was dropped.
+- Without the options the trainer gives exactly the predictions it gave before, so earlier results still hold.
+
+**What to keep in mind.** The gap was found on the 923 PRs, so the gain of the new trainer on them may look a little better
+than it is. The validation PRs check it again when the models are repeated, and the six repositories after that.
 
 ### What simple models say (training PRs only)
 

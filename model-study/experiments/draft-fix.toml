@@ -1,0 +1,93 @@
+# Does the GNN read its numbers once the trainer is fixed? In draft-repeat every version of M4 scored below logistic
+# regression on the same inputs, because the model hardly used them. Two changes to the trainer, tried together and one
+# at a time. The limits and what follows from them were fixed before the first run (docs/decisions.md, 36 to 38).
+#
+#   python -m modelstudy run   experiments/draft-fix.toml     20 GNNs, on the graphs that draft-repeat built
+#   python -m modelstudy score experiments/draft-fix.toml     then experiments/draft-list.toml
+#
+#   log_counts    the PR's and the author's numbers go on a log scale, as those of commits, files and methods already are
+#   number_path   every number also reaches the output directly, through a linear layer beside the GNN's own layers
+#
+# The PRs are draft-repeat's: training PRs only, cut again in time order. The newest 30% are held out and scored. The
+# scorer names the best candidate, but both changes are used if they pass together (decision 38).
+description = "Kafka, training PRs only: the draft on M4 with a trainer that reads the numbers"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+feature_spec = "draft-1"
+
+[filter]
+covered_by = ["methods"]
+
+[split]
+train = 0.55
+val = 0.15
+
+[rule]
+min_gain = 0.0                  # a fixed model has to score above both references, not above them by 0.02
+
+# ---------------------------------------------------------------- the graphs, as in draft-repeat, and the table
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "methods"
+builder = "pr-extras"
+params = { source = "@graphs-methods" }
+
+[[representations]]
+name = "table-draft"
+builder = "stage1-table"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+# ---------------------------------------------------------------- what the fixed model has to beat
+[[imports]]
+name = "draft-before"
+runs = "results/draft-repeat/predictions/draft/seed{seed}.csv"
+role = "reference"
+note = "the same model from the trainer as it was"
+
+[[cells]]
+name = "lr-draft"
+model = "logreg"
+inputs = ["table-draft"]
+role = "reference"
+seeds = [42]                    # deterministic: one seed is enough
+note = "logistic regression on the draft's 18 inputs, which reads no code"
+
+# ---------------------------------------------------------------- the fix, then each change alone
+[[cells]]
+name = "draft"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+note = "both changes"
+
+[[cells]]
+name = "log-only"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+seeds = [42, 43, 44, 45, 46]    # only to see which change does the work
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true }
+
+[[cells]]
+name = "path-only"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "candidate"
+seeds = [42, 43, 44, 45, 46]
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, number_path = true }

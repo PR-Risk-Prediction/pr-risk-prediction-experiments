@@ -73,7 +73,7 @@ and methods).
 | [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
 | [tools/](tools/) | [graph-viewer](tools/graph-viewer/README.md): a PR's graph in every version an experiment builds, as an HTML page. [How to use it](tools/graph-viewer/HOW_TO_USE.md) |
 | [results/](results/) | the scores of finished experiments. Committed, so every machine has them |
-| [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `draft-rules`, `draft-repeat`, `draft-files`, `draft-methods`, `draft-graphs`, `prrisk-references`, `gnn-smoke`, `_template` |
+| [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `draft-rules`, `draft-repeat`, `draft-fix`, `draft-list`, `draft-files`, `draft-methods`, `draft-graphs`, `prrisk-references`, `gnn-smoke`, `_template` |
 | [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md), [decisions](docs/decisions.md), the [code representations report](docs/representations-report/README.md) |
 | [tests/](tests/) | run with `python -m pytest` from the repository root |
 | `data/`, `runs/` | exports, builds and runs. Not committed |
@@ -115,7 +115,7 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | changed methods (`mskit/code.py`) | agrees with S9's method nodes on 99.3% of them (200 PRs, [docs/data.md](docs/data.md)) |
 | feature inventory | done: the 134 stored fields and the 41 inputs, with suggestions and a draft by the selection method (decisions 24 to 27). The team picks from it |
 | feature specs and build chains | done: one line in an experiment changes the features of every run ([features/specs](features/specs/README.md)) |
-| GNN trainer extensions | done, in PR_Risk_Main's `main`. The draft runs also need its branch `feature/draft-input-switches`, which can leave out the author node and the PR and commit texts |
+| GNN trainer extensions | done, in PR_Risk_Main's `main`. The draft runs also need its branch `feature/draft-input-switches`, which can leave out the author node and the PR and commit texts, and can make the model read its numbers (`log_counts`, `number_path`) |
 | experiment tracker | done: [workbooks](workbooks/README.md). Scores are kept in [results](results/README.md) |
 | six-repository export and references | commands ready, run on the server |
 | 512-token window ([code-512](experiments/code-512.toml)) | done: no candidate passes. Raw code embeddings are not used, standardised ones are ([results](results/code-512/summary.md)) |
@@ -124,4 +124,6 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | PDG, DFG and CFG ([code-graphs](experiments/code-graphs.toml)) | done: no candidate passes. The best, the CFG with 2 layers, reaches 0.781 on validation ([results](results/code-graphs/summary.md), [decisions](docs/decisions.md), 14 to 23) |
 | draft feature list ([draft-1](features/specs/draft-1.toml)) | its rules are tested ([results](results/draft-rules/summary.md), [decisions](docs/decisions.md), 28 to 33): the wording and the repeats stay out, and leaving out the author and the timing costs 0.027 |
 | the close call ([draft-repeat](experiments/draft-repeat.toml)) | done ([results](results/draft-repeat/summary.md)). Both together gain 0.031 and neither does alone, so by decision 35 both come back. But the GNN gives its numbers little weight, and the gain is gone once they are read ([what the repeat found](docs/decisions.md)) |
-| every model with the settled list | waits for the team: first make the GNN read its numbers, or settle the list now. In this order, each scored before the next: [draft-files](experiments/draft-files.toml), [draft-methods](experiments/draft-methods.toml), [draft-graphs](experiments/draft-graphs.toml) |
+| a trainer that reads the numbers ([draft-fix](experiments/draft-fix.toml)) | ready to run on the server: 20 GNNs. The draft on M4 has to score above logistic regression on the same inputs ([decisions](docs/decisions.md), 36 to 38) |
+| the rules again ([draft-list](experiments/draft-list.toml)) | ready to run after it: 40 GNNs. With the new trainer, it settles the list (decision 39) |
+| every model with the settled list | waits for `draft-list`. In this order, each scored before the next: [draft-files](experiments/draft-files.toml), [draft-methods](experiments/draft-methods.toml), [draft-graphs](experiments/draft-graphs.toml) |
