@@ -83,5 +83,94 @@
   "link:file modified_by commit": 0,
   "link:file relates_to file": 0,
   "link:method part_of file": 191
+ },
+ "lines": {
+  "builds": [
+   "subset-lines",
+   "subset-lines-cfg"
+  ],
+  "fixes": 233,
+  "prs": 184,
+  "moved": {
+   "stmt:changed": 186,
+   "stmt:added": 134,
+   "stmt:modified": 168,
+   "stmt:distance_0": 186,
+   "stmt:distance_1": 145,
+   "stmt:distance_2": 138,
+   "stmt:kind_parameter": 136,
+   "stmt:kind_local": 134,
+   "stmt:kind_assignment": 150,
+   "stmt:kind_call": 173,
+   "stmt:kind_return": 114,
+   "stmt:kind_if": 137,
+   "stmt:kind_loop": 55,
+   "stmt:kind_switch": 0,
+   "stmt:kind_try": 28,
+   "stmt:kind_throw": 77,
+   "stmt:kind_jump": 25,
+   "stmt:kind_literal": 151,
+   "stmt:kind_field": 174,
+   "stmt:kind_identifier": 183,
+   "stmt:kind_other": 59,
+   "stmt:text": 218,
+   "link:stmt cdg stmt": 166,
+   "link:stmt ddg stmt": 201,
+   "link:stmt in_method method": 189,
+   "link:stmt cfg stmt": 185
+  },
+  "without_an_edit": {
+   "prs": 187,
+   "moved": {
+    "stmt:changed": 0,
+    "stmt:added": 0,
+    "stmt:modified": 0,
+    "stmt:distance_0": 0,
+    "stmt:distance_1": 16,
+    "stmt:distance_2": 25,
+    "stmt:kind_parameter": 2,
+    "stmt:kind_local": 6,
+    "stmt:kind_assignment": 6,
+    "stmt:kind_call": 10,
+    "stmt:kind_return": 2,
+    "stmt:kind_if": 1,
+    "stmt:kind_loop": 0,
+    "stmt:kind_switch": 0,
+    "stmt:kind_try": 1,
+    "stmt:kind_throw": 0,
+    "stmt:kind_jump": 0,
+    "stmt:kind_literal": 11,
+    "stmt:kind_field": 26,
+    "stmt:kind_identifier": 25,
+    "stmt:kind_other": 1,
+    "stmt:text": 21,
+    "link:stmt cdg stmt": 6,
+    "link:stmt ddg stmt": 96,
+    "link:stmt in_method method": 18,
+    "link:stmt cfg stmt": 20
+   }
+  }
+ },
+ "code_lines": {
+  "build": "code-lines-d333447537ab",
+  "hops": 2,
+  "prs": 4395,
+  "java_files": 24077,
+  "changed_lines": 830972,
+  "changed_lines_with_node": 456424,
+  "changed_lines_without_node": {
+   "comment": 111905,
+   "punctuation": 69673,
+   "blank": 87116,
+   "other": 51014,
+   "import": 51451,
+   "annotation": 3389
+  },
+  "lines": 928161,
+  "edges": {
+   "cfg": 833729,
+   "cdg": 207064,
+   "ddg": 1744621
+  }
  }
 }

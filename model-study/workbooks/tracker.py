@@ -49,6 +49,7 @@ STATUS = {                                  # word: (pill, what it means)
     "Failed": ("red", "Stopped with an error."),
 }
 ROLE_PILL = {"Reference": "blue", "Candidate": "purple"}        # any other role is gray
+LINE_PILL = {"Read": "blue", "Cut": "amber", "Kept": "green", "Left out": "gray"}
 ISSUE_STATUS = {"Fixed": "green", "Avoided": "green", "Known limit": "amber", "Counted": "blue", "Checked": "gray"}
 ISSUE_COLUMNS = [("#", 4), ("Problem", 26), ("What we saw", 46), ("What it would do to the line graphs", 38),
                  ("What we did", 50), ("Where", 24), ("Status", 13)]
@@ -60,6 +61,8 @@ REPLAY_COLUMNS = [("Edit", 38), ("What it is", 58), ("Pull requests", 10), ("Edi
 TRIAL_HEADER = ("How the model learnt", "What it fails on", "ROC-AUC", "Change", "Fall for a real fix", "95% interval",
                 "More than for a random edit, by", "p", "More than for an ordinary commit, by", "95% interval", "p",
                 "A12")
+GRAPHS_HEADER = ("Model", "What it fails on", "Pull requests", "With an ordinary commit", "Fall for a real fix",
+                 "95% interval", *TRIAL_HEADER[6:])
 # The tab of the graph's inputs: its tables share these columns
 INPUT_COLUMNS = [("Node", 14), ("Input", 27), ("What it says", 58), ("Read by", 11), ("About the code?", 11),
                  ("How a code change reaches it", 15), ("What has to change", 60), ("Real fixes that move it", 13)]
@@ -130,6 +133,9 @@ def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: 
     for item in (plan.get("replay") or {}).get("sets", []):
         if not (STUDY / "results" / "fix-replay" / item["run"] / "summary.json").is_file():
             found.append(f"replay: results/fix-replay/{item['run']} has no summary.json")
+    for run, _ in ((plan.get("replay") or {}).get("graphs") or {}).get("rows", []):
+        if not (STUDY / "results" / "fix-replay" / run / "summary.json").is_file():
+            found.append(f"replay: results/fix-replay/{run} has no summary.json")
     trial = (plan.get("replay") or {}).get("trial")
     if trial:
         name = trial["experiment"]
@@ -160,7 +166,8 @@ def input_problems(inputs: dict, keeps: list[dict], results: Path = STUDY / "res
     the draft has its words, and every number that the replay builds again was measured."""
     found, spec = [], load_feature_spec(inputs["spec"])["keep"]
     path = results / inputs["moves"]
-    measured = (runner.read_json(path) or {}).get("moved", {})
+    record = runner.read_json(path) or {}
+    measured = {**record.get("moved", {}), **record.get("lines", {}).get("moved", {})}
     if not measured:
         found.append(f"graph inputs: results/{inputs['moves']} is missing")
     for node in inputs["nodes"]:
@@ -169,7 +176,7 @@ def input_problems(inputs: dict, keeps: list[dict], results: Path = STUDY / "res
         size = next(item["of"] for item in keeps if item["type"] == node["type"])
         if len(names) != len(set(names)) or (len(names) != size if kept == "all" else set(names) != set(kept)):
             found.append(f"{where} its rows are not the inputs of {inputs['spec']}")
-        if measured and node["type"] != "stmt":
+        if measured:
             found += [f"{where} {n} was not measured" for row in node["rows"] for n in row["inputs"]
                       if f"{node['type']}:{n}" not in measured]
     found += [f"graph inputs: unknown label {row['reach']!r}"
@@ -350,6 +357,10 @@ def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments",
         plan["inputs"]["measured_on"] = runner.read_json(results / plan["inputs"]["moves"])
     for item in (plan.get("replay") or {}).get("sets", []):
         item["summary"] = runner.read_json(results / "fix-replay" / item["run"] / "summary.json")
+    graphs = (plan.get("replay") or {}).get("graphs")
+    if graphs:
+        graphs["replays"] = {run: runner.read_json(results / "fix-replay" / run / "summary.json")
+                             for run, _ in graphs["rows"]}
     trial = (plan.get("replay") or {}).get("trial")
     if trial:
         trial["scores"] = runner.read_json(results / trial["experiment"] / "summary.json")
@@ -793,11 +804,60 @@ def write_draft(s, plan: dict, pills: dict, results_tab: str, place: dict[str, i
 
 def share_moved(node_type: str, names: list[str], measured: dict | None) -> float | str:
     """The share of the real fixes that move these inputs, or its range."""
-    if not measured or any(f"{node_type}:{n}" not in measured["moved"] for n in names):
+    keys = [f"{node_type}:{n}" for n in names]
+    part = next((p for p in (measured or {}, (measured or {}).get("lines") or {})
+                 if all(key in p.get("moved", {}) for key in keys)), None)
+    if part is None:
         return "Not measured"
-    shares = [measured["moved"][f"{node_type}:{n}"] / measured["fixes"] for n in names]
+    shares = [part["moved"][key] / part["fixes"] for key in keys]
     low, high = min(shares), max(shares)
     return high if f"{low:.0%}" == f"{high:.0%}" else f"{low:.0%} to {high:.0%}"
+
+
+def write_code_graphs(s, row: int, inputs: dict) -> int:
+    """What each code graph version holds and how its lines are chosen, with the numbers of the code-lines build.
+    Returns the next free row."""
+    versions, found = inputs["code_graphs"], inputs["measured_on"]["code_lines"]
+    numbers = {node["type"]: sum(len(r["inputs"]) for r in node["rows"] if r["inputs"] != ["text"])
+               for node in inputs["nodes"]}
+    texts = sum(any(r["inputs"] == ["text"] for r in node["rows"]) for node in inputs["nodes"])
+    s.section(row, versions["title"], col=2)
+    s.remark(row + 1, 2, versions["note"])
+    s.header(row + 2, ["Version", "What joins its lines", "Numbers", "Texts", "Links between lines",
+                       "What it adds to the graph"], col=2)
+    row += 3
+    for item in versions["rows"]:
+        lines = bool(item["links"])
+        for col, (value, how) in enumerate((
+                (item["name"], {"bold": True, "wrap": True}), (item["linked"], {"wrap": True}),
+                (sum(numbers.values()) - (0 if lines else numbers["stmt"]), {"center": True}),
+                (texts - (not lines), {"center": True}),
+                (sum(found["edges"][kind] for kind in item["links"]) if lines else None,
+                 {"fmt": "#,##0", "center": True}),
+                (item["adds"], {"wrap": True})), 2):
+            s.put(row, col, value, **how)
+        row += 1
+
+    chosen = versions["lines"]
+    without = sum(found["changed_lines_without_node"].values())
+    counts = {"changed": (found["changed_lines_with_node"], found["lines"]),
+              "background": (found["lines"] - found["changed_lines_with_node"], found["lines"]),
+              "without": (without, found["changed_lines"])}
+    words = {"prs": f"{found['prs']:,}", "files": f"{found['java_files']:,}", "hops": found["hops"]}
+    s.section(row + 1, chosen["title"], col=2)
+    s.remark(row + 2, 2, chosen["note"].format(**words))
+    s.header(row + 3, ["Step", "What happens", "Lines", "Share", "Result", "Why"], col=2)
+    row += 4
+    for item in chosen["rows"]:
+        count, of = counts.get(item.get("count"), (None, None))
+        s.put(row, 2, item["step"], bold=True, wrap=True)
+        s.put(row, 3, item["what"].format(**words), wrap=True)
+        s.put(row, 4, count, "#,##0", center=True)
+        s.put(row, 5, count / of if count else None, "0%", center=True)
+        s.pill(row, 6, item["result"], LINE_PILL[item["result"]])
+        s.put(row, 7, item.get("why"), wrap=True)
+        row += 1
+    return row
 
 
 def write_inputs(s, inputs: dict, keeps: list[dict]) -> None:
@@ -832,10 +892,18 @@ def write_inputs(s, inputs: dict, keeps: list[dict]) -> None:
         s.remark(row, 2, text)
         row += 1
 
+    if (measured or {}).get("code_lines"):
+        row = write_code_graphs(s, row + 1, inputs)
+
     s.section(row + 1, "In the graph")
     row += 2
+    on_lines = (measured or {}).get("lines") or {}
+    still = on_lines.get("without_an_edit") or {"prs": 1, "moved": {}}
+    words = {"line_fixes": on_lines.get("fixes"), "line_prs": on_lines.get("prs"),
+             **{kind: f"{still['moved'].get(f'link:stmt {kind} stmt', 0) / still['prs']:.0%}"
+                for kind in ("ddg", "cdg", "cfg")}}
     for text in inputs["measured"] if measured else ():
-        s.remark(row, 1, text.format(**measured))
+        s.remark(row, 1, text.format(**measured, **words))
         row += 1
     s.header(row, [name for name, _ in INPUT_COLUMNS])
     s.ws.row_dimensions[row].height = 44
@@ -915,6 +983,8 @@ def write_replay(s, replay: dict) -> None:
         row += 2
     if (replay.get("trial") or {}).get("scores"):
         row = write_trial(s, row, replay["trial"])
+    if (replay.get("graphs") or {}).get("replays"):
+        row = write_graphs(s, row, replay["graphs"])
     for text in replay["means"]:
         s.remark(row, 1, text)
         row += 1
@@ -926,6 +996,48 @@ def between(pair) -> str:
 
 def chance(other: dict) -> float | str:
     return "below 0.001" if other["p"] < 0.001 else other["p"]
+
+
+def failed_parts(rule: dict) -> list[str]:
+    """The parts of the replay's rule that a model fails, in words."""
+    no_more = "It does not fall clearly more than for"
+    return [words for failed, words in (
+        (not rule["falls"], "A real fix does not clearly lower the score"),
+        (not rule["falls_more_than_random"], f"{no_more} random edits"),
+        (not rule["falls_more_than_ordinary"], f"{no_more} ordinary commits")) if failed]
+
+
+def beside_others(against: dict) -> list[tuple]:
+    """The last columns of a row: real fixes against random edits and against ordinary commits."""
+    random, ordinary, fall = against["random"], against["ordinary"], "+0.0000;-0.0000;0.0000"
+    return [(random["difference"], fall), (chance(random), "0.000"), (ordinary["difference"], fall),
+            (between(ordinary["interval"]), None), (chance(ordinary), "0.000"), (ordinary["a12"], "0.00")]
+
+
+def write_graphs(s, row: int, graphs: dict) -> int:
+    """The replay of every code graph, one row each. Returns the next free row."""
+    s.section(row, graphs["title"])
+    s.remark(row + 1, 1, graphs["note"])
+    s.header(row + 2, GRAPHS_HEADER)
+    s.ws.row_dimensions[row + 2].height = 44
+    row, any_passes = row + 3, False
+    for run, name in graphs["rows"]:
+        found = graphs["replays"].get(run)
+        if not found:
+            continue
+        real, fails = found["kinds"]["real"], failed_parts(found["rule"])
+        any_passes = any_passes or not fails
+        s.put(row, 1, name, wrap=True, bold=True)
+        s.put(row, 2, ". ".join(fails) + "." if fails else "Nothing", wrap=True)
+        for col, (value, fmt) in enumerate([
+                (real["prs"], None), (found["against"]["ordinary"]["prs"], None),
+                (real["mean"], "+0.0000;-0.0000;0.0000"), (between(real["interval"]), None),
+                *beside_others(found["against"])], 3):
+            s.put(row, col, value, fmt, center=True)
+        row += 1
+    s.put(row, 1, graphs["question"], bold=True)
+    s.pill(row, 2, "Yes" if any_passes else "No", "green" if any_passes else "red")
+    return row + 2
 
 
 def write_trial(s, row: int, trial: dict) -> int:
@@ -944,23 +1056,15 @@ def write_trial(s, row: int, trial: dict) -> int:
         found, scored = trial["replays"].get(cell), results_of(scores, cell)
         if not found or not scored:
             continue
-        change, rule = scored["val"] - base, found["rule"]
-        no_more = "It does not fall clearly more than for"
-        fails = [words for failed, words in (
-            (change < lowest, f"It loses more than {-lowest:.2f} ROC-AUC"),
-            (not rule["falls"], "A real fix does not clearly lower the score"),
-            (not rule["falls_more_than_random"], f"{no_more} random edits"),
-            (not rule["falls_more_than_ordinary"], f"{no_more} ordinary commits")) if failed]
+        change = scored["val"] - base
+        fails = [f"It loses more than {-lowest:.2f} ROC-AUC"] * (change < lowest) + failed_parts(found["rule"])
         any_passes = any_passes or (cell != reference and not fails)
-        real, random, ordinary = found["kinds"]["real"], found["against"]["random"], found["against"]["ordinary"]
+        real = found["kinds"]["real"]
         s.put(row, 1, name, wrap=True, bold=True)
         s.put(row, 2, ". ".join(fails) + "." if fails else "Nothing", wrap=True)
         for col, (value, fmt) in enumerate([
                 (scored["val"], "0.000"), (None if cell == reference else change, "+0.000;-0.000;0.000"),
-                (real["mean"], fall), (between(real["interval"]), None),
-                (random["difference"], fall), (chance(random), "0.000"),
-                (ordinary["difference"], fall), (between(ordinary["interval"]), None), (chance(ordinary), "0.000"),
-                (ordinary["a12"], "0.00")], 3):
+                (real["mean"], fall), (between(real["interval"]), None), *beside_others(found["against"])], 3):
             s.put(row, col, value, fmt, center=True)
         row += 1
     s.put(row, 1, trial["question"], bold=True)

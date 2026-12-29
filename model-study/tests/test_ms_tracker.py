@@ -359,6 +359,28 @@ def test_the_trial_table_says_what_each_way_of_learning_fails_on(setup):
     assert page.cells[first + 2, 2] == ("No", "red")
 
 
+def test_the_code_graph_replays_say_what_each_model_fails_on():
+    def replayed(prs, **rule):
+        side = {"prs": prs - 1, "difference": 0.02, "interval": [0.01, 0.03], "p": 0.0004, "a12": 0.6}
+        return {"kinds": {"real": {"prs": prs, "mean": 0.01, "interval": [-0.01, 0.03]}},
+                "against": {"random": side, "ordinary": {**side, "a12": 0.5}},
+                "rule": {"falls": True, "falls_more_than_random": True, "falls_more_than_ordinary": True, **rule}}
+    graphs = {"title": "t", "note": "n", "question": "q",
+              "rows": [["a", "First"], ["b", "Second"], ["c", "Not there"]],
+              "replays": {"a": replayed(9, falls=False, falls_more_than_random=False), "b": replayed(5), "c": None}}
+    page = Page()
+    page.pill = lambda row, col, value, kind: page.put(row, col, (value, kind))
+    end = tracker.write_graphs(page, 1, graphs)
+    row = [page.cells.get((4, col)) for col in range(1, 13)]
+    assert row[:5] == ["First", "A real fix does not clearly lower the score. "
+                       "It does not fall clearly more than for random edits.", 9, 8, 0.01]
+    assert row[6:9] == [0.02, "below 0.001", 0.02] and row[11] == 0.5          # against random, then ordinary
+    assert page.cells[5, 2] == "Nothing" and page.cells[6, 2] == ("Yes", "green") and end == 8
+    graphs["rows"].pop(1)
+    tracker.write_graphs(page, 1, graphs)
+    assert page.cells[5, 2] == ("No", "red")
+
+
 def test_mistakes_in_the_table_of_inputs_are_named():
     plan = copy.deepcopy(tracker.read_plan())
     inputs, keeps = plan["inputs"], plan["draft"]["keeps"]
@@ -398,14 +420,36 @@ def test_the_inputs_tab_counts_the_labels_and_shows_the_measured_shares():
              if col == 2}
     assert table["Pull request", "total_churn"] == 0.25
     assert table["Commit", "files_added, files_deleted, files_modified, files_renamed"] == "0% to 25%"
-    assert table["Line", "changed, added, modified"] == "Not measured"
+    assert table["Line", "changed"] == "Not measured"
     left = {page.cells[row, 2]: page.cells.get((row, 4)) for row, col in page.cells if col == 2}
     assert sum(left[reason] for reason in inputs["left_out"]) == 41            # with the 39 kept: all 80 numbers
 
 
+def test_the_code_graph_tables_take_their_numbers_from_the_build():
+    inputs = tracker.read_plan()["inputs"]
+    inputs["measured_on"] = {"fixes": 2, "prs": 1, "moved": {}, "lines": {"fixes": 4, "prs": 3, "moved": {
+        "stmt:kind_if": 1, "link:stmt cdg stmt": 3}}, "code_lines": {
+        "prs": 4000, "java_files": 9000, "hops": 2, "changed_lines": 100, "changed_lines_with_node": 60, "lines": 80,
+        "changed_lines_without_node": {"comment": 30, "blank": 10}, "edges": {"cdg": 5, "ddg": 7, "cfg": 11}}}
+    page = Page()
+    page.pill = lambda row, col, value, kind: page.put(row, col, value)
+    end = tracker.write_code_graphs(page, 1, inputs)
+    table = {page.cells[row, 2]: row for row, col in page.cells if col == 2}
+    numbers = {name: [page.cells[table[name], col] for col in (4, 5, 6)] for name in table}
+    assert numbers["Methods only (M1 to M4)"] == [39, 2, None] and numbers["PDG (G1, G2)"] == [60, 3, 12]
+    assert numbers["DFG (G3, G4)"][2] == 7 and numbers["CFG (G5, G6)"][2] == 11
+    assert numbers["Changed lines"] == [60, 0.75, "Kept"] and numbers["Background lines"] == [20, 0.25, "Kept"]
+    assert numbers["Lines without a statement"] == [40, 0.4, "Left out"]
+    assert "9,000 files" in page.cells[table["What Joern reads"], 3] and end == max(row for row, _ in page.cells) + 1
+    assert tracker.share_moved("stmt", ["kind_if"], inputs["measured_on"]) == 0.25
+    assert tracker.share_moved("link", ["stmt cdg stmt"], inputs["measured_on"]) == 0.75
+
+
 def test_a_replay_without_results_is_named():
     plan = {**plan_for(), "replay": {"sets": [{"run": "no-such.replay", "name": "n"}],
+                                     "graphs": {"rows": [["no-graph.replay", "G"]]},
                                      "trial": {"experiment": "no-exp", "rows": [["cell", "Name"]]}}}
     found = " ".join(tracker.plan_problems(plan))
+    assert "results/fix-replay/no-graph.replay has no summary.json" in found
     assert "no-such.replay has no summary.json" in found and "results/no-exp has no summary.json" in found
     assert "results/fix-replay/no-exp.cell has no summary.json" in found

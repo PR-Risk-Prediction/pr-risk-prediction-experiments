@@ -6,13 +6,14 @@
 # How often a real fix moves an input is measured by features/moves.py and never typed in here.
 tab = "Graph features"
 title = "What is in the graph, and what a code change can move"
-note = "Every input of every node type with the draft list (draft-1). S1 to S4 read file diffs, M1 to M4 add method nodes, and G1 to G6 add line nodes."
+note = "Every input of every node type with the draft list (draft-1). S1 to S4 read file diffs, M1 to M4 add method nodes, and the code graphs G1 to G6 add line nodes."
 spec = "draft-1"
 moves = "graph-inputs/moves.json"
 main_model = "M4"                               # the counts are for this model: every node type but the lines
 measured = [
     "Real fixes that move it: {fixes} later bug fixes were put into {prs} older training pull requests, and their graphs were built again. The number is the share of fixes that change the input on a node that was already there.",
-    "The edits stay inside the files a pull request already changes. Line nodes are not measured yet, because the replay does not build them.",
+    "The edits stay inside the files a pull request already changes. Lines and the links between them were measured on {line_fixes} fixes in {line_prs} pull requests: a flag moves when the number of lines that have it changes, a link when the number of such links does.",
+    "Joern reads a pull request beside others, and some links depend on them. Without any edit, {ddg} of the pull requests already get another number of data links, {cdg} of control links and {cfg} of order links.",
 ]
 
 [reach]                                         # label = [its colour, what it means]
@@ -20,6 +21,32 @@ measured = [
 "Indirect" = ["blue", "It is measured from the code. Edit the code and it is measured again."]
 "Whole files" = ["amber", "It says which files the pull request touches. Editing lines does not move it. Adding, removing or renaming a file does."]
 "No" = ["gray", "Editing the code does not move it."]
+
+# ------------------------------------------------------------------------------------------ the code graph versions
+# "links" are Joern's names for the line links of a version. Their numbers come from the code-lines build.
+[code_graphs]
+title = "The code graph versions"
+note = "The three versions have the same line nodes, with the same 21 numbers and the same text. Only the links between the lines differ."
+rows = [
+    { name = "Methods only (M1 to M4)", linked = "It has no line nodes.", links = [], adds = "The base of every code graph: the nodes of the pull request, its commits, files and methods" },
+    { name = "PDG (G1, G2)", linked = "Which line decides whether another one runs (cdg), and where a value set on one line is used (ddg)", links = ["cdg", "ddg"], adds = "A node for each kept line, joined to its method and to other lines by control and data" },
+    { name = "DFG (G3, G4)", linked = "Where a value set on one line is used (ddg)", links = ["ddg"], adds = "The same line nodes, joined by data only" },
+    { name = "CFG (G5, G6)", linked = "Which line can run right after another (cfg)", links = ["cfg"], adds = "The same line nodes, joined by the order in which they can run" },
+]
+
+# How the lines are chosen. {files}, {changed} and the others are filled in from the code-lines build.
+[code_graphs.lines]
+title = "Which lines are in a code graph"
+note = "In all of Kafka, {prs} pull requests. A new method is made of changed lines only, so nothing is cut from it."
+rows = [
+    { step = "What Joern reads", result = "Read", what = "The whole new version of every Java file that the pull request changes, not the diff alone: {files} files", why = "Links go through unchanged code too" },
+    { step = "First cut: methods", result = "Cut", what = "Only methods that hold a changed line are kept", why = "The rest of the file is not part of the change" },
+    { step = "Second cut: lines", result = "Cut", what = "Of these methods, the changed lines and every line within {hops} steps of one, along control flow, control or data links, in both directions", why = "Nearby code says what the change depends on. Everything further away is dropped" },
+    { step = "Changed lines", result = "Kept", what = "Lines that the pull request added or changed and that hold a statement", count = "changed" },
+    { step = "Background lines", result = "Kept", what = "Unchanged lines that the second cut leaves in", count = "background" },
+    { step = "Lines without a statement", result = "Left out", what = "Changed lines that are blank, a comment, a brace, an import or an annotation, and some that Joern gives no node", count = "without", why = "The share is of all changed lines. Their text is still in the diffs of the file and the method" },
+    { step = "Removed lines", result = "Left out", what = "Joern reads the new version only", why = "Removed code is in the diffs of the file and the method" },
+]
 
 # ------------------------------------------------------------------------------------------ the nodes
 [[nodes]]
@@ -89,9 +116,27 @@ type = "stmt"
 models = "G"
 rows = [
     { inputs = ["text"], says = "CodeBERT's embedding of the line's own text: 768 values from its first 64 tokens", reach = "Direct", how = "Any edit of the line." },
-    { inputs = ["changed", "added", "modified"], says = "Three flags: the pull request changed the line, added it as new, or put it in the place of removed lines", reach = "Indirect", how = "Changing the line, or the lines right beside it." },
-    { inputs = ["distance_0", "distance_1", "distance_2"], says = "How many steps the line is from the nearest changed line", reach = "Indirect", how = "Changing a line that this one is connected to." },
-    { inputs = ["kind_parameter", "kind_local", "kind_assignment", "kind_call", "kind_return", "kind_if", "kind_loop", "kind_switch", "kind_try", "kind_throw", "kind_jump", "kind_literal", "kind_field", "kind_identifier", "kind_other"], label = "kind_... (15 flags)", says = "What stands on the line: a call, an assignment, an if, a return and so on", reach = "Indirect", how = "Changing what the line does." },
+    { inputs = ["changed"], says = "1 if the pull request added or changed the line", reach = "Indirect", how = "Changing the line." },
+    { inputs = ["added"], says = "1 if it was added as new, in a block that only adds lines", reach = "Indirect", how = "Adding lines, or removing the old ones beside it." },
+    { inputs = ["modified"], says = "1 if it stands in the place of removed lines", reach = "Indirect", how = "Rewriting old code." },
+    { inputs = ["distance_0"], says = "1 for a changed line", reach = "Indirect", how = "Changing the line." },
+    { inputs = ["distance_1"], says = "1 for a background line one step from a changed one", reach = "Indirect", how = "Changing a line that this one is connected to." },
+    { inputs = ["distance_2"], says = "1 for a background line two steps from a changed one", reach = "Indirect", how = "Changing a line two steps away." },
+    { inputs = ["kind_parameter"], says = "1 if a parameter of the method stands on the line", reach = "Indirect", how = "Adding or removing one." },
+    { inputs = ["kind_local"], says = "1 if it declares a local variable", reach = "Indirect", how = "Adding or removing one." },
+    { inputs = ["kind_assignment"], says = "1 if it sets a value", reach = "Indirect", how = "Adding or removing one." },
+    { inputs = ["kind_call"], says = "1 if it calls a method", reach = "Indirect", how = "Adding or removing a call." },
+    { inputs = ["kind_return"], says = "1 if it returns", reach = "Indirect", how = "Adding or removing a return." },
+    { inputs = ["kind_if"], says = "1 if it holds an if or an else", reach = "Indirect", how = "Adding or removing one, for example a null check." },
+    { inputs = ["kind_loop"], says = "1 if it holds a loop", reach = "Indirect", how = "Adding or removing a loop." },
+    { inputs = ["kind_switch"], says = "1 if it holds a switch", reach = "Indirect", how = "Adding or removing a switch." },
+    { inputs = ["kind_try"], says = "1 if it opens a try block", reach = "Indirect", how = "Adding or removing one." },
+    { inputs = ["kind_throw"], says = "1 if it throws", reach = "Indirect", how = "Adding or removing a throw." },
+    { inputs = ["kind_jump"], says = "1 if it holds a break or a continue", reach = "Indirect", how = "Adding or removing one." },
+    { inputs = ["kind_literal"], says = "1 if it holds a fixed value, such as a number, a text or null", reach = "Indirect", how = "Adding or removing one." },
+    { inputs = ["kind_field"], says = "1 if it names a field or a member", reach = "Indirect", how = "Using one more or one less." },
+    { inputs = ["kind_identifier"], says = "1 if it names a variable", reach = "Indirect", how = "Using one more or one less." },
+    { inputs = ["kind_other"], says = "1 if it holds another control structure", reach = "Indirect", how = "Adding or removing one." },
 ]
 
 # ------------------------------------------------------------------------------------------ the links
@@ -110,16 +155,23 @@ reach = "Indirect"
 how = "Adding or removing lines adds or removes line nodes."
 
 [[links]]
-relation = "stmt cdg stmt, stmt ddg stmt"
-says = "PDG (G1, G2): which line decides whether another one runs, and where a value set on one line is used. DFG (G3, G4): only the second"
-models = "G"
+relation = "stmt cdg stmt"
+says = "Control: which line decides whether another one runs"
+models = "G1, G2"
 reach = "Direct"
-how = "Adding a check, a loop, a variable or a use of one."
+how = "Adding or removing a check or a loop, or moving code into one."
+
+[[links]]
+relation = "stmt ddg stmt"
+says = "Data: where a value set on one line is used"
+models = "G1 to G4"
+reach = "Direct"
+how = "Adding or removing a variable, or a use of one."
 
 [[links]]
 relation = "stmt cfg stmt"
-says = "CFG (G5, G6): which line can run right after another"
-models = "G"
+says = "Order: which line can run right after another"
+models = "G5, G6"
 reach = "Direct"
 how = "Adding, removing or reordering statements."
 
