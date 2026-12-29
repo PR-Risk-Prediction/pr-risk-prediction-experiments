@@ -15,6 +15,7 @@ sequences, anything. Each folder is one builder with a `component.toml`, a build
 | [pr-extras](pr-extras/) | a graph build with a feature spec's extra stored columns on the PR node; the last step of every graph chain | PR_Risk_Main's |
 | [fix-cases](fix-cases/) | the edited files of the buggy training PRs: with a later bug fix put in, and with other edits of its size | PR_Risk_Main's, and the clone |
 | [fix-pairs](fix-pairs/) | the graphs of those PRs before and after each edit, for a model that learns from fixes | PR_Risk_Main's |
+| [fix-lines](fix-lines/) | the same pairs with line nodes, for a model of a code graph | PR_Risk_Main's, with Joern |
 
 A build can read another one: `params = { source = "@files512" }` names a representation of the same experiment.
 The harness builds the source first, and a change in it makes a new build here. Graph builders read and write

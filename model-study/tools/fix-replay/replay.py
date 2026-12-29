@@ -6,7 +6,8 @@ Puts later bug fixes onto the PRs that needed them, and asks whether a trained m
 
     cases      makes the edited files: the fixes, and the edits they are compared with (cases.py). Needs the clone,
                unless the experiment has built them for every training PR (representations/fix-cases)
-    score      rebuilds the edited PRs and scores them with the cell's models (scoring.py). Needs a GPU and the runs
+    score      rebuilds the edited PRs and scores them with the cell's models (scoring.py). Needs a GPU and the runs.
+               Graphs with line nodes also need Java and Joern (line_nodes.py)
     report     applies the rule and writes the results (report.py)
 
 The harness writes the spec this reads. Each stage reads only what the one before it left in the work folder, so they
@@ -42,7 +43,11 @@ def main() -> None:
         elif stage == "score":
             if not os.path.isfile(os.path.join(made, "cases.jsonl.xz")):
                 raise SystemExit(f"{made} holds no cases. Run --stage cases first, or copy the folder here")
+            import line_nodes
+
             import scoring
+            if line_nodes.origin(spec["graphs"]):           # a code graph: its line nodes are made again as well
+                line_nodes.into(scoring, spec)
             info = scoring.run(spec, folder, spec["workers"])
             print(f"scored {info['cases']} graphs of {info['prs']} PRs with {info['runs']} models in "
                   f"{info['seconds']:.0f} s. {len(info['prs_left_out'])} PRs left out", flush=True)

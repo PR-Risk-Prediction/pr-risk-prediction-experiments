@@ -1,0 +1,11 @@
+description = "A fix-pairs build with line nodes: the pairs of a code graph (PDG, DFG or CFG), before and after a fix"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (PyTorch, transformers). Name it in local.toml
+java = "21"             # Joern reads the edited files. JOERN_HOME in [env_vars], as for code-lines
+
+[representation]
+build = ["python", "build.py"]
+uses = ["tools/fix-replay/cases.py", "tools/fix-replay/line_nodes.py", "representations/code-lines/lines.py",
+        "representations/code-lines/joern.py", "representations/code-lines/export.sc",
+        "representations/code-graph/build.py"]

@@ -1,0 +1,73 @@
+# Does a code graph react to a real fix where M4 does not? G1 is trained on the cut of M4's own test (draft-fix): training
+# PRs only, cut again in time order, the newest 923 held out. Then the same fixes, random edits and ordinary commits are put
+# into the same held-out PRs. What follows from each outcome was written down before the run (docs/decisions.md, 58).
+#
+#   python -m modelstudy run    experiments/replay-graphs.toml                    10 GNNs, on the server
+#   python -m modelstudy score  experiments/replay-graphs.toml
+#   python -m modelstudy replay experiments/replay-graphs.toml pdg-per_type-2     also needs Java and Joern
+description = "Kafka, training PRs only: G1, the PDG with 2 layers, on the cut of M4's replay"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+feature_spec = "draft-1"
+
+[filter]
+covered_by = ["pdg"]            # the same PRs as draft-fix
+
+[split]
+train = 0.55
+val = 0.15
+
+[rule]
+min_gain = 0.02                 # against M4 on the same PRs. The replay, not this score, decides what follows
+
+# ---------------------------------------------------------------- the graphs, as in draft-graphs
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "lines"
+builder = "code-lines"
+params = { source = "@graphs-methods", hops = 2, granularity = "line", max_length = 64 }
+
+[[representations]]
+name = "graphs-pdg"
+builder = "code-graph"
+params = { source = "@graphs-methods", lines = "@lines", edges = ["cdg", "ddg"] }
+
+[[representations]]
+name = "pdg"
+builder = "pr-extras"
+params = { source = "@graphs-pdg" }
+
+# The buggy training PRs with later fixes put in: the replay takes its edits from here.
+[[representations]]
+name = "fix-cases"
+builder = "fix-cases"
+
+# ---------------------------------------------------------------- M4 on the same PRs, then G1 as in draft-graphs
+[[imports]]
+name = "m4"
+runs = "results/draft-fix/predictions/draft/seed{seed}.csv"
+role = "reference"
+note = "M4 with the same inputs and trainer"
+
+[[cells]]
+name = "pdg-per_type-2"
+model = "hetero-gnn"
+inputs = ["pdg"]
+role = "candidate"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+note = "G1"

@@ -21,8 +21,8 @@ From `model-study/`, with the tooling environment:
 python -m modelstudy replay experiments/draft-fix.toml draft
 ```
 
-The first argument is an experiment, the second one of its cells: a GNN on graphs that go down to the methods. The
-experiment has to be scored first. The tool replays the buggy PRs that the cell is scored on: the validation PRs, or the
+The first argument is an experiment, the second one of its cells: a GNN on graphs that go down to the methods or to the
+lines. The experiment has to be scored first. The tool replays the buggy PRs that the cell is scored on: the validation PRs, or the
 held-out training PRs of an experiment with a `[split]`. It refuses the dataset's test PRs.
 
 It runs in PR_Risk_Main's environment, named in `local.toml` under `[model-study.components."tools/fix-replay"]`.
@@ -50,6 +50,11 @@ python -m modelstudy replay experiments/draft-fix.toml draft --stage report
 If the experiment cuts the training PRs again and has a [fix-cases](../../representations/fix-cases/) build, the first
 stage takes the edited files from there. It then needs no clone, so all three stages run on the server.
 
+**A code graph** (PDG, DFG or CFG) needs new line nodes after every edit. The score stage then runs Joern on all changed Java
+files of each version of a PR, so it also needs Joern and Java 21, as [code-lines](../../representations/code-lines/) does.
+For the 573 versions of the validation PRs that takes about 13 minutes with `MS_JOERN_WORKERS=4` (6 GB of heap each at most). The
+output is cached beside the export, so the next model on the same edits needs no Joern.
+
 `--limit 10` tries it on ten PRs and keeps the results out of `results/`. `--workers` sets how many processes make files
 and graphs (4 by default). Each one of the score stage takes about 0.6 GB.
 
@@ -73,6 +78,7 @@ fix. `cohort.csv` has the reason for every fix.
 | [edits.py](edits.py) | edits to one file as text: the merge, the random edit, the size of an edit |
 | [cases.py](cases.py) | which fixes can be replayed, and the edited files of every kind |
 | [rebuild.py](rebuild.py) | the graph of a PR after some of its files change. A search for counterfactual edits needs this step too |
+| [line_nodes.py](line_nodes.py) | the line nodes of an edited PR, for models of a code graph. [fix-lines](../../representations/fix-lines/) uses it too |
 | [scoring.py](scoring.py) | the scores, split into the numbers that count size, the numbers that count what the code contains, the other numbers, the GNN part, and the added layer of a model that has one ([hetero-gnn-compared](../../models/hetero-gnn-compared/)) |
 | [report.py](report.py) | the rule, the comparisons and the summary |
 
@@ -95,4 +101,5 @@ of the score (`contributions.npz`).
 - "Bug fix" and "line that caused it" come from Stage 2's table (SZZ). Some of those commits also change other things.
 - An ordinary commit is about as big as the fix, but it need not take out any of the PR's own lines, as every fix does. Only
   one in five does. `own_lines_removed` in `replays.csv` tells them apart.
-- Line graphs (Phase 6) are not supported: an edited file would need Joern.
+- Some of a code graph's data links depend on the other files that Joern reads with a PR, so a few differ from the stored
+  ones even without an edit. The log says how many.

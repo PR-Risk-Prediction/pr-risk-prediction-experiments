@@ -1,0 +1,72 @@
+# Can a code graph learn from real fixes what M4 could not? The trial of compare-trial again, for G1: the same older
+# training PRs, the same cut, the same fixes (docs/decisions.md, 54 to 59). G1 has a node for every kept line and links
+# from Joern (a PDG: which line decides whether another runs, and where a value is used).
+#
+#   python -m modelstudy run    experiments/compare-graphs.toml       where the GPU and the line graphs are (the server)
+#   python -m modelstudy score  experiments/compare-graphs.toml
+#   python -m modelstudy replay experiments/compare-graphs.toml labels-only      also needs Java and Joern
+description = "Kafka, older training PRs only: G1, the PDG with 2 layers, on the cut of compare-trial"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44, 45, 46]
+feature_spec = "draft-1"
+
+[filter]
+covered_by = ["pdg"]
+
+# compare-trial's cut: 1,184 PRs train, the next 323 choose the epoch and the threshold, the next 646 are scored. The
+# newest 923 are left out.
+[split]
+train = 0.385
+val = 0.105
+test = 0.21
+
+[rule]
+min_gain = -0.02                # a way of learning from fixes may lose at most this much against labels-only
+
+# ---------------------------------------------------------------- the graphs, as in draft-graphs
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "lines"
+builder = "code-lines"
+params = { source = "@graphs-methods", hops = 2, granularity = "line", max_length = 64 }
+
+[[representations]]
+name = "graphs-pdg"
+builder = "code-graph"
+params = { source = "@graphs-methods", lines = "@lines", edges = ["cdg", "ddg"] }
+
+[[representations]]
+name = "pdg"
+builder = "pr-extras"
+params = { source = "@graphs-pdg" }
+
+# The buggy training PRs with later fixes put in, as in compare-trial: the replay takes its edits from here. To teach G1
+# with them, add methods and fix-pairs as in compare-trial, and fix-lines with source = "@pdg", pairs = "@fix-pairs" and
+# cases = "@fix-cases". That is 58,642 graphs, about 90 minutes. No way of teaching passed the trials (decisions, 56).
+[[representations]]
+name = "fix-cases"
+builder = "fix-cases"
+
+# ---------------------------------------------------------------- G1 as in draft-graphs
+[[cells]]
+name = "labels-only"
+model = "hetero-gnn"
+inputs = ["pdg"]
+role = "reference"
+params = { readout = "per_type", num_layers = 2, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+note = "G1 as it is, trained on the labels alone"

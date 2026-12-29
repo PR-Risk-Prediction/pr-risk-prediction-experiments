@@ -575,6 +575,7 @@ def status(experiment: Experiment, local: Local, limit: int | None = None, echo=
 VIEWER = "tools/graph-viewer"
 REPLAY = "tools/fix-replay"
 CASES = "fix-cases"         # the builder that puts the later fixes onto every training PR
+LINES = "code-lines"        # the builder of line nodes, which runs Joern
 
 
 def graph_folder(value) -> Path | None:
@@ -659,6 +660,26 @@ def run_tool(ref: str, args: list[str], local: Local, what: str) -> None:
         raise ConfigError(f"{what} failed (exit code {code}); its spec is {args[args.index('--spec') + 1]}")
 
 
+def joerns_java(experiment: Experiment, cell: Cell, local: Local) -> str | None:
+    """The JDK the replay needs for Joern when the cell's graphs hold line nodes, or None: then it needs none."""
+    names, todo = set(), [cell.inputs[0]]
+    while todo:
+        name = todo.pop()
+        if name not in names:
+            names.add(name)
+            todo += references(experiment.representations[name].params)
+    lines = next((experiment.representations[n].builder for n in names
+                  if experiment.representations[n].builder.name == LINES), None)
+    if lines is None:
+        return None
+    wanted = str(lines.env["java"])
+    home = local.java_home(wanted)
+    if not home:
+        raise ConfigError(f"{cell.name} reads line nodes, and an edited file needs new ones from Joern, which runs on "
+                          f'Java {wanted}. Name a JDK for it in local.toml:\n  [java]\n  "{wanted}" = "<JDK folder>"')
+    return str(home)
+
+
 def replay_spec(experiment: Experiment, cell: Cell, local: Local, workers: int, limit: int | None = None,
                 results: Path = STUDY / "results") -> dict:
     """
@@ -693,7 +714,7 @@ def replay_spec(experiment: Experiment, cell: Cell, local: Local, workers: int, 
             "graphs": str(build_dir(experiment, cell.inputs[0], local)),
             "runs": [{"seed": seed, "folder": str(runs_dir(experiment, local) / cell.name / f"seed{seed}")}
                      for seed in cell.seeds],
-            "workers": workers, "folder": str(folder),
+            "workers": workers, "folder": str(folder), "java_home": joerns_java(experiment, cell, local),
             # A trial's results stay beside its work, so they never pass for the study's.
             "results": str(folder / "results" if limit else results / "fix-replay" / name)}
 

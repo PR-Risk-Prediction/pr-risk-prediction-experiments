@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -110,3 +111,18 @@ def test_a_cell_that_was_never_scored_is_refused(study):
     experiment = load()
     with pytest.raises(ConfigError, match="score the experiment first"):
         runner.replay_spec(experiment, experiment.cell("m4"), local, workers=2, results=tmp / "elsewhere")
+
+
+def test_a_code_graph_names_the_java_that_joern_needs():
+    def rep(builder, *sources, **env):
+        return SimpleNamespace(builder=SimpleNamespace(name=builder, env=env),
+                               params={f"source{i}": f"@{name}" for i, name in enumerate(sources)})
+    experiment = SimpleNamespace(representations={
+        "methods": rep("method-diff"), "lines": rep("code-lines", "methods", java="21"),
+        "graphs-pdg": rep("code-graph", "methods", "lines"), "pdg": rep("pr-extras", "graphs-pdg")})
+    here = Local({"java": {"21": "/jdk-21"}}, root=Path("/machine"))
+    code, method = (SimpleNamespace(name=name, inputs=[name]) for name in ("pdg", "methods"))
+    assert Path(runner.joerns_java(experiment, code, here)).name == "jdk-21"
+    assert runner.joerns_java(experiment, method, Local({}, root=Path("/machine"))) is None
+    with pytest.raises(ConfigError, match="runs on Java 21"):
+        runner.joerns_java(experiment, code, Local({}, root=Path("/machine")))
