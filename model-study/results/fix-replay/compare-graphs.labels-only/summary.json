@@ -1,0 +1,402 @@
+{
+ "experiment": "compare-graphs",
+ "cell": "labels-only",
+ "models": 5,
+ "seeds": [
+  42,
+  43,
+  44,
+  45,
+  46
+ ],
+ "cases": {
+  "prs": 363,
+  "prs_with_a_fix": 189,
+  "fixes": 396,
+  "status": {
+   "conflict": 262,
+   "replayed": 118,
+   "the fix is not in the clone": 9,
+   "the fix removes, adds or renames the file": 4,
+   "no random edit of its size": 3
+  },
+  "replayed_prs": 88,
+  "cases": {
+   "real": 118,
+   "random": 577,
+   "undo": 81,
+   "same": 88,
+   "ordinary": 158
+  },
+  "git": "git version 2.47.1.windows.2",
+  "taken_from": "fix-cases-65e31949e49b"
+ },
+ "scoring": {
+  "runs": 5,
+  "seeds": [
+   42,
+   43,
+   44,
+   45,
+   46
+  ],
+  "cases": 903,
+  "prs": 75,
+  "prs_left_out": {
+   "apache/kafka#7768": "11.9% of its lines differ",
+   "apache/kafka#7901": "9.3% of its lines differ",
+   "apache/kafka#8029": "8.1% of its lines differ",
+   "apache/kafka#8061": "18.4% of its lines differ",
+   "apache/kafka#8541": "35.5% of its lines differ",
+   "apache/kafka#7795": "the score differs by 0.0032",
+   "apache/kafka#7867": "the score differs by 0.0013",
+   "apache/kafka#7943": "the score differs by 0.0547",
+   "apache/kafka#7996": "the score differs by 0.0015",
+   "apache/kafka#8047": "the score differs by 0.0017",
+   "apache/kafka#8221": "the score differs by 0.0985",
+   "apache/kafka#8596": "the score differs by 0.0487",
+   "apache/kafka#8691": "the score differs by 0.0232"
+  },
+  "cases_not_rebuilt": {
+   "real: the edit takes the whole file out of the PR": 3
+  },
+  "largest_embedding_difference": 1.564621925354004e-06,
+  "largest_score_difference": 0.0007555739617313706,
+  "diffs_embedded": 33867,
+  "device": "cuda",
+  "seconds": 207.7
+ },
+ "kinds": {
+  "real": {
+   "edits": 101,
+   "fixes": 101,
+   "prs": 72,
+   "mean": -0.00012156964120370779,
+   "interval": [
+    -0.007794028655092598,
+    0.0076528836631944396
+   ],
+   "median": -1.6688166666663692e-05,
+   "prs_falling": 0.4861111111111111,
+   "flagged_prs": 58.8,
+   "cleared": 0.014493884985688266,
+   "parts": {
+    "size": {
+     "mean": -0.015147144217592593,
+     "interval": [
+      -0.023853985121006945,
+      -0.007887544829745373
+     ]
+    },
+    "code": {
+     "mean": -0.0018953798032407408,
+     "interval": [
+      -0.006057616427662037,
+      0.0025799016152777744
+     ]
+    },
+    "other": {
+     "mean": 0.0030672029421296297,
+     "interval": [
+      0.0011158303032986112,
+      0.00575825218483796
+     ]
+    },
+    "gnn": {
+     "mean": 0.009059762087962964,
+     "interval": [
+      -0.02321696632743055,
+      0.04303965516637731
+     ]
+    },
+    "text": {
+     "mean": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ]
+    },
+    "total": {
+     "mean": -0.004915558990740744,
+     "interval": [
+      -0.04175291934739583,
+      0.03191870762222222
+     ]
+    }
+   }
+  },
+  "random": {
+   "edits": 512,
+   "fixes": 104,
+   "prs": 75,
+   "mean": -0.001582619527111114,
+   "interval": [
+    -0.007794504848722227,
+    0.005440754246733327
+   ],
+   "median": -0.0009585957333333392,
+   "prs_falling": 0.37333333333333335,
+   "flagged_prs": 59.8,
+   "cleared": 0.019464819081754563,
+   "parts": {
+    "size": {
+     "mean": -0.010156409596000006,
+     "interval": [
+      -0.020128223183744447,
+      -0.00018583620284445623
+     ]
+    },
+    "code": {
+     "mean": -0.005155448850222221,
+     "interval": [
+      -0.007866010305222222,
+      -0.002465211513122223
+     ]
+    },
+    "other": {
+     "mean": 0.0021934193737777777,
+     "interval": [
+      9.526300381111176e-05,
+      0.004550129546866663
+     ]
+    },
+    "gnn": {
+     "mean": 0.002625860990666665,
+     "interval": [
+      -0.023003361991544444,
+      0.030920416485299987
+     ]
+    },
+    "text": {
+     "mean": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ]
+    },
+    "total": {
+     "mean": -0.010492578081777781,
+     "interval": [
+      -0.03774795895057779,
+      0.020704667775422212
+     ]
+    }
+   }
+  },
+  "ordinary": {
+   "edits": 143,
+   "fixes": 57,
+   "prs": 43,
+   "mean": -0.00237681493294574,
+   "interval": [
+    -0.009144420865009693,
+    0.0037329366265697692
+   ],
+   "median": -0.0005459107999999979,
+   "prs_falling": 0.2558139534883721,
+   "flagged_prs": 34.6,
+   "cleared": 0.012541488857278332,
+   "parts": {
+    "size": {
+     "mean": -0.005502985972093024,
+     "interval": [
+      -0.009331027199651164,
+      -0.002600953628449616
+     ]
+    },
+    "code": {
+     "mean": -0.002283861222093023,
+     "interval": [
+      -0.007634362308439923,
+      0.003055898316550387
+     ]
+    },
+    "other": {
+     "mean": 0.0011079606887596893,
+     "interval": [
+      0.00017283571236434065,
+      0.0022897192117441855
+     ]
+    },
+    "gnn": {
+     "mean": -0.008301829775581398,
+     "interval": [
+      -0.03811638010495155,
+      0.018702510141598835
+     ]
+    },
+    "text": {
+     "mean": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ]
+    },
+    "total": {
+     "mean": -0.01498071628100775,
+     "interval": [
+      -0.04845252775625969,
+      0.014332113572131764
+     ]
+    }
+   }
+  },
+  "undo": {
+   "edits": 72,
+   "fixes": 72,
+   "prs": 52,
+   "mean": 0.014783257846153846,
+   "interval": [
+    0.006877385169070513,
+    0.024912052283974362
+   ],
+   "median": 0.0008269919999999819,
+   "prs_falling": 0.7115384615384616,
+   "flagged_prs": 43.4,
+   "cleared": 0.01814420803782506,
+   "parts": {
+    "size": {
+     "mean": 0.01853689932371795,
+     "interval": [
+      0.005129078954967948,
+      0.038727178820192304
+     ]
+    },
+    "code": {
+     "mean": 0.00043855356089743603,
+     "interval": [
+      -0.006139959680608975,
+      0.006913253957772436
+     ]
+    },
+    "other": {
+     "mean": -0.0006942806538461538,
+     "interval": [
+      -0.0019624094645833328,
+      0.0007481917188301259
+     ]
+    },
+    "gnn": {
+     "mean": 0.0529400620224359,
+     "interval": [
+      0.015905962768509613,
+      0.10267639264807693
+     ]
+    },
+    "text": {
+     "mean": 0.0,
+     "interval": [
+      0.0,
+      0.0
+     ]
+    },
+    "total": {
+     "mean": 0.07122123425320513,
+     "interval": [
+      0.03285244312572116,
+      0.12082475307916664
+     ]
+    }
+   }
+  }
+ },
+ "against": {
+  "random": {
+   "prs": 72,
+   "fixes": 101,
+   "real": -0.00012156964120370779,
+   "other": -0.000775948429629633,
+   "difference": 0.0006543787884259258,
+   "interval": [
+    -0.0045379399197222215,
+    0.0061993193342361076
+   ],
+   "p": 0.4795208782973309,
+   "a12": 0.5484182098765432,
+   "models_in_favour": 3,
+   "models": 5
+  },
+  "ordinary": {
+   "prs": 42,
+   "fixes": 56,
+   "real": 0.007302611805555551,
+   "other": -0.002239556621825401,
+   "difference": 0.009542168427380952,
+   "interval": [
+    0.0007662594125297649,
+    0.01956920648961309
+   ],
+   "p": 0.0025403778076906747,
+   "a12": 0.6570294784580499,
+   "models_in_favour": 5,
+   "models": 5
+  },
+  "undo": {
+   "prs": 52,
+   "fixes": 72,
+   "real": 0.00040380825320512236,
+   "other": 0.014783257846153846,
+   "difference": -0.014379449592948724,
+   "interval": [
+    -0.02619134757972757,
+    -0.00457127701939103
+   ],
+   "p": 0.0034632010228949793,
+   "a12": 0.33357988165680474,
+   "models_in_favour": 0,
+   "models": 5
+  }
+ },
+ "rule": {
+  "alpha": 0.05,
+  "a12": 0.56,
+  "resamples": 10000,
+  "falls": false,
+  "falls_more_than_random": false,
+  "falls_more_than_ordinary": true,
+  "reacts": false,
+  "advantage": 0.0006543787884259258
+ },
+ "moved": [
+  {
+   "number": "pr|total_churn|",
+   "real": -0.00594863166797613,
+   "random": -0.004259723289869727
+  },
+  {
+   "number": "file|deletions|max",
+   "real": -0.005371902423643472,
+   "random": -0.004856543022104436
+  },
+  {
+   "number": "commit|deletions|max",
+   "real": -0.004647620518139942,
+   "random": -0.004189963553514745
+  },
+  {
+   "number": "method|n_ternary|max",
+   "real": 0.003016590819849322,
+   "random": 0.002051931844403346
+  },
+  {
+   "number": "method|n_updated|max",
+   "real": 0.002867684333102295,
+   "random": 0.002925661413619916
+  },
+  {
+   "number": "method|n_catch|max",
+   "real": -0.0026171124837775198,
+   "random": -0.002065006650984287
+  },
+  {
+   "number": "file|additions|max",
+   "real": -0.0021628034257985375,
+   "random": -0.00103572174327241
+  },
+  {
+   "number": "method|n_return|max",
+   "real": -0.001913535757921636,
+   "random": -0.003040699940588738
+  }
+ ]
+}

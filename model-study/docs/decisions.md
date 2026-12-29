@@ -3,6 +3,120 @@
 Choices that shape the model study, with what else was possible, the evidence and how to change them later.
 Newest first.
 
+## 29 December 2026: what else could make a model react to a repair
+
+M4 can be taught to tell a real fix from a random edit, but not from an ordinary commit (the next section). These are quick
+checks of other ways, made to choose between them. They never use the 923 held-out PRs, and all but point 5 use older training
+PRs and commits only. Point 5 comes from the harness. The others were run once, outside it, so they say where to look and
+prove nothing yet.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 54 | CodeBERT taught with other projects' fixes, inside M4 | Not run. The taught model is kept for another use (55) | A trial of 20 to 35 GNNs, as planned the same morning | It recognises a fix only when it reads the edit itself. M4's nodes hold the code after the edit, and there the taught model sees nothing (table below) | `mskit/embed.py` is where another code model would go |
+| 55 | A second model beside M4, a judge of edits | Proposed, not built. A counterfactual would count only when M4's score falls and the judge, which reads what the edit takes out and puts in, says that it looks like a repair | M4's score alone, which falls for edits that repair nothing | On the replay's PRs the taught model puts the real fix above the ordinary commit in 73% of 48 PRs (p 0.002, A12 0.67). No way of teaching M4 passed that part | |
+| 56 | Code graphs | They stay in the plan (the user, 29 December). First the replay on them as they are, then the added layer of decision 53, which may read the line nodes after message passing | Leave them out, because G1 to G6 score no better than M4 | An edit changes a graph's lines and links, not only its text | `experiments/compare-graphs.toml`, `tools/fix-replay/line_nodes.py`, `representations/fix-lines` |
+| 57 | What Joern reads for an edited PR | All changed Java files of the PR as the edit leaves them, in a batch with other PRs and never with another version of the same PR | Only the edited files; several versions of a PR in one batch | Some of Joern's data links depend on whether it sees the method that a line calls. With the edited files alone up to 8% of a PR's links changed, and with ten versions of a PR in one batch up to 43% | `rounds` and `LineNodes.versions` in `line_nodes.py` |
+| 58 | G1's test on the held-out PRs | Prepared, not run. Ten G1 models on M4's cut, then the 1,147 edits of M4's test in the same 102 PRs, once. If a real fix lowers the score more than an ordinary commit does (p below 0.05, A12 at least 0.56), the code graph holds something that M4 lacks, and G1 becomes the model for the counterfactuals. If not, M4 stays, because it needs no Joern | Stop at the older PRs, where 42 have an ordinary commit | M4's hint on validation (A12 0.64) was gone on the held-out PRs (0.50), so G1's hint needs the same test before anything is built on it | `experiments/replay-graphs.toml` |
+| 59 | The numbers when a counterfactual is scored | Proposed: hold the direct path of the numbers at the original's value, so that a repair is not punished for the lines that it adds. Size is then reported beside the flag, not explained by an edit | Let every number move with the edit, as the replay does | The numbers raise the score for every kind of edit and tell none of them apart (point 6 below) | |
+
+**1. Can a code model learn what a fix is from other projects?** Yes, when it reads the edit. Each pair is a commit whose Jira
+issue is a bug and an ordinary commit of about the same size, whose issue is something else. Java source files only, at most
+200 changed lines. The model learns from 10,535 pairs of Hadoop, Camel, HBase, Flink and Beam, made before 19 October 2019,
+and never from Kafka. 0.5 is chance.
+
+| What it is | Kafka's commits from 19 October 2019 to 5 June 2020 (151 pairs) | All of Kafka's until then (1,122 pairs) |
+|---|---|---|
+| Lines added and removed only | 0.557 | 0.513 |
+| CodeBERT as it is, taught on Kafka only (971 pairs) | 0.637 (0.575 to 0.698) | |
+| CodeBERT as it is, taught on the five others | 0.697 (0.636 to 0.752) | 0.639 (0.617 to 0.661) |
+| CodeReviewer as it is, taught on the five others | 0.703 (0.645 to 0.760) | 0.640 (0.618 to 0.661) |
+| CodeBERT fine-tuned on the five others, two models averaged | 0.688 (0.631 to 0.746) | 0.649 (0.628 to 0.670) |
+
+The mark named beforehand was 0.65 on Kafka's later commits. Part of the gain over the look at Kafka alone (below: 0.50 to
+0.58) comes from better labels: Jira's issue types, not the words of the commit message.
+
+On the edits of the replay, where M4 fails, the fine-tuned model rates the real fix above the ordinary commit in 73% (60% to
+85%) of 48 PRs, p 0.002, A12 0.67. It does not just read size: with ordinary commits of nearly the same size it is 85% of 34
+PRs, A12 0.81. Above random edits it is only 57% of 88 PRs (p 0.11), the part that M4 can be taught.
+
+**2. Does that carry over to M4?** No. A score of the code itself has to fall when the bug is repaired.
+
+| What reads M4's own node texts | Real fix above a random edit | Real fix above an ordinary commit |
+|---|---|---|
+| The model of point 1 | 48% to 55% of 85 PRs, not clear | 49% to 61% of 47 PRs, not clear |
+| M4's added layer (53) on the embeddings of that model | 81% to 88% | 53% to 64%, A12 at most 0.55. With CodeBERT as it is: 62% to 66% |
+| CodeBERT taught that a score of the code falls more for a fix than for an ordinary commit and a random edit, on the same 10,535 pairs | 64% to 69% | On the methods 30% to 32%: ordinary commits lower it more. On the files 50% to 65%, not clear |
+
+The last one stays at chance on the commits themselves as well: 0.51 to 0.61 for the later ones, 0.52 to 0.53 for all. What
+makes an edit a repair can be seen in the edit. In the code that it leaves, these models do not see it.
+
+**3. Can a model learn where the bug was?** A little. Stage 2's table says which lines were repaired later. A linear model
+taught with it on M4's own method inputs (30,447 methods of 1,184 PRs) puts a repaired method among its first three in 74% of
+238 later buggy PRs. The biggest changes first give 68%, and chance 50%. In first place both have 46%. Among the methods of
+one PR its AUC is 0.709 (0.678 to 0.738) against 0.643 for the size of the change. Single lines, read by their text, are
+harder: 0.595 (0.570 to 0.620). Such a model does not react to a repair either (46% to 59%).
+
+**4. Does a repair change the structure of the code differently?** A little. In 153 PRs that have both kinds of edit, fixes
+change a condition (`&&`, `||`) in 17% and ordinary commits in 9%, and what runs under a check in 35% and 26% (both p 0.02).
+The number of ifs, loops and catch blocks changes about as often (29% and 25%). Counted with the Java parser, not with Joern.
+
+**5. Does a code graph react as it is?** No. The replay now makes the line nodes of an edited PR again (57). Of 46 buggy
+validation PRs without an edit, 45 come back with their score, 36 with exactly their lines and 31 with exactly their links.
+The validation rows have three models each. For the older PRs five models of G1 were trained on compare-trial's cut
+([compare-graphs](../experiments/compare-graphs.toml)): ROC-AUC 0.718 there, where M4 has 0.728. In brackets: PRs that also
+have an ordinary commit.
+
+| Model | PRs | Fall for a real fix | More than for a random edit | More than for an ordinary commit |
+|---|---|---|---|---|
+| M4, validation | 46 (26) | -0.0001 (-0.0051 to +0.0059) | +0.0042, p 0.116, A12 0.53 | +0.0070, p 0.013, A12 0.64 |
+| G1, PDG with 2 layers, validation | 45 (25) | -0.0020 (-0.0047 to +0.0002) | +0.0015, p 0.189, A12 0.52 | +0.0024, p 0.090, A12 0.61 |
+| G2, PDG with 3 layers, validation | 45 (25) | -0.0018 (-0.0039 to -0.0000) | +0.0016, p 0.109, A12 0.54 | +0.0034, p 0.067, A12 0.63 |
+| G3, DFG with 2 layers, validation | 45 (25) | -0.0017 (-0.0045 to +0.0006) | +0.0012, p 0.370, A12 0.53 | +0.0019, p 0.200, A12 0.60 |
+| G4, DFG with 3 layers, validation | 45 (25) | -0.0018 (-0.0053 to +0.0013) | +0.0023, p 0.200, A12 0.53 | +0.0051, p 0.120, A12 0.66 |
+| G5, CFG with 2 layers, validation | 45 (25) | -0.0001 (-0.0040 to +0.0044) | +0.0046, p 0.131, A12 0.57 | +0.0066, p 0.085, A12 0.65 |
+| G6, CFG with 3 layers, validation | 45 (25) | -0.0012 (-0.0041 to +0.0014) | +0.0016, p 0.427, A12 0.52 | +0.0028, p 0.101, A12 0.65 |
+| M4, older PRs | 85 (47) | +0.0038 (-0.0039 to +0.0121) | +0.0066, p 0.004, A12 0.58 | +0.0085, p 0.080, A12 0.57 |
+| G1, older PRs | 72 (42) | -0.0001 (-0.0078 to +0.0077) | +0.0007, p 0.480, A12 0.55 | +0.0095, p 0.003, A12 0.66 |
+
+No score falls when the bug is fixed. On the older PRs G1 does tell a fix from an ordinary commit: the fix is above it in 74%
+of 42 PRs. With ordinary commits of about the same size it is 70% of 30 PRs (p 0.047, A12 0.61), so size alone does not
+explain it. M4 had such a hint on validation, and on the 923 held-out PRs it was gone (0.50). G1 has to pass there too (58).
+
+The graph itself does change. Of 233 real fixes, 71% change the number of control links, 86% of data links and 79% of order
+links. Without any edit 3%, 51% and 11% of the PRs come back with another number, because Joern reads them beside others.
+But G1 hardly uses its links: one PR came back with 43% other links, and its score moved by 0.0001.
+
+**6. Why does the score not fall?** In part because an edit adds lines, and more lines count as more risk. The trainer's
+direct path (37) lets a score be split into the numbers and the graph part. On 80 of the older PRs, five models each:
+
+| Model | The edit moves | Real fix | Random edit | Ordinary commit | Fix above a random edit | Fix above an ordinary commit |
+|---|---|---|---|---|---|---|
+| M4 | the numbers only | -0.0053 (-0.0083 to -0.0027) | -0.0048 | -0.0024 | 60%, p 0.066, A12 0.52 | 63%, p 0.207, A12 0.53 |
+| M4 | the graph part only | +0.0076 (+0.0009 to +0.0154) | +0.0025 | +0.0010 | 55%, p 0.049, A12 0.56 | 63%, p 0.141, A12 0.60 |
+| G1 | the numbers only | -0.0034 (-0.0053 to -0.0016) | -0.0034 | -0.0017 | 56%, p 0.100, A12 0.53 | 54%, p 0.697, A12 0.50 |
+| G1 | the graph part only | +0.0016 (-0.0045 to +0.0079) | +0.0001 | -0.0006 | 48%, p 0.792, A12 0.52 | 65%, p 0.020, A12 0.61 |
+
+The numbers go up for every kind of edit and tell none of them apart. What G1 knows about ordinary commits is in its graph
+part. With the numbers held still, M4's score falls for a real fix and passes the first two parts of the rule, the second only
+just, and its ROC-AUC stays the same. Ordinary commits stay the part that it fails.
+
+**7. Does the added layer (53) do it on a code graph?** Not all three parts. The layer was fitted again on G1's five models,
+frozen, with the trial's comparisons (123, of 104 PRs), and read either the text or the nodes after message passing, where
+a line also carries what the lines linked to it say. Strength 30:
+
+| Model | The layer reads | ROC-AUC | Fall for a real fix | Fix above a random edit | Fix above an ordinary commit |
+|---|---|---|---|---|---|
+| G1 | nothing (no layer) | 0.718 | -0.0018 (-0.0088 to +0.0052) | 55%, p 0.314, A12 0.55 | 72%, p 0.006, A12 0.65 |
+| G1 | the text | 0.646 | +0.0143 (+0.0036 to +0.0277) | 86%, p below 0.001, A12 0.75 | 48%, p 0.854, A12 0.50 |
+| G1 | the nodes after message passing | 0.716 | -0.0017 (-0.0085 to +0.0052) | 71%, p 0.004, A12 0.60 | 67%, p 0.036, A12 0.63 |
+| M4 | the nodes after message passing | 0.727 | +0.0026 (-0.0052 to +0.0110) | 62%, p 0.010, A12 0.57 | 63%, p 0.135, A12 0.56 |
+
+Reading the nodes is the better choice: it costs nothing and keeps what G1 knows. With the numbers held still the fall is
++0.0017 (-0.0042 to +0.0078) for G1 and +0.0077 (+0.0010 to +0.0155) for M4, and ordinary commits stay out of M4's reach.
+M4 and G1 averaged do no better. In all, 30 combinations were looked at on the same 80 PRs, and none passes all three
+parts. A single p just below 0.05 means little after so many. So the layer is not built into the trainer for code graphs, and the full
+`fix-lines` build (58,642 graphs, about 90 minutes) was not made.
+
 ## 29 December 2026: training M4 on code before and after a fix
 
 M4 does not react when a bug is fixed (the next section). Its labels say which PRs were buggy, never where. Here M4 is
@@ -74,8 +188,7 @@ parts of decision 51. "Yes" and "no" say whether a part holds. A fall is the sco
 
 **What this means for the plan.** The test of decision 51 has not been run, and its experiment file is not written yet. A
 setting that cannot tell a fix from an ordinary commit here has little chance there, and the held-out PRs should judge a
-setting that can. How to go on is still to be agreed: the next section says why decision 52's next try needs more than
-Kafka's commits.
+setting that can. How it goes on is in the section above (54 to 57).
 
 ### Can the code alone tell a bug fix from an ordinary commit?
 
