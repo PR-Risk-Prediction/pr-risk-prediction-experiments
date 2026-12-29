@@ -56,6 +56,13 @@ REPLAY_COLUMNS = [("Edit", 38), ("What it is", 58), ("Pull requests", 10), ("Edi
                   ("Fall of the score (minus: it rises)", 14), ("95% interval", 19),
                   ("Pull requests whose score falls", 14), ("Risky flags that clear", 12),
                   ("Real fixes lower it more by", 14), ("95% interval", 19), ("p", 12), ("A12", 8)]
+# The table of the ways to learn from real fixes shares the replay tab's columns
+TRIAL_HEADER = ("How the model learnt", "What it fails on", "ROC-AUC", "Change", "Fall for a real fix", "95% interval",
+                "More than for a random edit, by", "p", "More than for an ordinary commit, by", "95% interval", "p",
+                "A12")
+# The tab of the graph's inputs: its tables share these columns
+INPUT_COLUMNS = [("Node", 14), ("Input", 27), ("What it says", 58), ("Read by", 11), ("About the code?", 11),
+                 ("How a code change reaches it", 15), ("What has to change", 60), ("Real fixes that move it", 13)]
 # The draft's tab: its tables share these columns
 DRAFT_WIDTHS = (6, 38, 46, 10, 14, 17, 13, 13, 17, 17, 16, 16, 16, 16)
 DRAFT_RULES = ("#", "Rule", "The run that tests it", "Numbers it reads", "Status", "The rule fails if",
@@ -79,10 +86,12 @@ STAGE1_NAMES = {"size-only": "Logistic regression on size", "lr-41": "Logistic r
 
 
 # --------------------------------------------------------------------------- the plan
-def read_plan(path: Path = HERE / "experiments.toml") -> dict:
-    """The plan, with every model holding its group's values and its group's name."""
+def read_plan(path: Path = HERE / "experiments.toml", inputs: Path = STUDY / "features" / "graph_inputs.toml") -> dict:
+    """The plan, with every model holding its group's values and its group's name, and what the graph's inputs are."""
     with open(path, "rb") as f:
         plan = tomllib.load(f)
+    with open(inputs, "rb") as f:
+        plan["inputs"] = tomllib.load(f)
     plan["models"] = [{"status": "Planned", "note": "", "beats": [],
                        **{k: v for k, v in group.items() if k not in ("name", "question", "models")},
                        **model, "group": group["name"]}
@@ -121,6 +130,12 @@ def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: 
     for item in (plan.get("replay") or {}).get("sets", []):
         if not (STUDY / "results" / "fix-replay" / item["run"] / "summary.json").is_file():
             found.append(f"replay: results/fix-replay/{item['run']} has no summary.json")
+    trial = (plan.get("replay") or {}).get("trial")
+    if trial:
+        name = trial["experiment"]
+        for run in (name, *(f"fix-replay/{name}.{cell}" for cell, _ in trial["rows"])):
+            if not (STUDY / "results" / run / "summary.json").is_file():
+                found.append(f"replay: results/{run} has no summary.json")
     for model in plan["models"]:
         where = f"{model['id']}:"
         if set(model) - MODEL_KEYS - {"group"}:
@@ -135,7 +150,34 @@ def plan_problems(plan: dict, experiments: Path = STUDY / "experiments", local: 
             names = [c.name for c in load_experiment(path, local=local).cells]
             if model["cell"] not in names:
                 found.append(f"{where} {path.name} has no cell called {model['cell']}")
+    if plan.get("inputs"):
+        found += input_problems(plan["inputs"], plan["draft"]["keeps"])
     return found + (draft_problems(plan["draft"], ids, experiments, local) if plan.get("draft") else [])
+
+
+def input_problems(inputs: dict, keeps: list[dict], results: Path = STUDY / "results") -> list[str]:
+    """What is wrong with the table of the graph's inputs. Every input of the feature spec has one row, every reason of
+    the draft has its words, and every number that the replay builds again was measured."""
+    found, spec = [], load_feature_spec(inputs["spec"])["keep"]
+    path = results / inputs["moves"]
+    measured = (runner.read_json(path) or {}).get("moved", {})
+    if not measured:
+        found.append(f"graph inputs: results/{inputs['moves']} is missing")
+    for node in inputs["nodes"]:
+        names = [n for row in node["rows"] for n in row["inputs"] if n != "text"]
+        kept, where = spec.get(node["type"], "all"), f"graph inputs, {node['name']}:"
+        size = next(item["of"] for item in keeps if item["type"] == node["type"])
+        if len(names) != len(set(names)) or (len(names) != size if kept == "all" else set(names) != set(kept)):
+            found.append(f"{where} its rows are not the inputs of {inputs['spec']}")
+        if measured and node["type"] != "stmt":
+            found += [f"{where} {n} was not measured" for row in node["rows"] for n in row["inputs"]
+                      if f"{node['type']}:{n}" not in measured]
+    found += [f"graph inputs: unknown label {row['reach']!r}"
+              for row in (*(r for node in inputs["nodes"] for r in node["rows"]), *inputs["links"])
+              if row["reach"] not in inputs["reach"]]
+    if set(inputs["left_out"]) != {reason for item in keeps for reason, _ in item["left_out"]}:
+        found.append("graph inputs: the reasons for leaving inputs out are not the draft's")
+    return found
 
 
 def draft_problems(draft: dict, ids: list[str], experiments: Path, local: Local | None) -> list[str]:
@@ -304,8 +346,15 @@ def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments",
         if check else None
     if plan.get("draft"):
         compare_draft(plan, results)
+    if plan.get("inputs"):
+        plan["inputs"]["measured_on"] = runner.read_json(results / plan["inputs"]["moves"])
     for item in (plan.get("replay") or {}).get("sets", []):
         item["summary"] = runner.read_json(results / "fix-replay" / item["run"] / "summary.json")
+    trial = (plan.get("replay") or {}).get("trial")
+    if trial:
+        trial["scores"] = runner.read_json(results / trial["experiment"] / "summary.json")
+        trial["replays"] = {cell: runner.read_json(results / "fix-replay" / f"{trial['experiment']}.{cell}" /
+                                                   "summary.json") for cell, _ in trial["rows"]}
     return plan
 
 
@@ -601,6 +650,10 @@ def write(plan: dict, path: Path) -> None:
     if draft:
         write_draft(Sheet(wb, draft["tab"], "purple", DRAFT_WIDTHS), plan, pills, "Results", place, val)
 
+    if plan.get("inputs"):
+        write_inputs(Sheet(wb, plan["inputs"]["tab"], "teal", [w for _, w in INPUT_COLUMNS]), plan["inputs"],
+                     draft["keeps"])
+
     if plan.get("replay"):
         write_replay(Sheet(wb, plan["replay"]["tab"], "purple", [w for _, w in REPLAY_COLUMNS]), plan["replay"])
 
@@ -738,11 +791,95 @@ def write_draft(s, plan: dict, pills: dict, results_tab: str, place: dict[str, i
     s.ws.freeze_panes = "C4"
 
 
+def share_moved(node_type: str, names: list[str], measured: dict | None) -> float | str:
+    """The share of the real fixes that move these inputs, or its range."""
+    if not measured or any(f"{node_type}:{n}" not in measured["moved"] for n in names):
+        return "Not measured"
+    shares = [measured["moved"][f"{node_type}:{n}"] / measured["fixes"] for n in names]
+    low, high = min(shares), max(shares)
+    return high if f"{low:.0%}" == f"{high:.0%}" else f"{low:.0%} to {high:.0%}"
+
+
+def write_inputs(s, inputs: dict, keeps: list[dict]) -> None:
+    """What the graph holds: every input with what it says and whether a code change can move it, the links, and what
+    the draft left out."""
+    measured, labels = inputs.get("measured_on"), inputs["reach"]
+    s.title(inputs["title"], inputs["note"])
+
+    counts = {label: sum(len(row["inputs"]) for node in inputs["nodes"] if node["type"] != "stmt"
+                         for row in node["rows"] if row["reach"] == label and row["inputs"] != ["text"])
+              for label in labels}
+    s.section(4, "Can a code change move it?", col=2)
+    s.header(5, ["How a code change reaches it", "What it means", f"{inputs['main_model']}'s numbers"], col=2)
+    row = 6
+    for label, (colour, means) in labels.items():
+        s.pill(row, 2, label, colour)
+        s.put(row, 3, means, wrap=True)
+        s.put(row, 4, counts[label], center=True)
+        row += 1
+    total, moves, main = sum(counts.values()), counts["Indirect"], inputs["main_model"]
+    texts = [share_moved(t, ["text"], measured) for t in ("method", "file")]
+    remarks = [f"{main} reads {total} numbers, and the text of every changed file and method. Editing lines can move "
+               f"{moves} of the numbers and both texts. The other {total - moves} have to stay locked in a "
+               "counterfactual, unless it may add or remove whole files.",
+               f"Moving an input is not enough. {main}'s score does not fall when a bug is really fixed: see the tab "
+               "Real-fix replay."]
+    if measured:
+        remarks.insert(1, f"A real fix reaches the text of a method ({texts[0]:.0%} of the fixes) more often than the "
+                          f"text of a file ({texts[1]:.0%}), because a file node reads only the first 512 tokens of "
+                          "the whole file's diff.")
+    for text in remarks:
+        s.remark(row, 2, text)
+        row += 1
+
+    s.section(row + 1, "In the graph")
+    row += 2
+    for text in inputs["measured"] if measured else ():
+        s.remark(row, 1, text.format(**measured))
+        row += 1
+    s.header(row, [name for name, _ in INPUT_COLUMNS])
+    s.ws.row_dimensions[row].height = 44
+    row += 1
+
+    def line(node: str, name: str, item: dict, models: str, moved) -> None:
+        nonlocal row
+        s.put(row, 1, node, bold=True, wrap=True)
+        s.put(row, 2, name, wrap=True)
+        s.put(row, 3, item["says"], wrap=True)
+        s.put(row, 4, models, center=True)
+        s.put(row, 5, "Yes" if item.get("code", True) else "No", center=True)
+        s.pill(row, 6, item["reach"], labels[item["reach"]][0])
+        s.put(row, 7, item["how"], wrap=True)
+        s.put(row, 8, moved, "0%", center=True)
+        row += 1
+
+    for node in inputs["nodes"]:
+        for item in node["rows"]:
+            names = item["inputs"]
+            name = "text (an embedding)" if names == ["text"] else item.get("label") or ", ".join(names)
+            line(node["name"], name, item, node["models"], share_moved(node["type"], names, measured))
+    for item in inputs["links"]:
+        line("Link", item["relation"], item, item["models"], share_moved("link", [item["relation"]], measured))
+
+    s.section(row + 1, "Left out of the graph", col=2)
+    s.header(row + 2, ["Why it is out", "The numbers", "How many", "About the code?", "Can a code change move it?",
+                       "What that means"], col=2)
+    s.ws.row_dimensions[row + 2].height = 44
+    row += 3
+    for reason, item in inputs["left_out"].items():
+        names = {node["node"]: out for node in keeps for why, out in node["left_out"] if why == reason}
+        s.put(row, 2, reason, bold=True, wrap=True)
+        s.put(row, 3, " ".join(f"{node}: {', '.join(out)}." for node, out in names.items()), wrap=True)
+        s.put(row, 4, sum(map(len, names.values())), center=True)
+        s.put(row, 5, item["code"], center=True)
+        s.put(row, 6, item["moves"], center=True)
+        s.put(row, 7, item["why"], wrap=True)
+        row += 1
+    s.ws.freeze_panes = "C4"
+
+
 def write_replay(s, replay: dict) -> None:
     """The replay of real fixes: a table for each set of pull requests, from the summaries the tool wrote."""
-    def interval(pair) -> str:
-        return f"{pair[0]:+.4f} to {pair[1]:+.4f}"
-
     fall = "+0.0000;-0.0000;0.0000"
     s.title(replay["title"], replay["note"])
     s.remark(3, 1, replay["rule"])
@@ -765,10 +902,9 @@ def write_replay(s, replay: dict) -> None:
                 continue
             s.put(row, 1, name, wrap=True, bold=kind == "real")
             s.put(row, 2, what, wrap=True)
-            p = other and ("below 0.001" if other["p"] < 0.001 else other["p"])
-            values = [(one["prs"], None), (one["edits"], None), (one["mean"], fall), (interval(one["interval"]), None),
+            values = [(one["prs"], None), (one["edits"], None), (one["mean"], fall), (between(one["interval"]), None),
                       (one["prs_falling"], "0%"), (one["cleared"], "0%"),
-                      *(((other["difference"], fall), (interval(other["interval"]), None), (p, "0.000"),
+                      *(((other["difference"], fall), (between(other["interval"]), None), (chance(other), "0.000"),
                          (other["a12"], "0.00")) if other else [(None, None)] * 4)]
             for col, (value, fmt) in enumerate(values, 3):
                 s.put(row, col, value, fmt, center=True)
@@ -777,9 +913,59 @@ def write_replay(s, replay: dict) -> None:
         s.put(row, 1, replay["question"], bold=True)
         s.pill(row, 2, "Yes" if reacts else "No", "green" if reacts else "red")
         row += 2
+    if (replay.get("trial") or {}).get("scores"):
+        row = write_trial(s, row, replay["trial"])
     for text in replay["means"]:
         s.remark(row, 1, text)
         row += 1
+
+
+def between(pair) -> str:
+    return f"{pair[0]:+.4f} to {pair[1]:+.4f}"
+
+
+def chance(other: dict) -> float | str:
+    return "below 0.001" if other["p"] < 0.001 else other["p"]
+
+
+def write_trial(s, row: int, trial: dict) -> int:
+    """The ways to learn from real fixes: every setting's scores beside its replay. The first row learnt from none.
+    Returns the next free row."""
+    scores, reference = trial["scores"], trial["rows"][0][0]
+    lowest, base = scores["rule"]["min_gain"], results_of(scores, reference)["val"]
+    fall = "+0.0000;-0.0000;0.0000"
+    s.section(row, trial["title"])
+    s.remark(row + 1, 1, trial["note"])
+    s.header(row + 2, TRIAL_HEADER)
+    s.ws.row_dimensions[row + 2].height = 44
+    row += 3
+    any_passes = False
+    for cell, name in trial["rows"]:
+        found, scored = trial["replays"].get(cell), results_of(scores, cell)
+        if not found or not scored:
+            continue
+        change, rule = scored["val"] - base, found["rule"]
+        no_more = "It does not fall clearly more than for"
+        fails = [words for failed, words in (
+            (change < lowest, f"It loses more than {-lowest:.2f} ROC-AUC"),
+            (not rule["falls"], "A real fix does not clearly lower the score"),
+            (not rule["falls_more_than_random"], f"{no_more} random edits"),
+            (not rule["falls_more_than_ordinary"], f"{no_more} ordinary commits")) if failed]
+        any_passes = any_passes or (cell != reference and not fails)
+        real, random, ordinary = found["kinds"]["real"], found["against"]["random"], found["against"]["ordinary"]
+        s.put(row, 1, name, wrap=True, bold=True)
+        s.put(row, 2, ". ".join(fails) + "." if fails else "Nothing", wrap=True)
+        for col, (value, fmt) in enumerate([
+                (scored["val"], "0.000"), (None if cell == reference else change, "+0.000;-0.000;0.000"),
+                (real["mean"], fall), (between(real["interval"]), None),
+                (random["difference"], fall), (chance(random), "0.000"),
+                (ordinary["difference"], fall), (between(ordinary["interval"]), None), (chance(ordinary), "0.000"),
+                (ordinary["a12"], "0.00")], 3):
+            s.put(row, col, value, fmt, center=True)
+        row += 1
+    s.put(row, 1, trial["question"], bold=True)
+    s.pill(row, 2, "Yes" if any_passes else "No", "green" if any_passes else "red")
+    return row + 2
 
 
 def main() -> int:

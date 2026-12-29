@@ -1,0 +1,156 @@
+# What the graphs hold when they read the draft list, and what a code change can move. workbooks/tracker.py makes the
+# tracker's "Graph features" tab from it.
+#
+# A row names one or more inputs by their stored names. The tracker checks that every input of the feature spec has
+# exactly one row, so none is forgotten when the list changes. "text" is the embedding of a node's diff or line.
+# How often a real fix moves an input is measured by features/moves.py and never typed in here.
+tab = "Graph features"
+title = "What is in the graph, and what a code change can move"
+note = "Every input of every node type with the draft list (draft-1). S1 to S4 read file diffs, M1 to M4 add method nodes, and G1 to G6 add line nodes."
+spec = "draft-1"
+moves = "graph-inputs/moves.json"
+main_model = "M4"                               # the counts are for this model: every node type but the lines
+measured = [
+    "Real fixes that move it: {fixes} later bug fixes were put into {prs} older training pull requests, and their graphs were built again. The number is the share of fixes that change the input on a node that was already there.",
+    "The edits stay inside the files a pull request already changes. Line nodes are not measured yet, because the replay does not build them.",
+]
+
+[reach]                                         # label = [its colour, what it means]
+"Direct" = ["green", "It is the code itself: its text, or how its lines are connected."]
+"Indirect" = ["blue", "It is measured from the code. Edit the code and it is measured again."]
+"Whole files" = ["amber", "It says which files the pull request touches. Editing lines does not move it. Adding, removing or renaming a file does."]
+"No" = ["gray", "Editing the code does not move it."]
+
+# ------------------------------------------------------------------------------------------ the nodes
+[[nodes]]
+name = "Pull request"
+type = "pr"
+models = "All"
+rows = [
+    { inputs = ["total_churn"], says = "Lines added plus lines removed, over all files", reach = "Indirect", how = "Adding or removing lines. Rewriting a line that the pull request itself added leaves the count as it was." },
+    { inputs = ["test_to_src_ratio"], says = "Changed lines in test files, divided by changed lines in all other files", reach = "Indirect", how = "Adding or removing lines in either kind of file." },
+    { inputs = ["test_inclusion"], says = "1 if the pull request changes a test file", reach = "Whole files", how = "Adding the first test file, or taking out the last one." },
+    { inputs = ["test_files_count"], says = "How many test files it changes", reach = "Whole files", how = "Adding or taking out a test file." },
+    { inputs = ["src_files_count"], says = "How many files it changes that are not tests", reach = "Whole files", how = "Adding or taking out such a file." },
+]
+
+[[nodes]]
+name = "Commit"
+type = "commit"
+models = "All"
+rows = [
+    { inputs = ["additions"], says = "Lines the commit added", reach = "Indirect", how = "Adding or removing lines. The edit counts for the last commit that changed the file." },
+    { inputs = ["deletions"], says = "Lines the commit removed", reach = "Indirect", how = "Removing old lines, or putting them back." },
+    { inputs = ["files_added", "files_deleted", "files_modified", "files_renamed"], says = "How many files the commit added, removed, changed and renamed", reach = "Whole files", how = "Adding, removing or renaming a file." },
+]
+
+[[nodes]]
+name = "File"
+type = "file"
+models = "All"
+rows = [
+    { inputs = ["text"], says = "CodeBERT's embedding of the file's diff: 768 values from its first 512 tokens (128 in S1 and S2)", reach = "Direct", how = "Any edit inside the part it reads. The fixes that do not move it lie further down the diff." },
+    { inputs = ["additions"], says = "Lines added in the file", reach = "Indirect", how = "Adding or removing lines in the file." },
+    { inputs = ["deletions"], says = "Lines removed from the file", reach = "Indirect", how = "Removing old lines, or putting them back." },
+    { inputs = ["is_config", "is_source"], says = "1 for a configuration file, and 1 for a file that is neither a test nor configuration", reach = "Whole files", how = "Adding or taking out such a file." },
+    { inputs = ["is_added", "is_deleted", "is_renamed"], says = "1 if the pull request adds, removes or renames the file", reach = "Whole files", how = "Adding, removing or renaming a file." },
+]
+
+[[nodes]]
+name = "Method"
+type = "method"
+models = "M and G"
+rows = [
+    { inputs = ["text"], says = "CodeBERT's embedding of the method's own diff: 768 values from its first 512 tokens", reach = "Direct", how = "Any edit of the method, inside the part it reads." },
+    { inputs = ["n_inserted"], says = "Pieces of code the pull request added to the method. A piece is a node of the syntax tree, such as a call or a condition", reach = "Indirect", how = "Adding code to the method, or removing code that the pull request added." },
+    { inputs = ["n_deleted"], says = "Pieces it removed", reach = "Indirect", how = "Removing old code, or putting it back." },
+    { inputs = ["n_updated"], says = "Pieces it changed in place, such as a name or a value", reach = "Indirect", how = "Changing a name, a value or an operator of the old code." },
+    { inputs = ["n_moved"], says = "Pieces it moved to another place", reach = "Indirect", how = "Moving old code, for example into a new if." },
+    { inputs = ["n_unchanged"], says = "Unchanged pieces kept with the change, such as the if or the block around it", reach = "Indirect", how = "Changing code in another place of the method." },
+    { inputs = ["n_if"], says = "Ifs in the whole method, as the pull request leaves it", reach = "Indirect", how = "Adding or removing an if, for example a null check." },
+    { inputs = ["n_loop"], says = "Loops in the whole method", reach = "Indirect", how = "Adding or removing a loop." },
+    { inputs = ["n_catch"], says = "Catch blocks in the whole method", reach = "Indirect", how = "Adding or removing a catch block." },
+    { inputs = ["n_throw"], says = "Throw statements in the whole method", reach = "Indirect", how = "Adding or removing a throw." },
+    { inputs = ["n_return"], says = "Return statements in the whole method", reach = "Indirect", how = "Adding or removing a return." },
+    { inputs = ["n_call"], says = "Method calls in the whole method", reach = "Indirect", how = "Adding or removing a call." },
+    { inputs = ["n_ternary"], says = "Short ifs (a ? b : c) in the whole method", reach = "Indirect", how = "Adding or removing one." },
+    { inputs = ["n_switch"], says = "Switches in the whole method", reach = "Indirect", how = "Adding or removing a switch." },
+    { inputs = ["n_sync"], says = "Synchronized blocks in the whole method", reach = "Indirect", how = "Adding or removing one." },
+    { inputs = ["n_params_after"], says = "Parameters of the method, as the pull request leaves it", reach = "Indirect", how = "Adding or removing a parameter." },
+    { inputs = ["n_params_before"], says = "Parameters of the method before the pull request", reach = "Indirect", how = "The old code itself is fixed. It moves only when the edit changes which old method this one is matched with." },
+    { inputs = ["change_modified", "change_deleted", "change_renamed"], says = "1 if the pull request changes, removes or renames the method. All three are 0 for a new method", reach = "Indirect", how = "Putting a removed method back, undoing a change, or renaming the method." },
+    { inputs = ["is_source"], says = "1 if the method's file is neither a test nor configuration", reach = "Whole files", how = "The file decides it." },
+    { inputs = ["is_file_scope"], says = "1 for the node that holds a file's code outside its methods, such as imports and fields", reach = "No", how = "It marks the kind of node. Editing code outside the methods adds such a node if the file had none." },
+]
+
+[[nodes]]
+name = "Line"
+type = "stmt"
+models = "G"
+rows = [
+    { inputs = ["text"], says = "CodeBERT's embedding of the line's own text: 768 values from its first 64 tokens", reach = "Direct", how = "Any edit of the line." },
+    { inputs = ["changed", "added", "modified"], says = "Three flags: the pull request changed the line, added it as new, or put it in the place of removed lines", reach = "Indirect", how = "Changing the line, or the lines right beside it." },
+    { inputs = ["distance_0", "distance_1", "distance_2"], says = "How many steps the line is from the nearest changed line", reach = "Indirect", how = "Changing a line that this one is connected to." },
+    { inputs = ["kind_parameter", "kind_local", "kind_assignment", "kind_call", "kind_return", "kind_if", "kind_loop", "kind_switch", "kind_try", "kind_throw", "kind_jump", "kind_literal", "kind_field", "kind_identifier", "kind_other"], label = "kind_... (15 flags)", says = "What stands on the line: a call, an assignment, an if, a return and so on", reach = "Indirect", how = "Changing what the line does." },
+]
+
+# ------------------------------------------------------------------------------------------ the links
+[[links]]
+relation = "method part_of file"
+says = "Joins each changed method to its file"
+models = "M and G"
+reach = "Indirect"
+how = "Touching a method that the pull request had left alone adds its node and its link. Undoing a method's change takes them out."
+
+[[links]]
+relation = "stmt in_method method"
+says = "Joins each line to its method"
+models = "G"
+reach = "Indirect"
+how = "Adding or removing lines adds or removes line nodes."
+
+[[links]]
+relation = "stmt cdg stmt, stmt ddg stmt"
+says = "PDG (G1, G2): which line decides whether another one runs, and where a value set on one line is used. DFG (G3, G4): only the second"
+models = "G"
+reach = "Direct"
+how = "Adding a check, a loop, a variable or a use of one."
+
+[[links]]
+relation = "stmt cfg stmt"
+says = "CFG (G5, G6): which line can run right after another"
+models = "G"
+reach = "Direct"
+how = "Adding, removing or reordering statements."
+
+[[links]]
+relation = "file modified_by commit"
+says = "Joins each file to the commits that changed it"
+models = "All"
+reach = "Whole files"
+how = "Adding or taking out a file."
+
+[[links]]
+relation = "file relates_to file"
+says = "Joins files of the same folder"
+models = "All"
+reach = "Whole files"
+how = "Adding or taking out a file."
+
+[[links]]
+relation = "commit belongs_to pr"
+says = "Joins each commit to the pull request"
+models = "All"
+reach = "No"
+how = "Only another commit adds a link."
+code = false
+
+# ------------------------------------------------------------------------------------------ left out
+# The names come from the draft's own lists (draft.keeps in workbooks/experiments.toml). Here is why, once per reason.
+[left_out]
+"Wording" = { code = "No", moves = "No", why = "It describes how the pull request is written. The embeddings of its title, its description and its commit messages are left out too." }
+"Author and timing" = { code = "No", moves = "No", why = "It describes who made the change and when. The author's node and its links are left out too." }
+"Count bugs found later" = { code = "No", moves = "No", why = "It counts bugs that were found after the pull request was opened, so nobody knows it at review." }
+"Repeats" = { code = "Yes", moves = "Most of them", why = "Another input already says nearly the same. Complexity, for example, follows the ifs, loops and catch blocks." }
+"A place in a list, not a measurement" = { code = "Yes", moves = "No", why = "The number is only the file extension's place in a list." }
+"Never vary" = { code = "Yes", moves = "No", why = "They have the same value on every method node of the training pull requests." }

@@ -26,6 +26,8 @@ pull. Upload the same file to the shared Google Sheet. The tabs:
   and the test columns for the final test;
 - **Draft features**: what the draft feature list keeps, the runs that test its rules with their limits, the further
   tests made inside the training PRs, and the models once more with the draft, beside their scores with the 41 inputs;
+- **Graph features**: every input of the graph, whether it is about the code, and whether a code change can move it, from
+  [features/graph_inputs.toml](../features/graph_inputs.toml) and the measurement of [features/moves.py](../features/moves.py);
 - **Real-fix replay**: whether M4's score falls when later bug fixes are put onto the pull requests, read from
   `results/fix-replay/`;
 - **Joern problems**: what went wrong with Joern and what was done.

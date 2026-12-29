@@ -7,6 +7,8 @@ The feature revisit: what is stored, what the seniors' model reads, what we coul
 | [suggestions.toml](suggestions.toml) | a suggestion and its reason for every stored field, every input of the seniors' model and every candidate |
 | [inventory.py](inventory.py) | measures each one on the training split and writes the workbook beside the suggestions |
 | [selection.py](selection.py) | drafts the choice among the 41 inputs in the steps of decision 24, and measures what each step and each part left out costs |
+| [graph_inputs.toml](graph_inputs.toml) | what each input of the graph says and how a code change reaches it: the tracker's Graph features tab |
+| [moves.py](moves.py) | measures which of these inputs really move when a later bug fix is put into a PR |
 | [specs/](specs/) | feature specs: the inputs a run uses. `seniors-41.toml` is today's set, `draft-1.toml` the draft, and the team's picks become the next one |
 
 ## Choosing the inputs

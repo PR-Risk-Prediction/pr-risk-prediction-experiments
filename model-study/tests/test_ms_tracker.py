@@ -5,6 +5,7 @@ import json
 import math
 import os
 import shutil
+import sys
 import time
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -13,7 +14,7 @@ import pytest
 
 import tracker
 from modelstudy import runner, score
-from modelstudy.config import Local, load_experiment, load_feature_spec
+from modelstudy.config import STUDY, Local, load_experiment, load_feature_spec
 from ms_helpers import local_for, make_export, write_experiment
 
 
@@ -316,6 +317,95 @@ def test_the_replay_tab_shows_what_the_tool_wrote(setup):
     assert page.cells[10, 2] == ("No", "red")                                      # kinds the replay lacks take no row
 
 
+def test_the_trial_table_says_what_each_way_of_learning_fails_on(setup):
+    tmp, local, _ = setup
+    results = tmp / "results"
+
+    def write(run, summary):
+        (results / run).mkdir(parents=True)
+        (results / run / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+    def scored(mean):
+        return {"seeds": [42, 43], "test": {"roc_auc": {"mean": mean, "sd": 0.01}}, "code_check": {}}
+
+    def replayed(**parts):
+        found = replay_summary(reacts=not parts)
+        found["against"]["ordinary"] = found["against"]["random"]
+        found["rule"].update({"falls": True, "falls_more_than_random": True, "falls_more_than_ordinary": True, **parts})
+        return found
+
+    write("exp", {"phase": "selection", "split": {"train": 0.5}, "rule": {"min_gain": -0.02}, "paired": {},
+                  "cells": {"labels": scored(0.73), "good": scored(0.72), "bad": scored(0.7)}})
+    write("fix-replay/exp.labels", replayed(falls=False))
+    write("fix-replay/exp.good", replayed())
+    write("fix-replay/exp.bad", replayed(falls_more_than_ordinary=False))
+    trial = {"experiment": "exp", "title": "t", "note": "n", "question": "q",
+             "rows": [["labels", "The labels alone"], ["good", "Good"], ["bad", "Bad"], ["unscored", "Not there"]]}
+    replay = {**copy.deepcopy(tracker.read_plan()["replay"]), "sets": [], "trial": trial}
+    tracker.collect({**plan_for(), "replay": replay}, local, experiments=tmp, results=results)
+
+    page = Page()
+    page.pill = lambda row, col, value, kind: page.put(row, col, (value, kind))
+    tracker.write_replay(page, replay)
+    first = 8
+    assert page.cells[first, 2] == "A real fix does not clearly lower the score."
+    assert page.cells[first, 3] == 0.73 and page.cells[first, 4] is None           # not compared with itself
+    assert page.cells[first + 1, 2] == "Nothing" and page.cells[first + 1, 4] == pytest.approx(-0.01)
+    assert page.cells[first + 2, 2] == ("It loses more than 0.02 ROC-AUC. "
+                                        "It does not fall clearly more than for ordinary commits.")
+    assert page.cells[first + 3, 2] == ("Yes", "green")                            # one without results has no row
+    trial["rows"].pop(1)
+    tracker.write_replay(page, replay)
+    assert page.cells[first + 2, 2] == ("No", "red")
+
+
+def test_mistakes_in_the_table_of_inputs_are_named():
+    plan = copy.deepcopy(tracker.read_plan())
+    inputs, keeps = plan["inputs"], plan["draft"]["keeps"]
+    assert tracker.input_problems(inputs, keeps) == []
+    by_type = {node["type"]: node for node in inputs["nodes"]}
+    by_type["pr"]["rows"].pop()
+    by_type["stmt"]["rows"].pop()
+    by_type["file"]["rows"][1]["reach"] = "Perhaps"
+    inputs["left_out"].pop("Repeats")
+    inputs["moves"] = "graph-inputs/not-there.json"
+    found = " ".join(tracker.input_problems(inputs, keeps))
+    for text in ("Pull request: its rows are not the inputs", "Line: its rows are not the inputs",
+                 "unknown label 'Perhaps'", "not the draft's", "not-there.json is missing"):
+        assert text in found
+
+
+def test_the_line_rows_are_the_columns_of_a_line_node():
+    sys.path.insert(0, str(STUDY / "representations" / "code-lines"))
+    from lines import COLUMNS
+    rows = next(node for node in tracker.read_plan()["inputs"]["nodes"] if node["type"] == "stmt")["rows"]
+    assert {n for row in rows for n in row["inputs"]} == {*COLUMNS, "text"}
+
+
+def test_the_inputs_tab_counts_the_labels_and_shows_the_measured_shares():
+    plan = tracker.read_plan()
+    inputs = plan["inputs"]
+    names = [f"{node['type']}:{n}" for node in inputs["nodes"] if node["type"] != "stmt"
+             for row in node["rows"] for n in row["inputs"]]
+    inputs["measured_on"] = {"fixes": 4, "prs": 3, "moved": {**dict.fromkeys(names, 1), "commit:files_added": 0}}
+    page = Page()
+    page.pill = lambda row, col, value, kind: page.put(row, col, value)
+    page.remark = lambda row, col, text: page.put(row, col, text)
+    tracker.write_inputs(page, inputs, plan["draft"]["keeps"])
+    assert [page.cells[row, 4] for row in range(6, 10)] == [0, 25, 13, 1]      # direct, indirect, whole files, no
+    assert page.cells[10, 2].startswith("M4 reads 39 numbers") and "The other 14 " in page.cells[10, 2]
+    table = {(page.cells.get((row, 1)), page.cells[row, 2]): page.cells.get((row, 8)) for row, col in page.cells
+             if col == 2}
+    assert table["Pull request", "total_churn"] == 0.25
+    assert table["Commit", "files_added, files_deleted, files_modified, files_renamed"] == "0% to 25%"
+    assert table["Line", "changed, added, modified"] == "Not measured"
+    left = {page.cells[row, 2]: page.cells.get((row, 4)) for row, col in page.cells if col == 2}
+    assert sum(left[reason] for reason in inputs["left_out"]) == 41            # with the 39 kept: all 80 numbers
+
+
 def test_a_replay_without_results_is_named():
-    plan = {**plan_for(), "replay": {"sets": [{"run": "no-such.replay", "name": "n"}]}}
-    assert "no-such.replay has no summary.json" in " ".join(tracker.plan_problems(plan))
+    plan = {**plan_for(), "replay": {"sets": [{"run": "no-such.replay", "name": "n"}],
+                                     "trial": {"experiment": "no-exp", "rows": [["cell", "Name"]]}}}
+    found = " ".join(tracker.plan_problems(plan))
+    assert "no-such.replay has no summary.json" in found and "results/no-exp has no summary.json" in found
+    assert "results/fix-replay/no-exp.cell has no summary.json" in found

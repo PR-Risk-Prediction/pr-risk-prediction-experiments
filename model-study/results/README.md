@@ -26,6 +26,9 @@ role = "reference"
 Do not compute test measures from them before a model is selected ([protocol](../docs/protocol.md)). An experiment with a
 `[split]`, such as `draft-repeat`, is the exception: its `test` rows are training PRs that were held out.
 
+`graph-inputs/moves.json` is not from the scorer either. [features/moves.py](../features/moves.py) writes it: how many real
+fixes move each input of the graph.
+
 `fix-replay/<experiment>.<cell>/` is not from the scorer. `python -m modelstudy replay` writes it: whether the cell's
 models react when real fixes are put onto the PRs ([fix-replay](../tools/fix-replay/README.md)).
 

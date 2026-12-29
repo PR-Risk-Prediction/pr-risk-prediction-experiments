@@ -119,6 +119,34 @@ when = "29 Dec 2026"
 where = "Laptop and server"
 status = "Done"
 
+[[steps]]
+name = "Teach M4 with real fixes: trials"
+gives = "M4 also learns from the same pull request before and after a real fix. Six ways were tried on older training pull requests: see table 3 of the Real-fix replay tab. The best one lowers the score for a real fix more than for a random edit, but not more than for an ordinary commit."
+when = "29 Dec 2026"
+where = "Laptop and server"
+status = "Done"
+
+[[steps]]
+name = "Teach M4 with real fixes: the test"
+gives = "Ten models on the held-out pull requests, once. It waits for a setting that passes all three parts of the rule in the trials."
+when = ""
+where = "Server"
+status = "Waiting"
+
+[[steps]]
+name = "Say what a code change can move"
+gives = "Every input of the graph: what it says, whether it is about the code, and whether an edit of the code can move it, measured on 368 real fixes. See the Graph features tab."
+when = "29 Dec 2026"
+where = "Laptop and server"
+status = "Done"
+
+[[steps]]
+name = "Replay real fixes on a code graph"
+gives = "The same test on G1, the best code graph on validation: do line nodes and their links make a model react to real fixes, where M4 does not? The replay first has to build line graphs of edited code with Joern."
+when = ""
+where = "Server"
+status = "Planned"
+
 # ---------------------------------------------------------------------------------------------- checks
 # Small runs that answered a question along the way. Their numbers are read from runs/<run>/scores/summary.json.
 [[checks]]
@@ -811,7 +839,7 @@ tab = "Real-fix replay"
 title = "Does M4's score fall when the code is really fixed?"
 note = "A counterfactual says: change this code and the risk falls. That only helps if the score falls when a bug is really fixed. So later bug fixes were put onto the pull requests that needed them, and M4 scored them again."
 question = "Does M4 react to real fixes?"
-rule = "The rule, fixed before the first run: the score falls for real fixes (95% interval above 0), and by more than for random edits of the same size (p below 0.05, and A12 at least 0.56). A12 is the chance that a real fix lowers the score more than the other edit does. 0.5 means no difference."
+rule = "The rule: a real fix lowers the score (95% interval above 0), by more than random edits of its size do, and by more than ordinary commits do (both p below 0.05 and A12 at least 0.56). The last part was added after tables 1 and 2, before any model was taught with fixes."
 edits = [
     ["real", "Real fixes", "A later commit that fixed a bug in lines the pull request had added, put onto its version of the code."],
     ["random", "Random edits of the same size", "As many lines added and removed in the same files, at random places. Up to five for each fix."],
@@ -819,9 +847,10 @@ edits = [
     ["undo", "The pull request's own change taken back", "A control: where the fix touches it, the change is undone. This should lower the score."],
 ]
 means = [
+    "A12 is the chance that a real fix lowers the score more than the other edit does. 0.5 means no difference.",
     "An example: the fix to pull request 10652 adds a missing check for null. The score is 0.734 before and after it.",
-    "The fix is in what M4 reads, but M4 does not use it. Blanking the text of every method hardly moves a score.",
-    "What follows: M4 is first trained on code before and after real fixes, and this test is run again.",
+    "In tables 1 and 2 the fix is in what M4 reads, but M4 does not use it. Blanking the text of every method hardly moves a score.",
+    "What follows: the test on the held-out pull requests waits for a way of teaching that passes all three parts in table 3.",
 ]
 
 [[replay.sets]]
@@ -831,6 +860,22 @@ name = "1. Held-out training pull requests, ten models. This set decides"
 [[replay.sets]]
 run = "draft-methods.methods-per_type-3"
 name = "2. Validation pull requests, the three final models. A check"
+
+# The ways of teaching M4 with real fixes, one row each. The first row was taught with none.
+[replay.trial]
+experiment = "compare-trial"
+title = "3. Teaching M4 with real fixes: six ways, tried on older training pull requests"
+note = "Each way was trained five times on the oldest 1,184 training pull requests. Then 646 later ones were scored and their fixes put on. The pull requests of tables 1 and 2 were not used. Change is the change in ROC-AUC. It may cost at most 0.02."
+question = "Does any of them pass?"
+rows = [
+    ["labels-only", "From the labels alone, as M4 does now"],
+    ["weight-0.3", "Labels and fixes together, weight 0.3"],
+    ["weight-1", "Labels and fixes together, weight 1"],
+    ["weight-3", "Labels and fixes together, weight 3"],
+    ["after-30", "Labels first, then an added layer for the fixes, held back most (30)"],
+    ["after-10", "Labels first, then an added layer for the fixes, held back less (10)"],
+    ["after-3", "Labels first, then an added layer for the fixes, held back least (3)"],
+]
 
 [issues]
 tab = "Joern problems"
