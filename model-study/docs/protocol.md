@@ -68,6 +68,16 @@ repeat a close call on more PRs, or to compare versions without wearing out the 
 split. A run of an earlier experiment can be imported if it was made with the same `[split]` and filter. Any other run is
 refused, because it may have trained on the held-out PRs.
 
+With `test` as a third share, only that many PRs are scored, and the newest ones after them are left out too. This is for
+choosing something, such as a weight, on older PRs before the held-out ones test it:
+
+```toml
+[split]
+train = 0.385       # the oldest PRs
+val = 0.105
+test = 0.21         # the PRs that are scored. The newest 30% stay unused
+```
+
 ## Code-input check
 
 A candidate that reads code writes `predictions_code_zeroed.csv` next to its predictions: the same PRs scored with

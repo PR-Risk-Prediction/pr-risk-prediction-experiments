@@ -1,0 +1,9 @@
+description = "The later bug fixes that can be put onto the buggy training PRs, and other edits of about the same size"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (tree-sitter). Name it in local.toml
+
+[representation]
+build = ["python", "build.py"]
+reads_clone = true
+uses = ["tools/fix-replay/cases.py", "tools/fix-replay/edits.py"]

@@ -1,0 +1,9 @@
+description = "hetero-gnn that is also shown PRs before and after a later bug fix, and has to score the fixed version lower"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (CUDA PyTorch and PyG). Name it in local.toml
+
+[model]
+train = ["python", "train.py"]
+feature_spec = true         # train_gnn.py masks the inputs the spec removes
+uses = ["models/hetero-gnn/train.py"]

@@ -197,8 +197,10 @@ def test_the_direct_path_reads_a_mean_and_a_maximum_except_for_the_pr():
 
 
 # --------------------------------------------------------------------------- the report
-def work_folder(tmp_path, real, chance=0.0, prs=40):
-    """A scored replay: a real fix lowers the score by about `real`, a random edit by about `chance`."""
+def work_folder(tmp_path, real, chance=0.0, prs=40, ordinary=None, through="size"):
+    """A scored replay: a real fix lowers the score by about `real`, a random edit by about `chance`, and an ordinary
+    commit, which every other PR has, by about `ordinary` (as much as a random edit by default). `through` is the part
+    of the score that changes."""
     rng = np.random.default_rng(0)
     (tmp_path / "cases").mkdir()
     scored, edits_made, names, values = [], [], [], []
@@ -207,18 +209,18 @@ def work_folder(tmp_path, real, chance=0.0, prs=40):
         kinds = [("", "same", 0, 0.0), ("f1", "real", 0, real), ("f1", "random", 0, chance),
                  ("f1", "random", 1, chance)]
         if pr % 2:
-            kinds.append(("f1", "ordinary", 0, chance))
+            kinds.append(("f1", "ordinary", 0, chance if ordinary is None else ordinary))
         for fix, kind, n, fall in kinds:
-            size = -4 * (fall + (rng.normal(0, 0.002) if fix else 0))       # the part that carries the whole change
-            margin = 0.4 + size
+            change = -4 * (fall + (rng.normal(0, 0.002) if fix else 0))
+            margin = 0.4 + change
             for seed in (42, 43):
                 scored.append({"key": key, "fix": fix, "kind": kind, "n": n, "seed": seed, "threshold": 0.59,
-                               "score": 1 / (1 + np.exp(-margin)), "size": size, "code": 0, "other": 0, "gnn": 0.3,
-                               "constant": 0.1})
+                               "score": 1 / (1 + np.exp(-margin)), "size": 0, "code": 0, "other": 0, "gnn": 0.3,
+                               "text": 0, "constant": 0.1, through: change})
             edits_made.append({"key": key, "fix": fix, "kind": kind, "n": n, "source": "", "size": [3, 1, 2],
                                "files": []})
             names.append("|".join([key, fix, kind, str(n)]))
-            values.append([size])
+            values.append([change])
     with open(tmp_path / "scores.csv", "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=scoring.FIELDS)
         writer.writeheader()
@@ -243,7 +245,8 @@ def test_a_model_that_lowers_its_score_for_real_fixes_only_passes(tmp_path):
     out = tmp_path / "results"
     found = report.write({"experiment": "toy", "cell": "m"}, str(folder), str(out))
     assert found["rule"] == {"alpha": 0.05, "a12": 0.56, "resamples": 10_000, "falls": True,
-                             "falls_more_than_random": True, "reacts": True}
+                             "falls_more_than_random": True, "falls_more_than_ordinary": True, "reacts": True,
+                             "advantage": min(found["against"][kind]["difference"] for kind in ("random", "ordinary"))}
     assert found["kinds"]["real"]["mean"] == pytest.approx(0.0288, abs=0.001) and found["models"] == 2
     assert found["kinds"]["real"]["cleared"] == 1.0 and found["kinds"]["random"]["cleared"] < 0.2
     assert found["against"]["ordinary"]["prs"] == 20 and "undo" not in found["kinds"]
@@ -251,6 +254,7 @@ def test_a_model_that_lowers_its_score_for_real_fixes_only_passes(tmp_path):
     assert parts["size"]["mean"] == pytest.approx(parts["total"]["mean"]) and parts["gnn"]["mean"] == 0
     text = (out / "summary.md").read_text(encoding="utf-8")
     assert "**The model reacts to real fixes.**" in text and "`total_churn` of the PR" in text
+    assert "The added layer" not in text                    # this model has none
     assert "\u2014" not in text and "\u2013" not in text
     with open(out / "replays.csv", encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
@@ -258,11 +262,29 @@ def test_a_model_that_lowers_its_score_for_real_fixes_only_passes(tmp_path):
     assert json.loads((out / "summary.json").read_text(encoding="utf-8"))["cell"] == "m"
 
 
+def test_an_added_layer_has_its_own_line_among_the_parts(tmp_path):
+    pytest.importorskip("scipy")
+    found = report.summarise(str(work_folder(tmp_path, real=0.03, through="text")))
+    parts = found["kinds"]["real"]["parts"]
+    assert parts["text"]["mean"] == pytest.approx(parts["total"]["mean"]) and parts["size"]["mean"] == 0
+    assert "| The added layer, which reads the code's text of the whole PR | +0.1" in report.text("toy", found)
+
+
 @pytest.mark.parametrize("real,chance", [(0.0, 0.0), (0.03, 0.03), (-0.03, -0.06)])
 def test_a_model_that_falls_no_more_than_for_random_edits_or_rises_does_not(tmp_path, real, chance):
     pytest.importorskip("scipy")
     found = report.summarise(str(work_folder(tmp_path, real=real, chance=chance)))
     assert found["rule"]["reacts"] is False
+
+
+def test_a_model_that_also_falls_for_ordinary_commits_does_not_react(tmp_path):
+    pytest.importorskip("scipy")
+    found = report.summarise(str(work_folder(tmp_path, real=0.03, ordinary=0.03)))
+    rule = found["rule"]
+    assert rule["falls"] and rule["falls_more_than_random"] and not rule["falls_more_than_ordinary"]
+    assert rule["reacts"] is False and rule["advantage"] == pytest.approx(0, abs=0.002)
+    text = report.text("toy", found)
+    assert "| It falls more than for an ordinary later commit of about that size | p below 0.05" in text
 
 
 def test_the_statistics_are_the_usual_ones():

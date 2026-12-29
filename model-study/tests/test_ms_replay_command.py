@@ -35,6 +35,9 @@ def study(tmp_path):
     """An experiment with committed predictions, as a machine that did not train it sees it."""
     make_export(tmp_path / "data")
     (tmp_path / "graphs").mkdir()
+    table = tmp_path / "main" / "study" / "data" / "kafka_damaged_lines.csv.gz"
+    table.parent.mkdir(parents=True)
+    table.write_bytes(b"")
     local = Local({"model-study": {"data": str(tmp_path / "data"), "runs": str(tmp_path / "runs")},
                    "paths": {"pr_risk_main": str(tmp_path / "main")}}, root=tmp_path, source=None)
 
@@ -76,6 +79,22 @@ def test_held_out_training_prs_are_replayed_when_the_experiment_cuts_them_again(
     experiment = load(CUT_AGAIN)
     spec = runner.replay_spec(experiment, experiment.cell("m4"), local, workers=2, results=tmp / "results")
     assert spec["prs"] == ["apache/kafka#4"] and spec["split"] == "test"
+
+
+def test_ready_made_cases_are_used_for_training_prs_only(study):
+    tmp, local, load = study
+    built = '[[representations]]\nname = "fix-cases"\nbuilder = "fix-cases"\n'
+    for split, wanted in ((CUT_AGAIN + built, True), (built, False)):
+        experiment = load(split)
+        folder = runner.build_dir(experiment, "fix-cases", local)
+        spec = runner.replay_spec(experiment, experiment.cell("m4"), local, workers=2, results=tmp / "results")
+        assert spec["made"] is None                          # not built yet: the replay makes its own
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "build.json").write_text('{"status": "finished", "identity": {}}', encoding="utf-8")
+        (folder / "index.csv").write_text("key,status,file\n", encoding="utf-8")
+        spec = runner.replay_spec(experiment, experiment.cell("m4"), local, workers=2, results=tmp / "results")
+        assert spec["made"] == (str(folder) if wanted else None)
+        (folder / "build.json").unlink()
 
 
 def test_a_trial_keeps_its_results_away_from_the_studys(study):

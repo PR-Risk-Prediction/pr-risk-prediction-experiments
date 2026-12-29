@@ -52,6 +52,16 @@ def digest_dir(*folders: Path) -> str:
     return h.hexdigest()[:12]
 
 
+def digest_code(component: Component) -> str:
+    """A digest of a component's code: its folder, and the files of other components that it names under `uses`."""
+    own = digest_dir(component.dir)
+    if not component.uses:
+        return own
+    # Line endings are evened out, so that a Windows checkout and a Linux one agree on the same code.
+    return digest_text([own, {name: hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+                              for name, path in component.uses.items()}])
+
+
 def digest_text(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
@@ -188,8 +198,38 @@ def build_job(experiment: Experiment, name: str, local: Local) -> tuple[dict, di
             identity[key], params[key] = parts, {"name": spec["name"], **parts}
         else:
             identity[key], params[key] = resolve(value, False), resolve(value, True)
-    return {"builder": rep.builder.name, "params": identity, "code": digest_dir(rep.builder.dir),
-            "export": manifest_digest(local, experiment.dataset)}, params
+    # A builder that reads the clone also reads the table of later fixes, which is the same file on every machine.
+    table = {}
+    if rep.builder.section.get("reads_clone"):
+        fixes = later_fixes(experiment, local)
+        if not fixes.is_file():
+            raise ConfigError(f"{name}: the table of later fixes {fixes} does not exist. PR_Risk_Main's "
+                              "study/s10_damaged_lines.py makes it, or copy it from a machine that has it")
+        table["fixes"] = hashlib.sha256(fixes.read_bytes()).hexdigest()[:12]
+    return {"builder": rep.builder.name, "params": identity, "code": digest_code(rep.builder),
+            "export": manifest_digest(local, experiment.dataset), **table}, params
+
+
+def later_fixes(experiment: Experiment, local: Local) -> Path:
+    """The dataset's table of lines that a PR added and a later bug fix changed."""
+    settings = {**experiment.dataset.section, **local.dataset(experiment.dataset.name)}
+    if not settings.get("fixes"):
+        raise ConfigError(f"{experiment.dataset.name} names no table of later fixes ([dataset] fixes)")
+    return local.resolve(fill(settings["fixes"], local))
+
+
+def clones_for(builder: Component, name: str, folder: Path, experiment: Experiment, local: Local) -> dict:
+    """What a builder that reads the clone gets beside its params: each repository's clone, and the table of fixes."""
+    if not builder.section.get("reads_clone"):
+        return {}
+    clones = {source.repo: source.clone for source in dataset_sources(experiment.dataset, local)}
+    for repo, clone in clones.items():
+        if not clone.is_dir():
+            raise ConfigError(f"{name}: {builder.ref} reads the clone of {repo}, and there is none at {clone}. "
+                              f"Build it where the clone is (build {experiment.path.name} --only {name}), then copy "
+                              f"the folder {folder.name} into {folder.parent}")
+    return {"clones": {repo: str(clone) for repo, clone in clones.items()},
+            "fixes": str(later_fixes(experiment, local))}
 
 
 def build_dir(experiment: Experiment, name: str, local: Local) -> Path:
@@ -221,6 +261,7 @@ def build(experiment: Experiment, local: Local, only: list[str] | None = None, f
             continue
         launch = envs.launch(rep.builder, local)
         command = launch.command(rep.builder.command()) + ["--spec", str(folder / "spec.json")]
+        clones = clones_for(rep.builder, name, folder, experiment, local)
         echo(f"{name}: building with {rep.builder.ref} into {folder}")
         if dry_run:
             echo("  " + " ".join(command))
@@ -231,7 +272,7 @@ def build(experiment: Experiment, local: Local, only: list[str] | None = None, f
         identity, params = build_job(experiment, name, local)
         spec = {"kind": "build", "representation": name, "builder": rep.builder.name, "params": params,
                 "dataset": experiment.dataset.name, "export": str(export), "keys": str(export / "index.csv"),
-                "out": str(folder)}
+                **clones, "out": str(folder)}
         (folder / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
         started = time.time()
         code = run_logged(command, rep.builder.dir, launch.env, folder / "build.log", echo)
@@ -264,10 +305,19 @@ def even_sample(rows: list, limit: int) -> list:
 
 def split_again(rows: list[dict], shares: dict) -> list[dict]:
     """The dataset's training PRs, cut again in time order: the oldest train, the next ones choose the epoch and the
-    threshold (val), and the newest are held out and scored (test). Its validation and test PRs are left out."""
+    threshold (val), and the newest are held out and scored (test). Its validation and test PRs are left out. With a
+    share for test, that many are scored and the newest PRs after them are left out too."""
     rows = sorted((r for r in rows if r["split"] == "train"), key=lambda r: (r["created_at"], r["key"]))
     first, second = (round(len(rows) * share) for share in (shares["train"], shares["train"] + shares["val"]))
-    return [{**r, "split": "train" if i < first else "val" if i < second else "test"} for i, r in enumerate(rows)]
+    last = round(len(rows) * (shares["train"] + shares["val"] + shares["test"])) if "test" in shares else len(rows)
+    return [{**r, "split": "train" if i < first else "val" if i < second else "test"}
+            for i, r in enumerate(rows[:last])]
+
+
+def scored_split(experiment: Experiment) -> str:
+    """The split an experiment's models are compared on: its held-out training PRs if it cuts those again, otherwise
+    the validation PRs. In a test-phase experiment the validation PRs are still the first that no model trained on."""
+    return "test" if experiment.split else "val"
 
 
 def make_slice(experiment: Experiment, local: Local, folders: dict[str, Path], limit: int | None = None,
@@ -394,7 +444,7 @@ def train_params(cell: Cell, experiment: Experiment) -> tuple[dict, dict]:
 
 
 def fingerprint(cell: Cell, seed: int, rows: list[dict], folders: dict[str, Path], experiment: Experiment) -> str:
-    return digest_text({"model": cell.model.name, "code": digest_dir(cell.model.dir),
+    return digest_text({"model": cell.model.name, "code": digest_code(cell.model),
                         "params": train_params(cell, experiment)[0],
                         "seed": seed, "inputs": [folders[name].name for name in cell.inputs],
                         "slice": slice_digest(rows), "device": experiment.device})
@@ -458,7 +508,7 @@ def train(experiment: Experiment, local: Local, only: list[str] | None = None, f
             spec = {"kind": "train", "experiment": experiment.name, "phase": experiment.phase, "cell": cell.name,
                     "model": cell.model.name,
                     "params": train_params(cell, experiment)[1], "seed": seed, "device": experiment.device,
-                    "deterministic": True,
+                    "deterministic": True, "scored": scored_split(experiment),
                     "dataset": experiment.dataset.name, "export": str(export), "slice": str(root / "slice.csv"),
                     "inputs": [{"name": n, "builder": experiment.representations[n].builder.name,
                                 "dir": str(folders[n])} for n in cell.inputs],
@@ -524,6 +574,7 @@ def status(experiment: Experiment, local: Local, limit: int | None = None, echo=
 # --------------------------------------------------------------------------- the graph viewer
 VIEWER = "tools/graph-viewer"
 REPLAY = "tools/fix-replay"
+CASES = "fix-cases"         # the builder that puts the later fixes onto every training PR
 
 
 def graph_folder(value) -> Path | None:
@@ -616,7 +667,7 @@ def replay_spec(experiment: Experiment, cell: Cell, local: Local, workers: int, 
     held-out ones. Never the dataset's own test PRs. They come from the committed predictions, so that every machine
     replays the same ones.
     """
-    split = "test" if experiment.split else "val"
+    split = scored_split(experiment)
     scores = results / experiment.name / "predictions" / cell.name / f"seed{cell.seeds[0]}.csv"
     if not scores.is_file():
         raise ConfigError(f"{scores} does not exist: score the experiment first (python -m modelstudy score)")
@@ -627,15 +678,17 @@ def replay_spec(experiment: Experiment, cell: Cell, local: Local, workers: int, 
     source = next((s for s in dataset_sources(experiment.dataset, local) if {s.repo} == repos), None)
     if source is None:
         raise ConfigError(f"a replay needs the buggy PRs of one repository, not of {sorted(repos)}")
-    settings = {**experiment.dataset.section, **local.dataset(experiment.dataset.name)}
-    if not settings.get("fixes"):
-        raise ConfigError(f"{experiment.dataset.name} names no table of later fixes ([dataset] fixes)")
+    fixes = later_fixes(experiment, local)
+    # Held-out training PRs: the experiment may have built every training PR's cases already (fix-cases).
+    made = [build_dir(experiment, rep.name, local) for rep in experiment.representations.values()
+            if rep.builder.name == CASES] if experiment.split else []
     name = f"{experiment.name}.{cell.name}"
     folder = local.runs_root / "replays" / (f"{name}-limit{limit}" if limit else name)
     pr_risk_main = local.path("pr_risk_main")
     return {"kind": "fix-replay", "experiment": experiment.name, "cell": cell.name, "split": split,
             "prs": prs, "export": str(export_dir(local, experiment.dataset)),
-            "clone": str(source.clone), "fixes": str(local.resolve(fill(settings["fixes"], local))),
+            "clone": str(source.clone), "fixes": str(fixes),
+            "made": next((str(folder) for folder in made if is_built(folder)), None),
             "pr_risk_main": str(pr_risk_main) if pr_risk_main else None,
             "graphs": str(build_dir(experiment, cell.inputs[0], local)),
             "runs": [{"seed": seed, "folder": str(runs_dir(experiment, local) / cell.name / f"seed{seed}")}

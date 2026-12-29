@@ -76,6 +76,13 @@ python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 [model-study.components."models/hetero-gnn"]
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+# Learning from code before and after a fix (experiments/compare-trial.toml). fix-cases also needs the clone.
+[model-study.components."representations/fix-cases"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."representations/fix-pairs"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
+[model-study.components."models/hetero-gnn-compared"]
+python = "../PR_Risk_Main/.venv/Scripts/python.exe"
 # The graph viewer (python -m modelstudy view) reads graph pickles, so it needs numpy.
 [model-study.components."tools/graph-viewer"]
 python = "../PR_Risk_Main/.venv/Scripts/python.exe"

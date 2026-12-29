@@ -1,0 +1,115 @@
+# How should M4 learn from code before and after a fix, and how much should that count? Trials on the older training PRs,
+# so that the held-out PRs stay unused for the test (docs/decisions.md, 47 to 53).
+#
+#   python -m modelstudy build experiments/compare-trial.toml --only fix-cases     where the clone is (the laptop)
+#   python -m modelstudy run   experiments/compare-trial.toml                      35 GNNs, where the GPU is
+#   python -m modelstudy score experiments/compare-trial.toml
+#   python -m modelstudy replay experiments/compare-trial.toml <cell>              for every cell
+#
+# The scorer lists every setting that loses at most 0.02 ROC-AUC. Among those the one wins whose real fixes fall
+# furthest below the nearer of the two other kinds of edit: "advantage" in the replay's summary.json (decision 50).
+description = "Kafka, older training PRs only: how M4 should learn from real fixes, and how much they should count"
+dataset = "prism-kafka"
+phase = "selection"
+seeds = [42, 43, 44, 45, 46]
+feature_spec = "draft-1"
+
+[filter]
+covered_by = ["methods"]
+
+# Decision 37's cut: 1,184 PRs train, the next 323 choose the epoch and the threshold, the next 646 are scored. The newest
+# 923, which draft-fix and compare-fixes score, are left out.
+[split]
+train = 0.385
+val = 0.105
+test = 0.21
+
+[rule]
+min_gain = -0.02                # a setting may lose at most this much against the same model without comparisons
+
+# ---------------------------------------------------------------- the graphs, as in draft-fix
+[[representations]]
+name = "graphs-128"
+builder = "prgraph"
+params = { graphs = "{pr_risk_main}/study/graphs/kafka_E" }
+
+[[representations]]
+name = "graphs-512"
+builder = "file-diff"
+params = { source = "@graphs-128", max_length = 512 }
+
+[[representations]]
+name = "graphs-methods"
+builder = "method-diff"
+params = { source = "@graphs-512", methods = "{pr_risk_main}/study/graphs/kafka_S9", max_length = 512 }
+
+[[representations]]
+name = "methods"
+builder = "pr-extras"
+params = { source = "@graphs-methods" }
+
+# ---------------------------------------------------------------- the buggy training PRs with later fixes put in
+[[representations]]
+name = "fix-cases"
+builder = "fix-cases"
+
+[[representations]]
+name = "fix-pairs"
+builder = "fix-pairs"
+params = { source = "@methods", cases = "@fix-cases" }
+
+# ---------------------------------------------------------------- M4 as in draft-fix
+[[cells]]
+name = "labels-only"
+model = "hetero-gnn"
+inputs = ["methods"]
+role = "reference"
+params = { readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+note = "M4 as it was, trained on the labels alone"
+
+# ---------------------------------------------------------------- the first way: labels and comparisons together
+[[cells]]
+name = "weight-0.3"
+model = "hetero-gnn-compared"
+inputs = ["methods", "fix-pairs"]
+role = "candidate"
+params = { comparison_weight = 0.3, readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+
+[[cells]]
+name = "weight-1"
+model = "hetero-gnn-compared"
+inputs = ["methods", "fix-pairs"]
+role = "candidate"
+params = { comparison_weight = 1.0, readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+note = "the comparisons count as much as the labels"
+
+[[cells]]
+name = "weight-3"
+model = "hetero-gnn-compared"
+inputs = ["methods", "fix-pairs"]
+role = "candidate"
+params = { comparison_weight = 3.0, readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+
+# ---------------------------------------------------------------- the second way (53): the labels first, then one layer.
+# The number says how strongly that layer is kept from moving whole PRs
+[[cells]]
+name = "after-30"
+model = "hetero-gnn-compared"
+inputs = ["methods", "fix-pairs"]
+role = "candidate"
+params = { comparison_stage = "after_labels", comparison_keep = 30.0, readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+note = "M4 trained on the labels alone, then one layer added that learns from the comparisons"
+
+[[cells]]
+name = "after-10"
+model = "hetero-gnn-compared"
+inputs = ["methods", "fix-pairs"]
+role = "candidate"
+params = { comparison_stage = "after_labels", comparison_keep = 10.0, readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }
+
+[[cells]]
+name = "after-3"
+model = "hetero-gnn-compared"
+inputs = ["methods", "fix-pairs"]
+role = "candidate"
+params = { comparison_stage = "after_labels", comparison_keep = 3.0, readout = "per_type", num_layers = 3, drop_groups = "ast,identifiers,author,message_text", standardize_code_text = true, log_counts = true, number_path = true }

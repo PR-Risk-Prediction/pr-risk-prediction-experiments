@@ -1,5 +1,5 @@
 """
-Whether the model reacts to real fixes: the rule of docs/decisions.md (45), and what is reported beside it.
+Whether the model reacts to real fixes: the rule of docs/decisions.md (45 and 51), and what is reported beside it.
 
 Every number is a fall: the score before an edit minus the score after it, so a positive one means "less risky now".
 The unit is the PR. An edit's fall is the mean over the models, a fix's is the mean over its edits of one kind, and a
@@ -22,10 +22,11 @@ REAL, RANDOM, ORDINARY, UNDO, SAME = "real", "random", "ordinary", "undo", "same
 KINDS = (REAL, RANDOM, ORDINARY, UNDO)
 NAMES = {REAL: "Real fixes", RANDOM: "Random edits of the same size",
          ORDINARY: "Ordinary later commits of about that size", UNDO: "The PR's own change taken back there"}
-PARTS = ("size", "code", "other", "gnn")
+PARTS = ("size", "code", "other", "gnn", "text")
 PART_NAMES = {"size": "Numbers that count changed lines, files and statements",
               "code": "Numbers that count what the methods contain (ifs, loops, calls)",
-              "other": "Other numbers (flags, tests)", "gnn": "The GNN part, which reads the code's text"}
+              "other": "Other numbers (flags, tests)", "gnn": "The GNN part, which reads the code's text",
+              "text": "The added layer, which reads the code's text of the whole PR"}
 ALPHA, A12_MIN = 0.05, 0.56     # the limits of Stage 2's fix replay
 RESAMPLES = 10_000
 TOP = 8                         # numbers listed by how much they moved the score
@@ -120,6 +121,11 @@ def compare(scores: Scores, other: str) -> dict:
             "models_in_favour": int((each > 0).sum()), "models": len(each)}
 
 
+def falls_more(found: dict) -> bool:
+    """Whether real fixes lower the score more than another kind of edit does, by the rule's limits."""
+    return bool(found) and found["difference"] > 0 and found["p"] < ALPHA and found["a12"] >= A12_MIN
+
+
 def cleared(scores: Scores, kind: str) -> dict:
     """Of the PRs a model flags, the share whose flag clears, averaged over the models."""
     shares, flagged = [], []
@@ -176,13 +182,15 @@ def summarise(folder: str) -> dict:
             kinds[kind] = {"edits": sum(1 for edit in scores.after if edit[2] == kind), "fixes": len(fixes),
                            **describe(prs), **cleared(scores, kind), "parts": parts(scores, kind)}
     against = {kind: compare(scores, kind) for kind in (RANDOM, ORDINARY, UNDO)}
-    real, random = kinds[REAL], against[RANDOM]
-    falls = real["interval"][0] > 0
-    more = random["difference"] > 0 and random["p"] < ALPHA and random["a12"] >= A12_MIN
+    falls = kinds[REAL]["interval"][0] > 0
+    more = {kind: falls_more(against[kind]) for kind in (RANDOM, ORDINARY)}
+    # How far real fixes fall below the nearer of the two kinds of edit: what the weights are chosen by (decision 50).
+    advantage = min((against[kind]["difference"] for kind in more if against[kind]), default=None)
     return {"models": len(scores.seeds), "seeds": scores.seeds, "cases": made, "scoring": scored, "kinds": kinds,
             "against": {kind: value for kind, value in against.items() if value},
             "rule": {"alpha": ALPHA, "a12": A12_MIN, "resamples": RESAMPLES, "falls": bool(falls),
-                     "falls_more_than_random": bool(more), "reacts": bool(falls and more)},
+                     "falls_more_than_random": more[RANDOM], "falls_more_than_ordinary": more[ORDINARY],
+                     "reacts": bool(falls and all(more.values())), "advantage": advantage},
             "moved": moved(os.path.join(folder, "contributions.npz"))}
 
 
@@ -207,17 +215,23 @@ def table(head: Sequence[str], rows: Sequence[Sequence[object]]) -> List[str]:
 def text(name: str, found: dict) -> str:
     """summary.md."""
     rule, kinds, made, scored = found["rule"], found["kinds"], found["cases"], found["scoring"]
-    real, random = kinds[REAL], found["against"][RANDOM]
+    real = kinds[REAL]
     answer = "The model reacts to real fixes." if rule["reacts"] else "The model does not react to real fixes."
-    lines = [f"# Real fixes replayed on {name}", "", "Written by `python -m modelstudy replay`. The rule was fixed "
-             "before the first run: docs/decisions.md, 41 to 46.", "", f"**{answer}**", "",
+
+    def more_than(kind: str, words: str) -> List[str]:
+        """The rule's row for one kind of edit."""
+        item = found["against"].get(kind)
+        value = "no fix has one" if item is None else \
+            f"{number(item['difference'])} ({span(item['interval'])}), p {chance(item['p'])}, A12 {item['a12']:.2f}"
+        return [f"It falls more than for {words}", f"p below {ALPHA}, A12 at least {A12_MIN}", value,
+                "yes" if rule[f"falls_more_than_{kind}"] else "no"]
+    lines = [f"# Real fixes replayed on {name}", "", "Written by `python -m modelstudy replay`. The rule is in "
+             "docs/decisions.md, 45 and 51.", "", f"**{answer}**", "",
              *table(["The rule", "Limit", "Found", "Holds"],
                     [["The score falls when the fix goes in", "95% interval above 0",
                       f"{number(real['mean'])} ({span(real['interval'])})", "yes" if rule["falls"] else "no"],
-                     ["It falls more than for a random edit of the same size",
-                      f"p below {ALPHA}, A12 at least {A12_MIN}",
-                      f"{number(random['difference'])} ({span(random['interval'])}), p {chance(random['p'])}, "
-                      f"A12 {random['a12']:.2f}", "yes" if rule["falls_more_than_random"] else "no"]]),
+                     more_than(RANDOM, "a random edit of the same size"),
+                     more_than(ORDINARY, "an ordinary later commit of about that size")]),
              f"A fall is the score before the edit minus the score after it, so + means \"less risky now\". The unit "
              f"is the PR, and the score is the mean of {found['models']} models.", "",
              "## Every kind of edit", "",
@@ -237,7 +251,7 @@ def text(name: str, found: dict) -> str:
              *table(["Part", *(NAMES[kind] for kind in kinds)],
                     [[PART_NAMES[part], *(f"{number(item['parts'][part]['mean'], 3)} "
                                           f"({span(item['parts'][part]['interval'], 3)})" for item in kinds.values())]
-                     for part in PARTS]
+                     for part in PARTS if part != "text" or any(item["parts"][part]["mean"] for item in kinds.values())]
                     + [["Sum", *(number(item["parts"]["total"]["mean"], 3) for item in kinds.values())]]),
              f"The {len(found['moved'])} numbers that move the score most when a real fix goes in:", "",
              *table(["Number", "Real fixes", "Random edits"],

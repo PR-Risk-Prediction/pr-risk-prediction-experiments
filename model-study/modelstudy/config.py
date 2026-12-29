@@ -24,8 +24,10 @@ SECTION_KEYS = {
     "dataset": {"repos", "db", "splits", "clone", "exporter", "max_blob_bytes", "fixes"},
     # feature_spec: the parts of a feature spec a builder reads ("keep", "add"), or true for a model. A component
     # that declares it takes the experiment's feature_spec without naming it in its params.
-    "representation": {"build", "reads_export", "feature_spec"},
-    "model": {"train", "feature_spec"},
+    # reads_clone: the builder also needs the repositories' clones and the dataset's table of later fixes.
+    # uses: files of other components that the script runs, from model-study/. They count as its code.
+    "representation": {"build", "reads_export", "reads_clone", "feature_spec", "uses"},
+    "model": {"train", "feature_spec", "uses"},
     # A tool reads builds and runs but makes neither, for example the graph viewer (tools/graph-viewer).
     "tool": {"run"},
 }
@@ -174,6 +176,12 @@ class Component:
     def description(self) -> str:
         return self.data.get("description", "")
 
+    @property
+    def uses(self) -> dict[str, Path]:
+        """The files of other components that this one runs, by their path from the study's folder."""
+        listed = self.section.get("uses") or []
+        return {name: self.dir.parents[1] / name for name in listed} if isinstance(listed, list) else {}
+
     def file(self, relative: str) -> Path:
         return (self.dir / relative).resolve()
 
@@ -215,8 +223,14 @@ class Component:
         if self.kind == "representation" and declared is not None and not (
                 isinstance(declared, list) and declared and set(declared) <= set(SPEC_PARTS)):
             found.append(f"[representation] feature_spec must list the parts it reads, some of {SPEC_PARTS}")
+        if self.kind == "representation" and section.get("reads_clone") not in (None, True, False):
+            found.append("[representation] reads_clone must be true or false")
         if self.kind == "model" and declared not in (None, True, False):
             found.append("[model] feature_spec must be true or false")
+        if not isinstance(section.get("uses", []), list):
+            found.append(f"[{self.kind}] uses must be a list of files, from the study's folder")
+        found += [f"[{self.kind}] uses {name}, which does not exist" for name, path in self.uses.items()
+                  if not path.is_file()]
         if self.kind == "dataset":
             repos = section.get("repos")
             if not (isinstance(repos, list) and repos and all(isinstance(r, str) and r.count("/") == 1 for r in repos)):
@@ -465,10 +479,11 @@ class Experiment:
             found.append(f"phase must be one of {PHASES}")
         if self.split:
             shares = list(self.split.values())
-            if set(self.split) != {"train", "val"} or not all(isinstance(s, float) and s > 0 for s in shares) \
-                    or sum(shares) >= 1:
+            named = set(self.split) - {"test"} == {"train", "val"}
+            if not named or not all(isinstance(s, float) and s > 0 for s in shares) \
+                    or not (sum(shares) < 1 or ("test" in self.split and sum(shares) < 1 + 1e-9)):
                 found.append("[split] needs train and val, shares of the training PRs that leave some to score, for "
-                             "example train = 0.55 and val = 0.15")
+                             "example train = 0.55 and val = 0.15. With test too, the newest PRs after it are left out")
             if self.phase != "selection":
                 found.append('[split] scores training PRs only, so phase must be "selection"')
         if not any(c.role == "reference" for c in self.cells):

@@ -10,7 +10,9 @@ A model's output is a sum, so a change of score splits exactly into parts (the s
     size       numbers that count changed lines, files or statements
     code       numbers that count what the changed methods contain: ifs, loops, calls, parameters
     other      the other numbers: flags and test counts
-    gnn        the message passing, the only part that reads the code's text
+    gnn        the message passing, which reads the code's text along the graph
+    text       the added layer that reads the code's text of the whole PR, in a model that has one: PR_Risk_Main's
+               --comparison_stage after_labels
 
 This step needs a GPU, the graphs and the trained models. It needs no clone.
 """
@@ -31,8 +33,8 @@ import numpy as np
 import rebuild
 
 SAME = "same"
-SIZE, CODE, OTHER, GNN = "size", "code", "other", "gnn"
-PARTS = (SIZE, CODE, OTHER, GNN)
+SIZE, CODE, OTHER, GNN, TEXT = "size", "code", "other", "gnn", "text"
+PARTS = (SIZE, CODE, OTHER, GNN, TEXT)
 SIZE_COLUMNS = {
     "pr": {"total_churn", "test_churn", "src_churn", "src_files_count"},
     "commit": {"additions", "deletions", "total", "files", "files_added", "files_deleted", "files_modified",
@@ -119,35 +121,38 @@ def _one(task: tuple) -> List[dict]:
     return _worker.pr(*task)
 
 
-def rebuilt(spec: dict, folder: str, workers: int) -> List[dict]:
-    """Every case with its graph, in the order of cases.jsonl.xz. The texts are still to be embedded."""
+def rebuilt_prs(export_folder: str, pr_risk_main: str, groups: Dict[str, List[dict]], files: Dict[str, str],
+                workers: int):
+    """PR by PR, its cases with their graphs. `files` names each PR's stored graph. The texts are not embedded yet."""
     from mskit.corpus import Export
-    groups = dict(making.read(folder))
-    keys = list(groups)
-    with open(os.path.join(spec["graphs"], "index.csv"), encoding="utf-8", newline="") as f:
-        files = {row["key"]: row["file"] for row in csv.DictReader(f)}
-    missing = [key for key in keys if not files.get(key)]
-    if missing:
-        raise SystemExit(f"{len(missing)} PRs have no graph in {spec['graphs']}, for example {missing[0]}")
-    with Export(spec["export"]) as export:
+    with Export(export_folder) as export:
         records = {record["key"]: {name: record[name] for name in ("key", "pr", "commits", "change")}
-                   for record in export.records(keys)}
-    tasks = [(files[key], records[key], groups[key]) for key in keys]
-    found = []
+                   for record in export.records(groups)}
+    tasks = [(files[key], records[key], group) for key, group in groups.items()]
     started = time.time()
-    with multiprocessing.get_context("spawn").Pool(workers, _start, (spec["export"], spec["pr_risk_main"])) as pool:
+    with multiprocessing.get_context("spawn").Pool(workers, _start, (export_folder, pr_risk_main)) as pool:
         for done, made in enumerate(pool.imap(_one, tasks), 1):
-            found += made
+            yield made
             if done % 25 == 0 or done == len(tasks):
                 print(f"rebuilt {done} of {len(tasks)} PRs, {time.time() - started:.0f} s", flush=True)
-    return found
+
+
+def rebuilt(spec: dict, folder: str, workers: int) -> List[dict]:
+    """Every case with its graph, in the order of cases.jsonl.xz. The texts are still to be embedded."""
+    groups = dict(making.read(folder))
+    with open(os.path.join(spec["graphs"], "index.csv"), encoding="utf-8", newline="") as f:
+        files = {row["key"]: row["file"] for row in csv.DictReader(f)}
+    missing = [key for key in groups if not files.get(key)]
+    if missing:
+        raise SystemExit(f"{len(missing)} PRs have no graph in {spec['graphs']}, for example {missing[0]}")
+    return [item for made in rebuilt_prs(spec["export"], spec["pr_risk_main"], groups, files, workers) for item in made]
 
 
 # --------------------------------------------------------------------------- the embeddings
-def embed(items: Sequence[dict]) -> Tuple[int, str]:
+def embed(items: Sequence[dict], bert=None) -> Tuple[int, str]:
     """Put the new diffs' embeddings into the graphs. Equal texts are embedded once."""
     from mskit.embed import DIM, CodeBert
-    bert = CodeBert()
+    bert = bert or CodeBert()
     wanted: Dict[Tuple[int, str], int] = {}
     for item in items:
         texts = item["graph"]["build"]["text_embeddings"]
@@ -176,12 +181,13 @@ def embedding_difference(item: dict, graph_path: str) -> float:
 # --------------------------------------------------------------------------- the scores
 def outputs(run, graphs: List, columns: Sequence[Tuple[str, str, str]]) -> Dict[str, np.ndarray]:
     """
-    What a model gives for prepared graphs: its GNN part, the direct path's inputs, the path's weights and constant.
-    Each is "risky minus not risky" before the softmax, so score = 1 / (1 + exp(-(gnn + inputs @ weights + constant))).
+    What a model gives for prepared graphs: its GNN part, its text layer's part, the direct path's inputs, and that
+    path's weights and constant. Each is "risky minus not risky" before the softmax, so
+    score = 1 / (1 + exp(-(gnn + text + inputs @ weights + constant))).
     """
     import torch
     from torch_geometric.loader import DataLoader
-    model, seen, total, inputs = run.model, [], [], []
+    model, seen, total, inputs, text = run.model, [], [], [], []
     hook = model.classifier.register_forward_hook(lambda module, given, out: seen.append(out.detach().clone()))
     try:
         with torch.no_grad():
@@ -190,6 +196,8 @@ def outputs(run, graphs: List, columns: Sequence[Tuple[str, str, str]]) -> Dict[
                 total.append(model(batch))
                 if columns:
                     inputs.append(model.number_row(batch, batch.num_graphs))
+                if getattr(model, "text_layer", None) is not None:
+                    text.append(model.text_layer(model.text_row(batch, batch.num_graphs))[:, 0])
     finally:
         hook.remove()
 
@@ -202,6 +210,7 @@ def outputs(run, graphs: List, columns: Sequence[Tuple[str, str, str]]) -> Dict[
         weights = (layer.weight[1] - layer.weight[0]).detach().double().cpu().numpy()
         constant = float((layer.bias[1] - layer.bias[0]).item())
     return {"gnn": margin(seen), "total": margin(total), "weights": weights, "constant": constant,
+            "text": torch.cat(text).double().cpu().numpy() if text else np.zeros(len(graphs)),
             "inputs": torch.cat(inputs).double().cpu().numpy() if columns else np.zeros((len(graphs), 0))}
 
 
@@ -259,7 +268,7 @@ def run(spec: dict, folder: str, workers: int) -> dict:
             trained.prepare(graphs)
         got = outputs(trained, graphs, columns)
         each = got["inputs"] * got["weights"]
-        margin = got["gnn"] + each.sum(axis=1) + got["constant"]
+        margin = got["gnn"] + got["text"] + each.sum(axis=1) + got["constant"]
         if np.abs(margin - got["total"]).max() > 1e-3:
             raise SystemExit("the parts do not add up to the model's output")
         contributions += each / len(runs)
@@ -270,6 +279,7 @@ def run(spec: dict, folder: str, workers: int) -> dict:
         for i, item in enumerate(items):
             rows.append({**{name: item[name] for name in ("key", "fix", "kind", "n")}, "seed": seed,
                          "threshold": trained.threshold, "score": score[i], "gnn": got["gnn"][i],
+                         "text": got["text"][i],
                          **{part: float(each[i, group == part].sum()) for part in (SIZE, CODE, OTHER)},
                          "constant": got["constant"]})
     left_out.update({key: f"the score differs by {value:.4f}" for key, value in worst.items()

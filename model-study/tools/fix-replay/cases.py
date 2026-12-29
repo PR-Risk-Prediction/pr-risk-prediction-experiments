@@ -360,17 +360,44 @@ def make(spec: dict, out: str, workers: int) -> dict:
                 f.write(json.dumps(case) + "\n")
             if done % 40 == 0 or done == len(tasks):
                 print(f"{done} of {len(tasks)} PRs, {time.time() - started:.0f} s", flush=True)
+    return _record(out, len(spec["prs"]), cohort, kinds, git=git(spec["clone"], "version").decode().strip(),
+                   seconds=round(time.time() - started, 1))
+
+
+def _record(out: str, prs: int, cohort: Sequence[dict], kinds: Dict[str, int], **extra) -> dict:
+    """Write cohort.csv, one row per fix, and cases.json, the counts."""
     with open(os.path.join(out, "cohort.csv"), "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=COHORT_FIELDS, restval="")
         writer.writeheader()
         writer.writerows(cohort)
-    info = {"prs": len(spec["prs"]), "prs_with_a_fix": len(tasks), "fixes": len(links),
+    info = {"prs": prs, "prs_with_a_fix": len({row["key"] for row in cohort}), "fixes": len(cohort),
             "status": dict(Counter(row["status"] for row in cohort).most_common()),
             "replayed_prs": len({row["key"] for row in cohort if row["status"] == REPLAYED}), "cases": dict(kinds),
-            "git": git(spec["clone"], "version").decode().strip(), "seconds": round(time.time() - started, 1)}
+            **extra}
     with open(os.path.join(out, "cases.json"), "w", encoding="utf-8") as f:
         json.dump(info, f, indent=1)
     return info
+
+
+def take(built: str, prs: Sequence[str], out: str) -> dict:
+    """
+    The cases of some PRs out of a build that holds every training PR's (representations/fix-cases), which needs no
+    clone. They are the ones `make` gives: a PR's edits depend on the PR and its fixes alone.
+    """
+    wanted, kinds = set(prs), Counter()
+    os.makedirs(out, exist_ok=True)
+    with lzma.open(os.path.join(built, "cases.jsonl.xz"), "rt", encoding="utf-8") as source, \
+            lzma.open(os.path.join(out, "cases.jsonl.xz"), "wt", encoding="utf-8", preset=2) as f:
+        for line in source:
+            case = json.loads(line)
+            if case["key"] in wanted:
+                kinds[case["kind"]] += 1
+                f.write(line)
+    with open(os.path.join(built, "cohort.csv"), encoding="utf-8", newline="") as f:
+        cohort = [row for row in csv.DictReader(f) if row["key"] in wanted]
+    with open(os.path.join(built, "cases.json"), encoding="utf-8") as f:
+        made_with = json.load(f).get("git")
+    return _record(out, len(prs), cohort, kinds, git=made_with, taken_from=os.path.basename(os.path.normpath(built)))
 
 
 def read(folder: str):

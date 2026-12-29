@@ -1,0 +1,8 @@
+description = "The graphs of buggy training PRs before and after a later bug fix, and after other edits of its size"
+
+[env]
+manager = "external"    # PR_Risk_Main's .venv (PyTorch, transformers, tree-sitter). Name it in local.toml
+
+[representation]
+build = ["python", "build.py"]
+uses = ["tools/fix-replay/cases.py", "tools/fix-replay/rebuild.py", "tools/fix-replay/scoring.py"]

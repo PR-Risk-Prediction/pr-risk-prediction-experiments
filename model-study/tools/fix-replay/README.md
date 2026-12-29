@@ -4,8 +4,14 @@ A counterfactual tells a developer "change this code and the risk falls". That i
 when the code is really fixed. This tool tests it. It takes the bug fixes that came later, puts each one onto the pull
 request that needed it, builds the PR's graph again and scores it with the trained models.
 
-The rule, and why each choice was made, is in [docs/decisions.md](../../docs/decisions.md), 41 to 46. The results are in
-[results/fix-replay](../../results/fix-replay/).
+The rule, and why each choice was made, is in [docs/decisions.md](../../docs/decisions.md), 41 to 46 and 51. The model
+reacts to real fixes when all of these hold:
+
+1. its score falls when a fix goes in, with a 95% interval above zero;
+2. it falls more than for random edits of the same size;
+3. it falls more than for ordinary later commits of about that size.
+
+The results are in [results/fix-replay](../../results/fix-replay/).
 
 ## Run it
 
@@ -41,6 +47,9 @@ python -m modelstudy replay experiments/draft-fix.toml draft --stage score --wor
 python -m modelstudy replay experiments/draft-fix.toml draft --stage report
 ```
 
+If the experiment cuts the training PRs again and has a [fix-cases](../../representations/fix-cases/) build, the first
+stage takes the edited files from there. It then needs no clone, so all three stages run on the server.
+
 `--limit 10` tries it on ten PRs and keeps the results out of `results/`. `--workers` sets how many processes make files
 and graphs (4 by default). Each one of the score stage takes about 0.6 GB.
 
@@ -64,7 +73,7 @@ fix. `cohort.csv` has the reason for every fix.
 | [edits.py](edits.py) | edits to one file as text: the merge, the random edit, the size of an edit |
 | [cases.py](cases.py) | which fixes can be replayed, and the edited files of every kind |
 | [rebuild.py](rebuild.py) | the graph of a PR after some of its files change. A search for counterfactual edits needs this step too |
-| [scoring.py](scoring.py) | the scores, split into the numbers that count size, the numbers that count what the code contains, the other numbers, and the GNN part |
+| [scoring.py](scoring.py) | the scores, split into the numbers that count size, the numbers that count what the code contains, the other numbers, the GNN part, and the added layer of a model that has one ([hetero-gnn-compared](../../models/hetero-gnn-compared/)) |
 | [report.py](report.py) | the rule, the comparisons and the summary |
 
 ## What it writes

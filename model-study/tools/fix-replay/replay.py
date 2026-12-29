@@ -4,7 +4,8 @@ Puts later bug fixes onto the PRs that needed them, and asks whether a trained m
     python -m modelstudy replay experiments/draft-fix.toml draft              all three stages
     python -m modelstudy replay experiments/draft-fix.toml draft --stage cases      one of them
 
-    cases      makes the edited files: the fixes, and the edits they are compared with (cases.py). Needs the clone
+    cases      makes the edited files: the fixes, and the edits they are compared with (cases.py). Needs the clone,
+               unless the experiment has built them for every training PR (representations/fix-cases)
     score      rebuilds the edited PRs and scores them with the cell's models (scoring.py). Needs a GPU and the runs
     report     applies the rule and writes the results (report.py)
 
@@ -33,7 +34,8 @@ def main() -> None:
         print(f"== {stage}", flush=True)
         if stage == "cases":
             import cases
-            info = cases.make(spec, made, spec["workers"])
+            info = cases.take(spec["made"], spec["prs"], made) if spec.get("made") else \
+                cases.make(spec, made, spec["workers"])
             print(f"{info['status'].get(cases.REPLAYED, 0)} of {info['fixes']} fixes can be put on, in "
                   f"{info['replayed_prs']} PRs. The others: "
                   + ", ".join(f"{why} {n}" for why, n in info["status"].items() if why != cases.REPLAYED), flush=True)
