@@ -305,7 +305,9 @@
   "resamples": 10000,
   "falls": false,
   "falls_more_than_random": false,
-  "reacts": false
+  "falls_more_than_ordinary": true,
+  "reacts": false,
+  "advantage": 0.004163832933172304
  },
  "moved": [
   {

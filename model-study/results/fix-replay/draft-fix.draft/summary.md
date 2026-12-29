@@ -1,6 +1,6 @@
 # Real fixes replayed on draft of draft-fix
 
-Written by `python -m modelstudy replay`. The rule was fixed before the first run: docs/decisions.md, 41 to 46.
+Written by `python -m modelstudy replay`. The rule is in docs/decisions.md, 45 and 51.
 
 **The model does not react to real fixes.**
 
@@ -8,6 +8,7 @@ Written by `python -m modelstudy replay`. The rule was fixed before the first ru
 |---|---|---|---|
 | The score falls when the fix goes in | 95% interval above 0 | -0.0122 (-0.0188 to -0.0069) | no |
 | It falls more than for a random edit of the same size | p below 0.05, A12 at least 0.56 | +0.0017 (-0.0013 to +0.0047), p 0.644, A12 0.54 | no |
+| It falls more than for an ordinary later commit of about that size | p below 0.05, A12 at least 0.56 | +0.0019 (-0.0012 to +0.0052), p 0.811, A12 0.50 | no |
 
 A fall is the score before the edit minus the score after it, so + means "less risky now". The unit is the PR, and the score is the mean of 10 models.
 

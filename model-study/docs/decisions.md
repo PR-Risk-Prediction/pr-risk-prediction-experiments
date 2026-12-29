@@ -3,6 +3,101 @@
 Choices that shape the model study, with what else was possible, the evidence and how to change them later.
 Newest first.
 
+## 29 December 2026: training M4 on code before and after a fix
+
+M4 does not react when a bug is fixed (the next section). Its labels say which PRs were buggy, never where. Here M4 is
+also shown the same PR before and after a later fix, and has to score the fixed version lower.
+
+47 to 52 were decided before any model was trained this way. By then only the numbers of usable fixes were known, and the
+first look at whether there is something to learn (end of the next section). 53, and the rule for ordinary commits in 49,
+came during the trials.
+
+| # | Decision | Chosen | Other options | Why | How to change it |
+|---|---|---|---|---|---|
+| 47 | How M4 learns from a fix | By comparison. At every training step M4 also scores four buggy training PRs in several versions: as they were, with a later fix put in, with a random edit and with an ordinary commit of about the same size. The fixed version has to score lower than every other version of its PR. It gets no label. Every PR counts the same: one of its fixes is drawn each time | Add the fixed PRs as clean ones | 70% of these PRs needed more than one fix, so a fixed PR is often not clean. Two nearly equal PRs with opposite labels push both scores to the middle. And if every edited PR were clean, "edited means safe" would be an easy shortcut | `--comparisons` of PR_Risk_Main's `train_gnn.py` (`comparisons.py`), `models/hetero-gnn-compared` |
+| 48 | The loss of a comparison | For each other version, how much the fixed one misses being 0.5 lower, on the score before the softmax: `max(0, 0.5 - (other - fixed))`. Its mean, times a weight, is added to the loss on the labels. The versions are scored without dropout | A loss on "which of the two is riskier?", which never stops pushing | 0.5 takes a PR at 0.62 down to 0.50. The median flag sits 0.11 above its threshold, so that is about what clearing one takes. Without dropout the edit is the only difference between two versions | `comparison_margin`, `comparison_weight` in a cell |
+| 49 | Which fixes may be used | Those that can be put onto the PR (decision 41), when every PR the fix repaired is in the run's training part and the fix was made before the first scored PR opened. An ordinary commit has to be made in time as well. Of those, the ones that take out some of the PR's own lines are used, if there are any | Every fix that can be put on | The replay must not meet an edit that the training has seen, and a model in use knows only the commits made so far. It costs 28% of the fixes: 195 of 272 are left for the held-out test, in 161 PRs. A fix always takes out some of the PR's own lines, so the ordinary commits should too | `models/hetero-gnn-compared/choose.py` |
+| 50 | How the setting is chosen | By trials on decision 37's cut: the oldest 1,184 training PRs train, the next 323 choose the epoch and the threshold, and the next 646 are scored and replayed (115 fixes in 85 PRs). The 923 held-out PRs are not touched. Weights 0.3, 1 and 3 of the first way, and the three settings of decision 53, five seeds each. The setting wins whose real fixes fall furthest below the nearer of the two other kinds of edit, among those that lose at most 0.02 ROC-AUC against the same model without comparisons. Other parts of the training may be changed on these PRs too. Every version tried is reported | Choose on the held-out PRs | What is chosen on the held-out PRs cannot be tested on them | `experiments/compare-trial.toml` |
+| 51 | The test | Ten models with the chosen setting on the cut of `draft-fix`, scored and replayed once on the 923 held-out PRs. It passes when all of these hold: the ROC-AUC is at most 0.02 below M4's 0.790; real fixes lower the score, with a 95% interval above zero; they lower it more than random edits do, and more than ordinary commits do (each a paired Wilcoxon p below 0.05 and A12 of at least 0.56) | Only the random edits, as in decision 45 | Random edits look unnatural, so telling a fix from them is not enough. From here on the rule of decision 45 asks for both kinds, in every replay | `experiments/compare-fixes.toml`, `tools/fix-replay/report.py` |
+| 52 | What follows | If it passes, three final models are trained the same way on all training PRs, and the binary counterfactual search is built on them. If not, one more try: CodeBERT itself is first fine-tuned on Kafka's older bug fixes. If that fails too, a counterfactual on these models shows where the model looks, not what to fix, and the thesis has to say so | | Agreed with the user on 29 December | |
+| 53 | A second way of learning, added after the first one had failed | The labels first, the comparisons after. M4 is trained on the labels alone, exactly as before. Then one linear layer is added. It reads the code's text of the whole PR, which is the sum of the embeddings of its files and of its methods, and adds to the "buggy" score. Only this layer is fitted to the comparisons. Two things hold it back: an edit that repairs nothing must not lower a PR's score, and the scores of the training PRs should stay where they were. How strongly they should stay is the setting: 30, 10 or 3 | Other weights of the first way, or more epochs | An edit changes one method. M4 takes the mean over all methods of a PR, which divides the edit away, so in the first way the whole model has to react steeply before two versions differ. That cost up to 0.15 ROC-AUC. A sum shows the edit at its full size, and the labels cannot be forgotten, because the rest of the model is not trained again | `comparison_stage = "after_labels"` and `comparison_keep` in a cell; `Comparisons.fit_text_path` of PR_Risk_Main's `comparisons.py` |
+
+**What can be used.** Of 2,080 later fixes to 853 of the 1,730 buggy training PRs, 499 can be put on, in 381 PRs. Three of
+those take a whole file out of the PR and give no graph.
+
+| Cut | Can be put on | Every repaired PR is a training PR | And made in time | Of these PRs, with an ordinary commit made in time |
+|---|---|---|---|---|
+| Trials: 1,184 PRs train, scored from 19 October 2019 | 198 fixes, 154 PRs | 156 fixes, 126 PRs | 128 fixes, 109 PRs | 35 |
+| Test: 1,692 PRs train, scored from 5 June 2020 | 272 fixes, 208 PRs | 226 fixes, 178 PRs | 195 fixes, 161 PRs | 64 |
+| Final: 3,076 PRs train, scored from 12 May 2021 | 496 fixes, 378 PRs | 436 fixes, 346 PRs | 349 fixes, 282 PRs | 122 |
+
+**A leak, found during the trials and closed.** At first the date rule of decision 49 held for the fixes only. In the
+trials, 85 of the 142 ordinary commits used were made after the first scored PR opened, and the replay later put 23 of the
+142 onto a scored PR as well. That could only help the models. Everything below was made again with the rule for both.
+
+### What the trials found
+
+Added after all seven settings had been scored and replayed on the 646 PRs. Each has five models. **M4 can be taught that a
+real fix is better than a random edit, but not that it is better than an ordinary commit.** No setting passes the three
+parts of decision 51. "Yes" and "no" say whether a part holds. A fall is the score before the edit minus the score after it.
+
+| Setting | ROC-AUC | Change | Fall for a real fix | More than a random edit, by | More than an ordinary commit, by | Flags a fix clears |
+|---|---|---|---|---|---|---|
+| Labels only, as M4 is now | 0.728 ± 0.011 | | +0.0038 (-0.0039 to +0.0121): no | +0.0066, p 0.004, A12 0.58: yes | +0.0085, p 0.080, A12 0.57: no | 4% |
+| Together, weight 0.3 | 0.710 ± 0.017 | -0.017 | +0.0024 (-0.0018 to +0.0069): no | +0.0055, p below 0.001, A12 0.61: yes | -0.0010, p 0.937, A12 0.50: no | 3% |
+| Together, weight 1 | 0.656 ± 0.034 | -0.072 | +0.0118 (+0.0064 to +0.0178): yes | +0.0090, p below 0.001, A12 0.64: yes | +0.0005, p 0.220, A12 0.52: no | 8% |
+| Together, weight 3 | 0.580 ± 0.036 | -0.148 | +0.0186 (+0.0087 to +0.0295): yes | +0.0232, p below 0.001, A12 0.70: yes | +0.0064, p 0.141, A12 0.52: no | 5% |
+| **Labels first, then the layer, 30** | 0.710 ± 0.003 | -0.018 | +0.0098 (+0.0003 to +0.0192): yes | +0.0303, p below 0.001, A12 0.74: yes | +0.0099, p 0.127, A12 0.55: no | 4% |
+| Labels first, then the layer, 10 | 0.706 ± 0.002 | -0.021 | +0.0133 (+0.0035 to +0.0234): yes | +0.0347, p below 0.001, A12 0.76: yes | +0.0099, p 0.119, A12 0.56: no | 4% |
+| Labels first, then the layer, 3 | 0.700 ± 0.005 | -0.027 | +0.0187 (+0.0084 to +0.0296): yes | +0.0408, p below 0.001, A12 0.78: yes | +0.0097, p 0.043, A12 0.55: no | 7% |
+
+- **Decision 50 picks `after-30`,** the second way with the strongest hold. Only this one and weight 0.3 lose at most 0.02
+  ROC-AUC, and with weight 0.3 a fix does no better than an ordinary commit. The scorer's `summary.md` names weight 0.3 as
+  selected, because it compares the ROC-AUC alone (0.7104 against 0.7102) and does not know the replay.
+- **The first way fails.** A small weight changes little. A larger one costs 0.07 and 0.15 ROC-AUC. The training loss still
+  falls, but on the validation PRs it climbs to between 5 and 40 times its start. The model fits the 109 PRs whose versions
+  it sees and loses what holds for the others.
+- **The second way learns to tell a fix from a random edit.** With `after-30` a fix lowers the score by more in 91% of the
+  PRs, against 62% with the labels alone. Most of it is a penalty on random edits: before the softmax the layer raises their
+  score by 0.090, and lowers it by 0.032 for a real fix.
+- **It adds nothing against ordinary commits.** There a fix does better in 62% of 47 PRs, against 64% without the layer.
+  Only 35 of the training PRs have an ordinary commit made in time. Even on those the ordinary commit ends above the fix in
+  only 58% to 67% of the cases.
+- **A flag stays out of reach.** With `after-30` the median flag of a buggy PR sits 0.097 above the threshold, and a fix moves
+  the score by a median of 0.006. So 4% of the flags clear, as many as before.
+- **What else was tried.** The second way was designed on these same PRs, so its numbers flatter it a little. Before it went
+  into the trainer, 20 settings of it were tried outside. Before those came a linear ranking of the versions, labels and
+  comparisons in one linear model, and six times as many ordinary commits. All of them told a fix from a random edit. None
+  told it reliably from an ordinary commit: over the 20 settings p lay between 0.04 and 0.41, and A12 between 0.52 and 0.57.
+- **The runs with the leak said the same.** There weights 0.3, 1 and 3 cost 0.028, 0.077 and 0.127 ROC-AUC, and none of them
+  told a fix from an ordinary commit (p 0.295, 0.854 and 0.249).
+
+**What this means for the plan.** The test of decision 51 has not been run, and its experiment file is not written yet. A
+setting that cannot tell a fix from an ordinary commit here has little chance there, and the held-out PRs should judge a
+setting that can. How to go on is still to be agreed: the next section says why decision 52's next try needs more than
+Kafka's commits.
+
+### Can the code alone tell a bug fix from an ordinary commit?
+
+A look at Kafka's commits themselves, without PRs and without M4, made because the replay's hardest question is exactly
+this one. Each bug fix is paired with an ordinary commit of about the same size (at most 200 changed lines, source files
+only). A model reads the removed and added lines and has to say which one is the fix. It learns from commits made before
+19 October 2019 and is tested on those made from then to 5 June 2020, so nothing here touches the held-out PRs. 0.5 is
+chance.
+
+| Which commits count as fixes | Learnt from | Tested on | Lines added and removed only | CodeBERT as it is | CodeBERT fine-tuned |
+|---|---|---|---|---|---|
+| The fixes that Stage 2 traced to a PR's lines | 173 pairs | 118 pairs | 0.520 (0.448 to 0.595) | 0.583 (0.511 to 0.658) | 0.555 (0.480 to 0.627) |
+| Those, and commits that name a fix in their message | 638 pairs | 175 pairs | 0.536 (0.474 to 0.597) | 0.499 (0.439 to 0.560) | 0.517 (0.457 to 0.577) |
+
+- **From Kafka's commits alone, hardly.** Fine-tuning does not help, and it is what decision 52 would try next. It read
+  256 tokens for four epochs, and the labels taken from messages are not always right.
+- **With far more commits it can be learnt, at least for Linux.** [PatchNet](https://arxiv.org/abs/1903.02063) was trained on
+  82,403 patches of at most 100 lines, with the other patches chosen to be as large as the fixes. From the code alone it
+  reached an AUC of 0.741. On the same patches a fine-tuned CodeBERT had an accuracy of 90%
+  ([CCBERT](https://arxiv.org/abs/2309.15474), Table V). Neither was tested on later patches only, so both numbers may be
+  too kind. Still, they had more than 60 times our commits.
+
 ## 29 December 2026: replaying real fixes on M4
 
 A counterfactual says "change this code and the risk falls". That only helps a developer if M4's score falls when the code

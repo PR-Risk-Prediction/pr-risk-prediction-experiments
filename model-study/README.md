@@ -67,13 +67,13 @@ and methods).
 | [modelstudy/](modelstudy/) | the harness: settings, environments, export, builds, the slice, training, scoring |
 | [kit/mskit/](kit/mskit/) | shared by components: spec, export reader, outputs, tables, code base, column tags, the exporter |
 | [datasets/](datasets/) | `prism-kafka` (laptop, Stages 1 and 2) and `prrisk` (server, six repositories) |
-| [representations/](representations/) | builders: `table`, `stage1-table`, `prgraph`, `file-diff`, `pr-extras`, `_template` |
+| [representations/](representations/) | builders: `table`, `stage1-table`, `prgraph`, `file-diff`, `method-diff`, `code-lines`, `code-graph`, `pr-extras`, `fix-cases`, `fix-pairs`, `_template` |
 | [features/](features/) | the feature inventory workbook, its suggestions, and the feature specs a run reads |
 | [workbooks/](workbooks/) | the experiment tracker for the team: plan, status and results of every model |
-| [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `_template` |
+| [models/](models/) | trainers: `logreg`, `xgboost`, `hetero-gnn`, `hetero-gnn-compared`, `_template` |
 | [tools/](tools/) | [graph-viewer](tools/graph-viewer/README.md): a PR's graph in every version an experiment builds, as an HTML page ([how to use it](tools/graph-viewer/HOW_TO_USE.md)). [fix-replay](tools/fix-replay/README.md): puts later bug fixes onto the PRs and tests whether a model's score falls |
 | [results/](results/) | the scores of finished experiments. Committed, so every machine has them |
-| [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `draft-rules`, `draft-repeat`, `draft-fix`, `draft-list`, `draft-files`, `draft-methods`, `draft-graphs`, `prrisk-references`, `gnn-smoke`, `_template` |
+| [experiments/](experiments/) | `stage1-check`, `code-512`, `code-methods`, `code-graphs`, `draft-rules`, `draft-repeat`, `draft-fix`, `draft-list`, `draft-files`, `draft-methods`, `draft-graphs`, `compare-trial`, `prrisk-references`, `gnn-smoke`, `_template` |
 | [docs/](docs/) | [protocol](docs/protocol.md), [data](docs/data.md), [components](docs/components.md), [to-cf-study](docs/to-cf-study.md), [decisions](docs/decisions.md), the [code representations report](docs/representations-report/README.md) |
 | [tests/](tests/) | run with `python -m pytest` from the repository root |
 | `data/`, `runs/` | exports, builds and runs. Not committed |
@@ -115,7 +115,7 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | changed methods (`mskit/code.py`) | agrees with S9's method nodes on 99.3% of them (200 PRs, [docs/data.md](docs/data.md)) |
 | feature inventory | done: the 134 stored fields and the 41 inputs, with suggestions and a draft by the selection method (decisions 24 to 27). The team picks from it |
 | feature specs and build chains | done: one line in an experiment changes the features of every run ([features/specs](features/specs/README.md)) |
-| GNN trainer extensions | done, in PR_Risk_Main's `main`. The draft runs also need its branch `feature/draft-input-switches`, which can leave out the author node and the PR and commit texts, and can make the model read its numbers (`log_counts`, `number_path`) |
+| GNN trainer extensions | done, in PR_Risk_Main's `main`. The draft runs also need its branch `feature/draft-input-switches`, which can leave out the author node and the PR and commit texts, can make the model read its numbers (`log_counts`, `number_path`) and can teach it with real fixes (`comparisons`) |
 | experiment tracker | done: [workbooks](workbooks/README.md). Scores are kept in [results](results/README.md) |
 | six-repository export and references | commands ready, run on the server |
 | 512-token window ([code-512](experiments/code-512.toml)) | done: no candidate passes. Raw code embeddings are not used, standardised ones are ([results](results/code-512/summary.md)) |
@@ -128,4 +128,5 @@ reference table for the six repositories (`datasets/prrisk/README.md`).
 | the rules again ([draft-list](experiments/draft-list.toml)) | done ([results](results/draft-list/summary.md)): the wording, the author and timing, and the repeats stay out (each adds 0.006 or less), and the numbers stay in (0.085) |
 | every model with the settled list ([draft-files](experiments/draft-files.toml), [draft-methods](experiments/draft-methods.toml), [draft-graphs](experiments/draft-graphs.toml)) | done: no candidate passes. The file-diff models S2 and S4 score highest, 0.782 on validation, and methods and lines add nothing to them. The draft list costs nothing: in the same trainer, M4 scores 0.779 with it and 0.758 with the 41 inputs ([decisions](docs/decisions.md), "Every model with the settled list") |
 | real fixes replayed on M4 ([tools/fix-replay](tools/fix-replay/README.md)) | done: M4 does not react to them. A real fix lowers the score no more than a random edit of the same size, on the 923 held-out training PRs ([results](results/fix-replay/draft-fix.draft/summary.md)) and on validation ([results](results/fix-replay/draft-methods.methods-per_type-3/summary.md)). What it means is in the [decisions](docs/decisions.md), 41 to 46 |
-| next | M4 is trained on code before and after real fixes, and the replay is run again. A counterfactual method is built on it only if it then reacts. The team still fills in its choices in the feature sheet |
+| learning from real fixes ([compare-trial](experiments/compare-trial.toml)) | tried in six ways on older training PRs ([results](results/compare-trial/summary.md)). Taught this way, M4 lowers the score for a real fix more than for a random edit, but not more than for an ordinary commit. The test on the held-out PRs waits for a setting that does both ([decisions](docs/decisions.md), 47 to 53) |
+| next | to be agreed: teach the code model what a bug fix is from many projects, or let the counterfactual only show where the model looks. The team still fills in its choices in the feature sheet |
