@@ -1,0 +1,170 @@
+{
+ "made_by": "features/selection.py --reasons",
+ "training_prs": 3076,
+ "why": {
+  "pr:num_commits": {
+   "step": 2,
+   "why": "it describes how the PR was put together"
+  },
+  "pr:test_churn": {
+   "step": 3,
+   "why": "it repeats pr:total_churn (0.81)"
+  },
+  "pr:src_churn": {
+   "step": 3,
+   "why": "it repeats pr:src_files_count (0.78)"
+  },
+  "pr:title_word_count": {
+   "step": 2,
+   "why": "it describes how the PR is written"
+  },
+  "pr:description_word_count": {
+   "step": 2,
+   "why": "it describes how the PR is written"
+  },
+  "pr:readability_cli": {
+   "step": 2,
+   "why": "it describes how the PR is written"
+  },
+  "pr:technical_keyword_count": {
+   "step": 2,
+   "why": "it describes how the PR is written"
+  },
+  "pr:bug_fix": {
+   "step": 2,
+   "why": "it is a guess at the PR's purpose"
+  },
+  "author:prior_prs": {
+   "step": 2,
+   "why": "it describes the author"
+  },
+  "author:prior_buggy_prs": {
+   "step": 1,
+   "why": "it uses bugs found after the PR was opened"
+  },
+  "author:prior_clean_prs": {
+   "step": 1,
+   "why": "it uses bugs found after the PR was opened"
+  },
+  "author:prior_bug_rate": {
+   "step": 1,
+   "why": "it uses bugs found after the PR was opened"
+  },
+  "author:prior_avg_pr_size": {
+   "step": 2,
+   "why": "it describes the author"
+  },
+  "author:is_core_contributor": {
+   "step": 2,
+   "why": "it describes the author"
+  },
+  "author:is_first_pr": {
+   "step": 2,
+   "why": "it describes the author"
+  },
+  "author:commit_count_in_pr": {
+   "step": 2,
+   "why": "it describes how the PR was put together"
+  },
+  "commit:total": {
+   "step": 3,
+   "why": "it repeats commit:additions (0.95)"
+  },
+  "commit:position_ratio": {
+   "step": 2,
+   "why": "it describes how the PR was put together"
+  },
+  "commit:hours_since_open": {
+   "step": 2,
+   "why": "it describes how the PR was put together"
+  },
+  "commit:files": {
+   "step": 3,
+   "why": "it repeats commit:files_modified (0.97)"
+  },
+  "file:is_test": {
+   "step": 3,
+   "why": "it repeats file:is_source (0.92)"
+  },
+  "file:is_modified": {
+   "step": 3,
+   "why": "it repeats file:is_added (0.84)"
+  },
+  "file:extension": {
+   "step": 1,
+   "why": "it is the extension's place in a list, not a measurement"
+  },
+  "method:cyclomatic_before": {
+   "step": 3,
+   "why": "it repeats method:token_count_before (0.90), which is dropped too. The closest one left is method:n_params_before (0.56)"
+  },
+  "method:cyclomatic_after": {
+   "step": 3,
+   "why": "the others together predict it (variance inflation factor 9.9)"
+  },
+  "method:cyclomatic_delta": {
+   "step": 3,
+   "why": "it repeats method:token_count_delta (0.82), which is dropped too. The closest one left is method:n_inserted (0.68)"
+  },
+  "method:nloc_before": {
+   "step": 3,
+   "why": "it repeats method:token_count_before (0.99), which is dropped too. The closest one left is method:n_unchanged (0.59)"
+  },
+  "method:nloc_after": {
+   "step": 3,
+   "why": "it repeats method:token_count_after (0.98)"
+  },
+  "method:nloc_delta": {
+   "step": 3,
+   "why": "it repeats method:token_count_delta (0.92)"
+  },
+  "method:token_count_before": {
+   "step": 3,
+   "why": "the others together predict it (variance inflation factor 14.1)"
+  },
+  "method:token_count_after": {
+   "step": 3,
+   "why": "it repeats method:n_call (0.81)"
+  },
+  "method:token_count_delta": {
+   "step": 3,
+   "why": "it repeats method:n_inserted (0.76)"
+  },
+  "method:max_depth_before": {
+   "step": 3,
+   "why": "it repeats method:change_added (0.81), which is dropped too. The closest one left is method:change_modified (0.69)"
+  },
+  "method:max_depth_after": {
+   "step": 3,
+   "why": "the others together predict it (variance inflation factor 9.6)"
+  },
+  "method:rel_churn": {
+   "step": 3,
+   "why": "it repeats method:change_modified (0.83)"
+  },
+  "method:subtree_size": {
+   "step": 3,
+   "why": "the others together predict it (variance inflation factor 6.6)"
+  },
+  "method:parse_ok": {
+   "step": 3,
+   "why": "it has the same value on every node"
+  },
+  "method:is_test": {
+   "step": 3,
+   "why": "it repeats method:is_source (1.00)"
+  },
+  "method:is_config": {
+   "step": 3,
+   "why": "it has the same value on every node"
+  },
+  "method:n_try": {
+   "step": 3,
+   "why": "it repeats method:n_catch (0.75)"
+  },
+  "method:change_added": {
+   "step": 3,
+   "why": "it repeats method:change_modified (0.74)"
+  }
+ }
+}

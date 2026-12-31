@@ -283,6 +283,17 @@ def trees():
                                           random_state=0)
 
 
+def write_reasons(path, result, prs):
+    """{input: why it goes} for every input that a step drops, in the words of the steps."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({
+        "made_by": "features/selection.py --reasons", "training_prs": prs,
+        "why": {name: {"step": step, "why": why} for name, (step, why) in result.items() if step}}, indent=1) + "\n",
+        encoding="utf-8")
+    go = sum(1 for step, _ in result.values() if step)
+    print(f"{go} inputs go, {len(result) - go} stay: {path}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pr-risk-main", type=Path, default=STUDY.parents[1] / "PR_Risk_Main")
@@ -292,6 +303,8 @@ def main() -> int:
         parser.add_argument(option, action="append", default=[], metavar="NODE:INPUT", help=text + " (repeatable)")
     parser.add_argument("--save", type=Path, help="write what each part costs to this JSON file, for the tracker")
     parser.add_argument("--methods", action="store_true", help="step 3 on the numbers of a method node too")
+    parser.add_argument("--reasons", type=Path, help="only write why each input goes, those of a method node too, to "
+                                                     "this JSON file, for the tracker")
     args = parser.parse_args()
     sys.path[:0] = [str(args.pr_risk_main / "study"), str(args.pr_risk_main / "HeterogeneousGraphBuilding")]
     import s2_tabular as s2
@@ -302,6 +315,13 @@ def main() -> int:
     choices = {"keep": args.keep, "drop": args.drop, "prefer": args.prefer}
     rows, nodes, sizes, table = read(args.pr_risk_main / "study" / "graphs" / "kafka_E", args.export, s2)
     result = select(groups, nodes, **choices)
+    if args.reasons:
+        values, _ = read_methods(args.pr_risk_main / "study" / "graphs" / "kafka_S9", rows, list(METHOD_COLUMNS),
+                                 s2.signed_log)
+        methods = [f"method:{n}" for n in METHOD_COLUMNS]
+        result |= select(dict.fromkeys(methods, "the code"), {"method": (methods, values)})
+        write_reasons(args.reasons, result, len(rows))
+        return 0
     print(f"{len(rows):,} training PRs, {rows[0]['created_at'][:10]} to {rows[-1]['created_at'][:10]}. "
           "Validation and test PRs are not read.")
     lists = {"all inputs": inputs}

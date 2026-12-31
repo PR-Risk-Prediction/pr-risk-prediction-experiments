@@ -425,6 +425,37 @@ def test_the_inputs_tab_counts_the_labels_and_shows_the_measured_shares():
     assert sum(left[reason] for reason in inputs["left_out"]) == 41            # with the 39 kept: all 80 numbers
 
 
+def test_what_is_left_out_is_listed_node_by_node_with_its_own_reason():
+    plan = copy.deepcopy(tracker.read_plan())
+    inputs, keeps = plan["inputs"], plan["draft"]["keeps"]
+    inputs["gains"] = {"wording-back": 0.003, "author-timing-back": 0.006, "repeats-back": 0.004}
+    inputs["why_out"] = {"pr:test_churn": {"step": 3, "why": "it repeats pr:total_churn (0.81)"},
+                         "method:nloc_before": {"step": 3, "why": "it repeats method:token_count_before (0.99), which "
+                                                "is dropped too. The closest one left is method:n_unchanged (0.59)"},
+                         "method:subtree_size": {"step": 3, "why": "the others together predict it (variance ...)"}}
+    page = Page()
+    page.pill = lambda row, col, value, kind: page.put(row, col, value)
+    page.remark = lambda row, col, text: page.put(row, col, text)
+    end = tracker.write_left(page, 1, inputs, keeps)
+    rows = {(page.cells[r, 1], page.cells[r, 2]): r for r, c in page.cells if c == 2 and r > 5}
+    assert len(rows) == 44 and end == max(rows.values()) + 1                  # 41 numbers, two texts and a whole node
+    assert sum(node == "Author" for node, _ in rows) == 9 and ("Author", "the whole node") in rows
+    assert "Author 8 of 8" in page.cells[2, 1] and "Line 0 of 21" in page.cells[2, 1]
+    why = {name: page.cells[r, 7] for name, r in rows.items()}
+    assert why["Pull request", "test_churn"] == "It repeats total_churn (0.81)."
+    assert why["Method", "nloc_before"] == ("It repeats token_count_before (0.99), which is out too. The closest one "
+                                            "left is n_unchanged (0.59).")
+    assert why["Method", "subtree_size"] == "The other numbers together already predict it."
+    later = {"step": 1, "why": "it uses bugs found after the PR was opened"}
+    assert tracker.why_out(later).endswith("after the pull request was opened, so nobody knows it at review.")
+    assert tracker.why_out({"step": 2, "why": "it describes the author"}).endswith("Editing the code cannot change it.")
+    assert page.cells[rows["Author", "prior_prs"], 8] == 0.006
+    assert page.cells[rows["File", "extension"], 8] == "Not tried"
+
+    next(n for n in inputs["left"]["nodes"] if n["type"] == "file")["rows"].pop()
+    assert "File: the rows of what is left out are not the draft's" in " ".join(tracker.input_problems(inputs, keeps))
+
+
 def test_the_code_graph_tables_take_their_numbers_from_the_build():
     inputs = tracker.read_plan()["inputs"]
     inputs["measured_on"] = {"fixes": 2, "prs": 1, "moved": {}, "lines": {"fixes": 4, "prs": 3, "moved": {

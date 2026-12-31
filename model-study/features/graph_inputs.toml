@@ -200,9 +200,95 @@ code = false
 # ------------------------------------------------------------------------------------------ left out
 # The names come from the draft's own lists (draft.keeps in workbooks/experiments.toml). Here is why, once per reason.
 [left_out]
-"Wording" = { code = "No", moves = "No", why = "It describes how the pull request is written. The embeddings of its title, its description and its commit messages are left out too." }
-"Author and timing" = { code = "No", moves = "No", why = "It describes who made the change and when. The author's node and its links are left out too." }
+"Wording" = { back = "wording-back", code = "No", moves = "No", why = "It describes how the pull request is written. The embeddings of its title, its description and its commit messages are left out too." }
+"Author and timing" = { back = "author-timing-back", code = "No", moves = "No", why = "It describes who made the change and when. The author's node and its links are left out too." }
 "Count bugs found later" = { code = "No", moves = "No", why = "It counts bugs that were found after the pull request was opened, so nobody knows it at review." }
-"Repeats" = { code = "Yes", moves = "Most of them", why = "Another input already says nearly the same. Complexity, for example, follows the ifs, loops and catch blocks." }
-"A place in a list, not a measurement" = { code = "Yes", moves = "No", why = "The number is only the file extension's place in a list." }
-"Never vary" = { code = "Yes", moves = "No", why = "They have the same value on every method node of the training pull requests." }
+"Repeats" = { back = "repeats-back", code = "Yes", moves = "Most of them", why = "Another input already says nearly the same. Complexity, for example, follows the ifs, loops and catch blocks." }
+"A place in a list, not a measurement" = { short = "Not a real number", code = "Yes", moves = "No", why = "The number is only the file extension's place in a list." }
+"Never vary" = { back = "repeats-back", code = "Yes", moves = "No", why = "They have the same value on every method node of the training pull requests." }
+
+# ------------------------------------------------------------------------------------------ left out, node by node
+# One row for every number that the draft leaves out. Why it goes comes from results/graph-inputs/left_out.json, which
+# features/selection.py --reasons writes. A row that is not a number (a text, a node) says so itself, with its reason.
+[left]
+title = "Left out, node by node"
+reasons = "graph-inputs/left_out.json"
+gains = "draft-list"                             # the experiment that put the groups back
+notes = [
+    "The number in brackets says how closely two inputs rise together, from 0 to 1 (Spearman's rank correlation). From 0.7 on, one of the two goes.",
+    "The last column: what M4 gains on held-out training pull requests when the whole group comes back. A group had to gain 0.02 to return.",
+]
+
+[[left.nodes]]
+name = "Pull request"
+type = "pr"
+rows = [
+    { input = "text", says = "CodeBERT's embedding of the title and the description: 768 values", reach = "No", group = "Wording", why = "It describes how the pull request is written" },
+    { input = "title_word_count", says = "Words in the title", reach = "No" },
+    { input = "description_word_count", says = "Words in the description", reach = "No" },
+    { input = "readability_cli", says = "How hard the title and the description are to read (Coleman-Liau index)", reach = "No" },
+    { input = "technical_keyword_count", says = "Technical words in the title and the description", reach = "No" },
+    { input = "bug_fix", says = "1 if the words say that it fixes a bug", reach = "No" },
+    { input = "num_commits", says = "How many commits it has", reach = "No" },
+    { input = "test_churn", says = "Lines added plus removed in test files", reach = "Indirect" },
+    { input = "src_churn", says = "Lines added plus removed in files that are not tests", reach = "Indirect" },
+]
+
+[[left.nodes]]
+name = "Author"
+type = "author"
+rows = [
+    { input = "the whole node", says = "The person who opened the pull request, and everyone who made one of its commits. Its links to the pull request and to the commits go with it", reach = "No", group = "Author and timing", why = "None of its numbers is left, and it says who made the change. Nobody can change that in the code" },
+    { input = "prior_prs", says = "How many pull requests the author opened here before", reach = "No" },
+    { input = "prior_avg_pr_size", says = "The average size of those earlier ones", reach = "No" },
+    { input = "is_core_contributor", says = "1 for a core contributor of the project", reach = "No" },
+    { input = "is_first_pr", says = "1 if it is the author's first pull request here", reach = "No" },
+    { input = "commit_count_in_pr", says = "How many of the pull request's commits this author made", reach = "No" },
+    { input = "prior_buggy_prs", says = "How many of the earlier ones had a bug", reach = "No" },
+    { input = "prior_clean_prs", says = "How many of the earlier ones had none", reach = "No" },
+    { input = "prior_bug_rate", says = "The share of the earlier ones that had a bug", reach = "No" },
+]
+
+[[left.nodes]]
+name = "Commit"
+type = "commit"
+rows = [
+    { input = "text", says = "CodeBERT's embedding of the commit message: 768 values", reach = "No", group = "Wording", why = "It describes how the commit is explained, not its code" },
+    { input = "position_ratio", says = "The commit's place in the pull request, from the first to the last", reach = "No" },
+    { input = "hours_since_open", says = "The time from opening the pull request to the commit, at most 30 days", reach = "No" },
+    { input = "total", says = "Lines the commit added plus lines it removed", reach = "Indirect" },
+    { input = "files", says = "How many files the commit changes", reach = "Whole files" },
+]
+
+[[left.nodes]]
+name = "File"
+type = "file"
+rows = [
+    { input = "is_test", says = "1 for a test file", reach = "Whole files" },
+    { input = "is_modified", says = "1 if the file was there before and the pull request changes it", reach = "Whole files" },
+    { input = "extension", says = "The type of the file, as a number", reach = "No" },
+]
+
+[[left.nodes]]
+name = "Method"
+type = "method"
+rows = [
+    { input = "cyclomatic_before", says = "Cyclomatic complexity: the paths through the method, before the pull request", reach = "Indirect" },
+    { input = "cyclomatic_after", says = "Cyclomatic complexity: the paths through the method, after it", reach = "Indirect" },
+    { input = "cyclomatic_delta", says = "The change of that number", reach = "Indirect" },
+    { input = "nloc_before", says = "Lines of code before the pull request", reach = "Indirect" },
+    { input = "nloc_after", says = "Lines of code after it", reach = "Indirect" },
+    { input = "nloc_delta", says = "The change of that number", reach = "Indirect" },
+    { input = "token_count_before", says = "Tokens: words and signs of the code, before the pull request", reach = "Indirect" },
+    { input = "token_count_after", says = "Tokens: words and signs of the code, after it", reach = "Indirect" },
+    { input = "token_count_delta", says = "The change of that number", reach = "Indirect" },
+    { input = "max_depth_before", says = "Deepest nesting before the pull request", reach = "Indirect" },
+    { input = "max_depth_after", says = "Deepest nesting after it", reach = "Indirect" },
+    { input = "rel_churn", says = "The share of the method that the pull request touches, from 0 to 1", reach = "Indirect" },
+    { input = "subtree_size", says = "The size of the change with the code kept around it, in pieces of the syntax tree", reach = "Indirect" },
+    { input = "n_try", says = "Try blocks in the whole method", reach = "Indirect" },
+    { input = "change_added", says = "1 if the pull request adds the method", reach = "Indirect" },
+    { input = "is_test", says = "1 if the method is in a test file", reach = "Whole files" },
+    { input = "parse_ok", says = "1 if the file could be parsed", reach = "No" },
+    { input = "is_config", says = "1 if the method is in a configuration file", reach = "No" },
+]

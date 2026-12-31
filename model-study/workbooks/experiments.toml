@@ -142,7 +142,7 @@ status = "Done"
 
 [[steps]]
 name = "Teach CodeBERT with fixes of other projects: a check"
-gives = "CodeBERT learnt from 10,535 pairs of a bug fix and an ordinary commit of five other Apache projects. When it reads the edit, it rates the real fix higher than an ordinary commit in 73% of 48 pull requests. When it reads only the code after the edit, as M4 does, it cannot tell them apart. So it was not built into M4."
+gives = "CodeBERT learnt from 10,535 pairs of a bug fix and an ordinary commit of five other Apache projects. When it reads the edit, it rates the real fix higher than an ordinary commit in 73% of 48 pull requests. When it reads only the code after the edit, as M4 does, it cannot tell them apart. So it was not built into M4. It goes by the kind of change: a fix that is undone gets the same score as the fix."
 when = "29 Dec 2026"
 where = "Server"
 status = "Done"
@@ -156,10 +156,10 @@ status = "Done"
 
 [[steps]]
 name = "Replay real fixes on G1: the test"
-gives = "Ten G1 models on the held-out pull requests, with the same edits as in M4's test. On older pull requests G1 tells a real fix from an ordinary commit. M4 did so on validation, and in this test it was gone, so G1 needs the test too."
-when = ""
+gives = "Ten G1 models on the held-out pull requests, with the same edits as in M4's test. G1 does not react to real fixes either, and what it did on the older pull requests is gone. So M4, which needs no Joern, stays the model for the counterfactuals."
+when = "29 Dec 2026"
 where = "Server"
-status = "Ready to run"
+status = "Done"
 
 # ---------------------------------------------------------------------------------------------- checks
 # Small runs that answered a question along the way. Their numbers are read from runs/<run>/scores/summary.json.
@@ -851,7 +851,7 @@ status = "Waiting"
 [replay]
 tab = "Real-fix replay"
 title = "Does the score fall when the code is really fixed?"
-note = "A counterfactual says: change this code and the risk falls. That only helps if the score falls when a bug is really fixed. So later bug fixes were put onto the pull requests that needed them, and the model scored them again. Tables 1 to 3 are about M4, table 4 is about the code graphs."
+note = "A counterfactual says: change this code and the risk falls. That only helps if the score falls when a bug is really fixed. So later bug fixes were put onto the pull requests that needed them, and the model scored them again. Tables 1 to 3 are about M4, table 4 is about the code graphs. All of them read the draft list (39 numbers), and the code graphs also the numbers of a line."
 question = "Does M4 react to real fixes?"
 rule = "The rule: a real fix lowers the score (95% interval above 0), by more than random edits of its size do, and by more than ordinary commits do (both p below 0.05 and A12 at least 0.56). The last part was added after tables 1 and 2, before any model was taught with fixes."
 edits = [
@@ -865,7 +865,7 @@ means = [
     "An example: the fix to pull request 10652 adds a missing check for null. The score is 0.734 before and after it.",
     "In tables 1 and 2 the fix is in what M4 reads, but M4 does not use it. Blanking the text of every method hardly moves a score.",
     "One reason why a score does not fall: a fix usually adds lines, and the models count more lines as more risk.",
-    "In table 4, G1 tells real fixes from ordinary commits on the older pull requests. M4 did so on validation, and in table 1 it was gone. So G1 gets the test of table 1 as well.",
+    "In table 4, G1 tells real fixes from ordinary commits on the older pull requests. In the test on the held-out ones that is gone, as it was for M4.",
     "What follows for M4: a model that was taught with fixes gets the test of table 1 only if it passes all three parts in table 3.",
 ]
 
@@ -896,7 +896,7 @@ rows = [
 # The replay on models of a code graph, beside M4 on the same pull requests: [a run of results/fix-replay, its name].
 [replay.graphs]
 title = "4. The code graphs, as they are"
-note = "Joern read every edited version again. The validation rows have three models each, the older pull requests five. The older ones are the 646 of table 3."
+note = "Joern read every edited version again. The validation rows have three models each, the older pull requests five, the held-out ones ten. The older ones are the 646 of table 3, the held-out ones those of table 1."
 question = "Does any of them react?"
 rows = [
     ["draft-methods.methods-per_type-3", "M4, validation"],
@@ -908,6 +908,8 @@ rows = [
     ["draft-graphs.cfg-per_type-3", "G6, CFG with 3 layers, validation"],
     ["compare-trial.labels-only", "M4, older pull requests"],
     ["compare-graphs.labels-only", "G1, older pull requests"],
+    ["draft-fix.draft", "M4, held-out pull requests: the test"],
+    ["replay-graphs.pdg-per_type-2", "G1, held-out pull requests: the test"],
 ]
 
 [issues]

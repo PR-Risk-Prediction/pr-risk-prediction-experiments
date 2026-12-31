@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import re
 import sys
 import time
 import tomllib
@@ -73,8 +74,10 @@ DRAFT_RULES = ("#", "Rule", "The run that tests it", "Numbers it reads", "Status
                "Decisions that change without the code text", "Same change in logistic regression",
                "Same change in boosted trees")
 DRAFT_MODELS = ("ID", "Model", "Code it reads", "Layers", "Status", "Reads from",
-                "ROC-AUC with the 41 inputs, old trainer", "ROC-AUC with the 41 inputs, new trainer",
-                "ROC-AUC with the draft, new trainer", "Change from the 41 inputs", "95% interval of the change",
+                "Validation ROC-AUC with the 41 inputs, old trainer",
+                "Validation ROC-AUC with the 41 inputs, new trainer",
+                "Validation ROC-AUC with the draft, new trainer", "Change from the 41 inputs",
+                "95% interval of the change",
                 "Gain over the best reference", "Beats every reference by 0.02",
                 "Decisions that change without the code text")
 VERDICTS = {"Holds": "green", "Holds, but close": "amber", "Fails, but close": "amber", "Fails": "red",
@@ -184,6 +187,16 @@ def input_problems(inputs: dict, keeps: list[dict], results: Path = STUDY / "res
               if row["reach"] not in inputs["reach"]]
     if set(inputs["left_out"]) != {reason for item in keeps for reason, _ in item["left_out"]}:
         found.append("graph inputs: the reasons for leaving inputs out are not the draft's")
+    if inputs.get("left"):
+        why = (runner.read_json(results / inputs["left"]["reasons"]) or {}).get("why", {})
+        for item in keeps:
+            out = {n for _, names in item["left_out"] for n in names}
+            rows = next((node["rows"] for node in inputs["left"]["nodes"] if node["type"] == item["type"]), [])
+            told = [row["input"] for row in rows if "why" not in row]
+            if sorted(told) != sorted(out):
+                found.append(f"graph inputs, {item['node']}: the rows of what is left out are not the draft's")
+            found += [f"graph inputs, {item['node']}: no reason for leaving out {n}" for n in sorted(out)
+                      if f"{item['type']}:{n}" not in why]
     return found
 
 
@@ -354,7 +367,13 @@ def collect(plan: dict, local: Local, experiments: Path = STUDY / "experiments",
     if plan.get("draft"):
         compare_draft(plan, results)
     if plan.get("inputs"):
-        plan["inputs"]["measured_on"] = runner.read_json(results / plan["inputs"]["moves"])
+        inputs = plan["inputs"]
+        inputs["measured_on"] = runner.read_json(results / inputs["moves"])
+        if inputs.get("left"):
+            inputs["why_out"] = (runner.read_json(results / inputs["left"]["reasons"]) or {}).get("why", {})
+            cells = (runner.read_json(results / inputs["left"]["gains"] / "summary.json") or {}).get("cells", {})
+            scored = {name: cell["test"]["roc_auc"]["mean"] for name, cell in cells.items()}
+            inputs["gains"] = {name: value - scored["draft"] for name, value in scored.items() if name != "draft"}
     for item in (plan.get("replay") or {}).get("sets", []):
         item["summary"] = runner.read_json(results / "fix-replay" / item["run"] / "summary.json")
     graphs = (plan.get("replay") or {}).get("graphs")
@@ -943,7 +962,50 @@ def write_inputs(s, inputs: dict, keeps: list[dict]) -> None:
         s.put(row, 6, item["moves"], center=True)
         s.put(row, 7, item["why"], wrap=True)
         row += 1
+    if inputs.get("left") and inputs.get("why_out"):
+        write_left(s, row + 1, inputs, keeps)
     s.ws.freeze_panes = "C4"
+
+
+def why_out(record: dict | None) -> str:
+    """The selection script's reason for one input, as a sentence."""
+    text = re.sub(r"\b(pr|author|commit|file|method):", "", (record or {}).get("why", "not recorded"))
+    text = re.sub(r"^the others together predict it .*", "the other numbers together already predict it", text)
+    text = text.replace("the PR's", "the pull request's").replace("the PR", "the pull request")
+    after = {1: ", so nobody knows it at review." if "later" in text or "after" in text else ".",
+             2: ". Editing the code cannot change it."}.get((record or {}).get("step"), ".")
+    return text[0].upper() + text[1:].replace("dropped", "out") + after
+
+
+def write_left(s, row: int, inputs: dict, keeps: list[dict]) -> int:
+    """Every input that is left out, node by node, with its own reason. Returns the next free row."""
+    left, labels = inputs["left"], inputs["reach"]
+    group_of = {(item["type"], n): reason for item in keeps for reason, names in item["left_out"] for n in names}
+    s.section(row, left["title"])
+    counts = ", ".join(f"{item['node']} {sum(len(names) for _, names in item['left_out'])} of {item['of']}"
+                       for item in keeps)
+    for i, text in enumerate([f"Numbers left out: {counts}. The author's node is out as a whole.", *left["notes"]], 1):
+        s.remark(row + i, 1, text)
+    row += len(left["notes"]) + 2
+    s.header(row, ["Node", "Left out", "What it says", "About the code?", "Its group", "How a code change reaches it",
+                   "Why it is out", "Gain if its group comes back"])
+    s.ws.row_dimensions[row].height = 44
+    for node in left["nodes"]:
+        for item in node["rows"]:
+            row += 1
+            group = item.get("group") or group_of[node["type"], item["input"]]
+            about, name = inputs["left_out"][group], item["input"]
+            s.put(row, 1, node["name"], bold=True, wrap=True)
+            s.put(row, 2, "text (an embedding)" if name == "text" else name, wrap=True, bold=name.startswith("the "))
+            s.put(row, 3, item["says"], wrap=True)
+            s.put(row, 4, about["code"], center=True)
+            s.put(row, 5, about.get("short", group), wrap=True)
+            s.pill(row, 6, item["reach"], labels[item["reach"]][0])
+            record = inputs["why_out"].get(f"{node['type']}:{name}")
+            s.put(row, 7, item["why"] + "." if "why" in item else why_out(record), wrap=True)
+            s.put(row, 8, inputs["gains"].get(about["back"]) if about.get("back") else "Not tried", "+0.000;-0.000",
+                  center=True)
+    return row + 1
 
 
 def write_replay(s, replay: dict) -> None:
