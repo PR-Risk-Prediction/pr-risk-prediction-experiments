@@ -4,7 +4,8 @@
 line-length = 120
 target-version = "py311"
 # The report kit and report sources are copied from PR_Risk_Main and kept as they were written.
-extend-exclude = [".envs", "tools/report_kit", "cf-study/docs/methods-report/src"]
+# DeepJIT vendor code is preserved from the upstream research implementation.
+extend-exclude = [".envs", "tools/report_kit", "cf-study/docs/methods-report/src", "cf-study/models/DeepJIT/vendor"]
 src = ["cf-study", "cf-study/tests", "model-study", "model-study/kit", "model-study/tests", "model-study/workbooks"]
 
 [tool.ruff.lint]
