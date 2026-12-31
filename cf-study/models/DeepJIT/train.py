@@ -41,17 +41,31 @@ def write_json(path, value):
 def run_case(args, project, fold, variant):
     import numpy as np
     import torch
-    from sklearn.metrics import accuracy_score, average_precision_score, f1_score, precision_score, recall_score, roc_auc_score
     from model import DeepJIT
     from padding import padding_data
+    from sklearn.metrics import (
+        accuracy_score,
+        average_precision_score,
+        f1_score,
+        precision_score,
+        recall_score,
+        roc_auc_score,
+    )
 
     train_path, test_path, dict_path = input_paths(args.data_dir, project, fold, variant)
     train_ids, train_y, train_msg, train_code = load_pickle(train_path)
     test_ids, test_y, test_msg, test_code = load_pickle(test_path)
     msg_dict, code_dict = load_pickle(dict_path)
     train_y, test_y = np.asarray(train_y), np.asarray(test_y)
-    for ids, labels, messages, code in ((train_ids, train_y, train_msg, train_code), (test_ids, test_y, test_msg, test_code)):
-        if labels.ndim != 1 or not set(labels.tolist()) <= {0, 1} or not len(ids) == len(labels) == len(messages) == len(code):
+    for ids, labels, messages, code in (
+        (train_ids, train_y, train_msg, train_code),
+        (test_ids, test_y, test_msg, test_code),
+    ):
+        if (
+            labels.ndim != 1
+            or not set(labels.tolist()) <= {0, 1}
+            or not len(ids) == len(labels) == len(messages) == len(code)
+        ):
             raise ValueError("Unexpected official pickle layout or non-binary labels")
     if set(map(str, train_ids)) & set(map(str, test_ids)):
         raise ValueError("Train/test commit IDs overlap; refusing to train on this split")
@@ -132,7 +146,7 @@ def run_case(args, project, fold, variant):
     with (out / "predictions.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["commit_id", "label", "probability", "prediction"])
-        writer.writerows((key, int(y), p, int(p >= 0.5)) for key, y, p in zip(test_ids, test_y, scores))
+        writer.writerows((key, int(y), p, int(p >= 0.5)) for key, y, p in zip(test_ids, test_y, scores, strict=False))
     write_json(out / "metrics.json", metrics)
     print(json.dumps(metrics), flush=True)
 
@@ -170,8 +184,13 @@ def main():
             print(*case)
         return
     if missing:
-        parser.error(f"Missing {len(missing)} input files; run datasets/issta21-jit-dp/download.py first. Example: {missing[0]}")
-    if args.output_root == (Path.home() / "HDD_G2/cf-study/DeepJIT").resolve() and not (Path.home() / "HDD_G2").is_dir():
+        parser.error(
+            f"Missing {len(missing)} input files; run datasets/issta21-jit-dp/download.py first. Example: {missing[0]}"
+        )
+    if (
+        args.output_root == (Path.home() / "HDD_G2/cf-study/DeepJIT").resolve()
+        and not (Path.home() / "HDD_G2").is_dir()
+    ):
         parser.error("~/HDD_G2 does not exist; check the department server mount or specify --output-root")
     for project, fold, variant in cases:
         out = args.output_root / args.run_name / project / f"cv{fold}" / variant
@@ -186,12 +205,20 @@ def main():
         if out.exists():
             parser.error(f"Incomplete run exists: {out}; use a new --run-name or move it aside")
         run_case(args, project, fold, variant)
-    results = [json.loads((args.output_root / args.run_name / p / f"cv{f}" / v / "metrics.json").read_text(encoding="utf-8")) for p, f, v in cases]
+    results = [
+        json.loads((args.output_root / args.run_name / p / f"cv{f}" / v / "metrics.json").read_text(encoding="utf-8"))
+        for p, f, v in cases
+    ]
     groups = []
     for p, v in sorted({(r["project"], r["variant"]) for r in results}):
         rows = [r for r in results if (r["project"], r["variant"]) == (p, v)]
-        groups.append({"project": p, "variant": v, "folds": len(rows),
-            **{f"mean_{k}": sum(r[k] for r in rows) / len(rows) for k in ("roc_auc", "f1", "precision", "recall", "pr_auc_average_precision", "accuracy")}})
+        groups.append({
+            "project": p, "variant": v, "folds": len(rows),
+            **{
+                f"mean_{k}": sum(r[k] for r in rows) / len(rows)
+                for k in ("roc_auc", "f1", "precision", "recall", "pr_auc_average_precision", "accuracy")
+            },
+        })
     write_json(args.output_root / args.run_name / "summary.json", {"fold_metrics": results, "mean_metrics": groups})
 
 
