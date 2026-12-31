@@ -39,7 +39,7 @@ def extract(archive, destination):
             with tar.extractfile(member) as source, temporary.open("wb") as out:
                 shutil.copyfileobj(source, out)
             if temporary.stat().st_size != member.size:
-                raise IOError(f"Incomplete extraction: {member.name}")
+                raise OSError(f"Incomplete extraction: {member.name}")
             temporary.replace(target)
             found.add(relative)
     if required != found:
@@ -49,12 +49,17 @@ def extract(archive, destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--archive", type=Path, default=Path.home() / "HDD_G2/cf-study/datasets/issta21-jit-dp/datasets.tar.gz")
+    parser.add_argument(
+        "--archive", type=Path, default=Path.home() / "HDD_G2/cf-study/datasets/issta21-jit-dp/datasets.tar.gz"
+    )
     parser.add_argument("--data-dir", type=Path, default=HERE / "data")
     args = parser.parse_args()
     archive = args.archive.expanduser().resolve()
     if not archive.exists():
-        if archive == (Path.home() / "HDD_G2/cf-study/datasets/issta21-jit-dp/datasets.tar.gz").resolve() and not (Path.home() / "HDD_G2").is_dir():
+        if (
+            archive == (Path.home() / "HDD_G2/cf-study/datasets/issta21-jit-dp/datasets.tar.gz").resolve()
+            and not (Path.home() / "HDD_G2").is_dir()
+        ):
             parser.error("~/HDD_G2 does not exist; specify --archive on this machine")
         import gdown
         archive.parent.mkdir(parents=True, exist_ok=True)
