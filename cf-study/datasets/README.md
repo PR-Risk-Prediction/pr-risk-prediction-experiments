@@ -7,6 +7,7 @@ go to `data/<name>/`, which is not committed.
 | Dataset | What | State |
 |---|---|---|
 | [prism-kafka](prism-kafka/) | our Kafka PRs (PRismBench), with the frozen Stage 1 split | ready. Other repositories later |
+| [issta21-jit-dp](issta21-jit-dp/) | original DeepJIT Qt and OpenStack five-fold replication data | download/extraction script ready; archive required |
 | [_toy](_toy/) | 30 made-up changes | for the templates and tests |
 
 Published datasets (ApacheJIT and the others in the team's sheet) are added after the shortlist. A
