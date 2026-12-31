@@ -12,11 +12,11 @@ prove nothing yet.
 
 | # | Decision | Chosen | Other options | Why | How to change it |
 |---|---|---|---|---|---|
-| 54 | CodeBERT taught with other projects' fixes, inside M4 | Not run. The taught model is kept for another use (55) | A trial of 20 to 35 GNNs, as planned the same morning | It recognises a fix only when it reads the edit itself. M4's nodes hold the code after the edit, and there the taught model sees nothing (table below) | `mskit/embed.py` is where another code model would go |
-| 55 | A second model beside M4, a judge of edits | Proposed, not built. A counterfactual would count only when M4's score falls and the judge, which reads what the edit takes out and puts in, says that it looks like a repair | M4's score alone, which falls for edits that repair nothing | On the replay's PRs the taught model puts the real fix above the ordinary commit in 73% of 48 PRs (p 0.002, A12 0.67). No way of teaching M4 passed that part | |
+| 54 | CodeBERT taught with other projects' fixes, inside M4 | Not run. The taught model is kept for another use (55) | A trial of 20 to 35 GNNs, as planned the same morning | It tells a fix from an ordinary commit only when it reads the edit itself. M4's nodes hold the code after the edit, and there the taught model sees nothing (table below) | `mskit/embed.py` is where another code model would go |
+| 55 | A second model beside M4, a judge of edits | Not ready, not built. The idea: a counterfactual counts only when M4's score falls and the judge, which reads what the edit takes out and puts in, says that it looks like a repair. But the taught model gives an undone fix the same score as the fix (point 1), so it could help to rank candidates and not to accept one | M4's score alone, which falls for edits that repair nothing | On the replay's PRs the taught model puts the real fix above the ordinary commit in 73% of 48 PRs (p 0.002, A12 0.67). No way of teaching M4 passed that part | |
 | 56 | Code graphs | They stay in the plan (the user, 29 December). First the replay on them as they are, then the added layer of decision 53, which may read the line nodes after message passing | Leave them out, because G1 to G6 score no better than M4 | An edit changes a graph's lines and links, not only its text | `experiments/compare-graphs.toml`, `tools/fix-replay/line_nodes.py`, `representations/fix-lines` |
 | 57 | What Joern reads for an edited PR | All changed Java files of the PR as the edit leaves them, in a batch with other PRs and never with another version of the same PR | Only the edited files; several versions of a PR in one batch | Some of Joern's data links depend on whether it sees the method that a line calls. With the edited files alone up to 8% of a PR's links changed, and with ten versions of a PR in one batch up to 43% | `rounds` and `LineNodes.versions` in `line_nodes.py` |
-| 58 | G1's test on the held-out PRs | Prepared, not run. Ten G1 models on M4's cut, then the 1,147 edits of M4's test in the same 102 PRs, once. If a real fix lowers the score more than an ordinary commit does (p below 0.05, A12 at least 0.56), the code graph holds something that M4 lacks, and G1 becomes the model for the counterfactuals. If not, M4 stays, because it needs no Joern | Stop at the older PRs, where 42 have an ordinary commit | M4's hint on validation (A12 0.64) was gone on the held-out PRs (0.50), so G1's hint needs the same test before anything is built on it | `experiments/replay-graphs.toml` |
+| 58 | G1's test on the held-out PRs | Run once, on 29 December (point 8 below): G1 does not pass, so M4 stays the model for the counterfactuals. The rule, written before the run: ten G1 models on M4's cut, then the 1,147 edits of M4's test in the same 102 PRs. If a real fix lowers the score more than an ordinary commit does (p below 0.05, A12 at least 0.56), the code graph holds something that M4 lacks, and G1 becomes the model for the counterfactuals. If not, M4 stays, because it needs no Joern | Stop at the older PRs, where 42 have an ordinary commit | M4's hint on validation (A12 0.64) was gone on the held-out PRs (0.50), so G1's hint needs the same test before anything is built on it | `experiments/replay-graphs.toml` |
 | 59 | The numbers when a counterfactual is scored | Proposed: hold the direct path of the numbers at the original's value, so that a repair is not punished for the lines that it adds. Size is then reported beside the flag, not explained by an edit | Let every number move with the edit, as the replay does | The numbers raise the score for every kind of edit and tell none of them apart (point 6 below) | |
 
 **1. Can a code model learn what a fix is from other projects?** Yes, when it reads the edit. Each pair is a commit whose Jira
@@ -39,6 +39,21 @@ On the edits of the replay, where M4 fails, the fine-tuned model rates the real 
 85%) of 48 PRs, p 0.002, A12 0.67. It does not just read size: with ordinary commits of nearly the same size it is 85% of 34
 PRs, A12 0.81. Above random edits it is only 57% of 88 PRs (p 0.11), the part that M4 can be taught.
 
+What it goes by is the kind of change, not the repair. Of the fifth of Kafka's commits that it scores highest, 63% add an
+`if`, of the lowest fifth 30%. But when an edit is undone, with its two sides swapped, the score stays the same. One more
+model was then taught with every edit undone as well, where only a fix as it was made counts as a fix. In the last three
+columns: the replay's PRs, 48 with an ordinary commit and 88 with random edits.
+
+| The model was taught with | Fix or ordinary commit: later, all Kafka | A fix above its own undoing | An ordinary commit above its own undoing | Real fix above an ordinary commit | Above a random edit | Above its own undoing |
+|---|---|---|---|---|---|---|
+| fixes and ordinary commits | 0.688, 0.650 | 53% | 49% | 73%, p 0.002, A12 0.67 | 57% | 59%, p 0.067 |
+| both, and both undone (one model) | 0.654, 0.621 | 80% | 74% | 58%, p 0.264, A12 0.56 | 43% | 68%, p below 0.001 |
+| the two scores added | 0.691, 0.654 | 79% | 73% | 67%, p 0.013, A12 0.62 | 53% | 67%, p below 0.001 |
+
+So the direction can be taught, but most of what is learnt is how any change looks when it is made and not undone (74% for
+ordinary commits). ReDef (arXiv 2509.09192) reports the same weakness for CodeBERT, CodeT5+, UniXcoder and Qwen2.5 in defect
+prediction: swapping what a change adds and removes hardly moves their results.
+
 **2. Does that carry over to M4?** No. A score of the code itself has to fall when the bug is repaired.
 
 | What reads M4's own node texts | Real fix above a random edit | Real fix above an ordinary commit |
@@ -48,7 +63,7 @@ PRs, A12 0.81. Above random edits it is only 57% of 88 PRs (p 0.11), the part th
 | CodeBERT taught that a score of the code falls more for a fix than for an ordinary commit and a random edit, on the same 10,535 pairs | 64% to 69% | On the methods 30% to 32%: ordinary commits lower it more. On the files 50% to 65%, not clear |
 
 The last one stays at chance on the commits themselves as well: 0.51 to 0.61 for the later ones, 0.52 to 0.53 for all. What
-makes an edit a repair can be seen in the edit. In the code that it leaves, these models do not see it.
+kind of change was made can be seen in the edit. In the code that it leaves, these models do not see it.
 
 **3. Can a model learn where the bug was?** A little. Stage 2's table says which lines were repaired later. A linear model
 taught with it on M4's own method inputs (30,447 methods of 1,184 PRs) puts a repaired method among its first three in 74% of
@@ -80,7 +95,7 @@ have an ordinary commit.
 
 No score falls when the bug is fixed. On the older PRs G1 does tell a fix from an ordinary commit: the fix is above it in 74%
 of 42 PRs. With ordinary commits of about the same size it is 70% of 30 PRs (p 0.047, A12 0.61), so size alone does not
-explain it. M4 had such a hint on validation, and on the 923 held-out PRs it was gone (0.50). G1 has to pass there too (58).
+explain it. M4 had such a hint on validation, and on the 923 held-out PRs it was gone (0.50). G1 had to pass there too (58, point 8).
 
 The graph itself does change. Of 233 real fixes, 71% change the number of control links, 86% of data links and 79% of order
 links. Without any edit 3%, 51% and 11% of the PRs come back with another number, because Joern reads them beside others.
@@ -116,6 +131,20 @@ Reading the nodes is the better choice: it costs nothing and keeps what G1 knows
 M4 and G1 averaged do no better. In all, 30 combinations were looked at on the same 80 PRs, and none passes all three
 parts. A single p just below 0.05 means little after so many. So the layer is not built into the trainer for code graphs, and the full
 `fix-lines` build (58,642 graphs, about 90 minutes) was not made.
+
+**8. Does G1's hint hold on the held-out PRs?** No ([replay-graphs](../experiments/replay-graphs.toml),
+[results](../results/fix-replay/replay-graphs.pdg-per_type-2/summary.md)). 97 of the 102 PRs came back with their lines and
+their score. ROC-AUC on the 923 held-out PRs is 0.783, M4 has 0.790.
+
+| | G1 | M4 |
+|---|---|---|
+| Fall for a real fix | -0.0112 (-0.0185 to -0.0054) | -0.0122 (-0.0188 to -0.0069) |
+| More than for a random edit | +0.0007, p 0.761, A12 0.53 | +0.0017, p 0.644, A12 0.54 |
+| More than for an ordinary commit | +0.0041, p 0.210, A12 0.53 | +0.0019, p 0.811, A12 0.50 |
+
+The score of both rises when the bug is fixed. By the rule of decision 58 the code graphs give the counterfactuals nothing
+that M4 lacks, and M4 needs no Joern. These 102 PRs have now judged two models as they are. A model that is taught with
+fixes may still use them once (51), and the paper should say how often they were used.
 
 ## 29 December 2026: training M4 on code before and after a fix
 
