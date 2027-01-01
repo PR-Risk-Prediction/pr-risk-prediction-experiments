@@ -1,0 +1,21 @@
+# KernelSHAP and LIME on KG-Commit: what does a flag come from? They give no counterfactual. Both see the whole input:
+# the four kinds of link, and the four other parts (the code's words, the history, the message and the time). The
+# settings are those of attribution-kafka.toml, on the same commits as kg-commit-ofs-obs.toml.
+name = "kg-commit-attribution"
+dataset = "apachejit-fixes"
+
+[[pairs]]
+name = "kernel-shap"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "kernel-shap"
+params = { seed = 0, batch_size = 64 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "lime"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "lime"
+params = { seed = 0, batch_size = 64, samples = 2000, kernel_width = 0.25 }
+options = { edit = "all" }

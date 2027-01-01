@@ -1,0 +1,106 @@
+# The masked language model token edits of Cito et al. (2022, explainers/mlm-edits) in the code of KG-Commit's commits, with the
+# settings of mlm-kafka-dev.toml: 3,000 scored edits per commit, at most five tokens. The same commits as
+# kg-commit-ofs-obs.toml. One pair per project, so that windows can share the work (--pair). The first six projects are
+# those whose flags need the code most (models/kg-commit/README.md).
+# This is the long one: about two minutes per commit. A stopped run goes on where it was.
+name = "kg-commit-mlm"
+dataset = "apachejit-fixes"
+
+[[pairs]]
+name = "kafka"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "kafka" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["kafka"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "zookeeper"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "zookeeper" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["zookeeper"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "groovy"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "groovy" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["groovy"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "hbase"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "hbase" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["hbase"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "cassandra"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "cassandra" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["cassandra"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "camel"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "camel" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["camel"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "activemq"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "activemq" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["activemq"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "zeppelin"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "zeppelin" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["zeppelin"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "spark"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "spark" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["spark"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "flink"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "flink" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["flink"], tokenizer = "microsoft/codebert-base", workers = 11 }
+
+[[pairs]]
+name = "hive"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "hive" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["hive"], tokenizer = "microsoft/codebert-base", workers = 11 }

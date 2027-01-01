@@ -262,7 +262,17 @@ it with other edits of the same files ([all numbers](results/real-fix/summary.md
   not shown to be the bug. Methods can still be compared with each other here, on how often they remove the flag, how
   much they change and how close they come to the lines of the real fix.
 
-## Next
+## The counterfactual methods
 
-The counterfactual methods, on the projects where the code decides: Kafka, HBase, Groovy, Cassandra, Zookeeper and
-Camel. `datasets/apachejit-fixes` gives them commits whose real fix is known.
+Next, on the 1,470 flagged commits whose real fix is known (`datasets/apachejit-fixes`), from all eleven projects. Every
+method runs as its paper describes it, without our own extensions:
+
+| Experiment | Method | Settings |
+|---|---|---|
+| [kg-commit-ofs-obs](../../experiments/kg-commit-ofs-obs.toml) | OFS, then OBS | every link may change, k = 5, eta = 2000 per phase, five runs, as in the paper |
+| [kg-commit-mlm](../../experiments/kg-commit-mlm.toml) | token edits in the code | 3,000 scored edits per commit, at most five tokens, as on our own model |
+| [kg-commit-attribution](../../experiments/kg-commit-attribution.toml) | KernelSHAP and LIME | the whole input, as on our own model. They only explain a score |
+
+Two things to know when reading the token edits. A file that no longer parses has no kinds of change, so breaking the
+code lowers the score. Such flips are refused, but counted and kept (`refused_*`), because the paper has no such check.
+And in a set of repeated samples each distinct one is scored once, so the calls of LIME count distinct samples.
