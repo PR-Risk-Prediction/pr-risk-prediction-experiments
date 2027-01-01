@@ -104,6 +104,9 @@ def explain_one(model, key, ctx):
                    "params": vars(params)})
     if result.best is not None:
         record.update(best_score=result.best.score, best_size=result.best.size, best_edits=public(result.best.edits))
+    if result.refused is not None:
+        record.update(refused_score=result.refused.score, refused_size=result.refused.size,
+                      refused_edits=public(result.refused.edits))
     if not result.flips:
         return {"found": False, "edits": [], "final_score": ctx.original_score, **record}
     chosen = result.flips[0]

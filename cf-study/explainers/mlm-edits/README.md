@@ -27,7 +27,9 @@ Both run the same `explain.py`. The model must offer the view:
   set whose best replacement lowered the score most, and grows it by one more token. The search ends at
   the first round that flips, and keeps every flip of that round, best first.
 - **Plausibility.** In the code view a flip counts only if every edited Java file has no more syntax errors
-  than the PR's own version (tree-sitter-java, through the model's `parses` op).
+  than the PR's own version (tree-sitter-java, through the model's `parses` op). The paper has no such check. So a
+  refused flip is counted and kept (`refused_*` below), and the flips of the paper's own method are the two together.
+  As in the paper, a set of tokens that flips is not grown any further, refused or not.
 
 Adapted from the paper, because a PR window holds up to thousands of editable tokens where their snippets
 held tens:
@@ -91,7 +93,8 @@ Besides the harness's fields (`found`, `edits`, `final_score`, `calls`, `scored`
 | `files`, `lines` | code view: files the edits touch, and the lines they span within a file |
 | `best_score`, `best_size`, `best_edits` | the lowest score the search reached, flipped or not |
 | `positions`, `tried_single` | editable tokens, and how many the first round tried alone |
-| `rounds`, `search_scored`, `rejected_unparsable`, `search_seconds` | the search's own cost |
+| `rounds`, `search_scored`, `rejected_unparsable`, `search_seconds` | the search's own cost, and how many flips were refused |
+| `refused_size`, `refused_score`, `refused_edits` | code view: the smallest refused flip, which removes the flag but leaves code that does not parse |
 
 ## What to expect on the Kafka development model
 

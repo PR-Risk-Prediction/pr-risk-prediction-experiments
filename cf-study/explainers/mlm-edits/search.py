@@ -8,7 +8,8 @@ replacements for them, and keeps the replacements that flip the prediction.
 Algorithm 1 (GenerateCounterfactualExplanations) looks for explanations of increasing size. The first
 round tries every editable token on its own. Each later round grows the most promising set found so far,
 the one whose best replacement lowered the score most (Choose), by one more token. The search ends at
-the first round that flips, and keeps every flip of that round, since smaller explanations are better.
+the first round that flips, and keeps every flip of that round, since smaller explanations are better. A set
+that flips is never grown, also when its flips are refused because the edited code does not parse.
 
 Adapted here, because a PR window holds up to thousands of editable tokens where Cito et al.'s snippets
 held tens:
@@ -85,6 +86,7 @@ class Result:
     tried_single: int = 0                                     # of them, tried alone in the first round
     scored: int = 0                                           # edit sets scored
     rejected: int = 0                                         # flips refused by accept (they do not parse)
+    refused: Candidate | None = None                          # the smallest of them, and of those the lowest score
 
 
 Propose = Callable[[Sequence[tuple[Position, ...]]], list[list[tuple[str, ...]]]]
@@ -100,7 +102,7 @@ def search(positions: Sequence[Position], threshold: float, propose: Propose, sc
     if not positions:
         return result
     explored: dict[frozenset, tuple[float, tuple[Position, ...]]] = {}
-    expanded: set[frozenset] = set()
+    expanded: set[frozenset] = set()            # grown already, or flipping already
 
     def edits_of(chosen: tuple[Position, ...], pieces: tuple[str, ...]) -> list[dict]:
         return [{**p.edit, "text": text_of(p, piece), "old": p.old, "new_piece": piece}
@@ -125,10 +127,13 @@ def search(positions: Sequence[Position], threshold: float, propose: Propose, sc
             if result.best is None or value < result.best.score:
                 result.best = found
             if value < threshold:
+                expanded.add(key)
                 if accept is None or accept(found):
                     flips.append(found)
                 else:
                     result.rejected += 1
+                    if result.refused is None or (found.size, value) < (result.refused.size, result.refused.score):
+                        result.refused = found
         return sorted(flips, key=lambda c: c.score)
 
     # Round 1: every editable token alone, in a random order, until the round's share of the budget is spent.
@@ -147,8 +152,9 @@ def search(positions: Sequence[Position], threshold: float, propose: Propose, sc
             result.flips = flips
             return result
 
-    # The shortlist: the tokens whose best replacement lowered the score most on their own.
-    alone = sorted((value, chosen[0].id, chosen[0]) for key, (value, chosen) in explored.items() if len(key) == 1)
+    # The shortlist: the tokens whose best replacement lowered the score most on their own, without flipping it.
+    alone = sorted((value, chosen[0].id, chosen[0]) for key, (value, chosen) in explored.items()
+                   if len(key) == 1 and key not in expanded)
     shortlist = [p for _, _, p in alone[: params.shortlist]]
 
     # Later rounds: Choose the most promising set not grown yet, and grow it by one shortlisted token.
