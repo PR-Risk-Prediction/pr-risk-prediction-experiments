@@ -1,0 +1,169 @@
+import com.github.gumtreediff.gen.jdt.JdtTreeGenerator;
+import com.github.gumtreediff.matchers.MappingStore;
+import com.github.gumtreediff.matchers.Matchers;
+import com.github.gumtreediff.tree.Tree;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+
+/**
+ * JITGNN's graphs of Java files: the changed part of the syntax tree before and after a commit. One process does many
+ * files. The authors start GumTree's `dotdiff` once per file instead, which costs half a second each time, and read
+ * its text output. check.py compares the two.
+ *
+ * java -cp gumtree.jar AstDiff.java [threads]
+ *
+ * A request on standard input:  int id, then the file before and after, each as int length + UTF-8 text.
+ * An answer on standard output: int id, byte status (0 good, 1 syntax error, 2 GumTree failed). When good, both sides:
+ *                               int n, int[n] parent, int[n] start, int[n] end, byte[n] changed, int length + the
+ *                               labels as UTF-8, one per line.
+ * Answers come in any order, so read the id.
+ *
+ * A node is changed when it has no partner in the other version (dotdiff paints it red). Kept are the changed nodes,
+ * their children, their parents and their parents' other children. parent counts within the kept nodes and is -1 when
+ * the authors keep no link to it.
+ */
+public class AstDiff {
+    /** Where Python's splitlines, and so the authors' reader, breaks a line. */
+    static final Pattern LINE_BREAK = Pattern.compile("[\n\r\u000b\f\u001c-\u001e\u0085\u2028\u2029]");
+    static final Pattern POSITION = Pattern.compile("\\[[0-9]+");
+
+    public static void main(String[] args) throws Exception {
+        int threads = args.length > 0 ? Integer.parseInt(args[0]) : 1;
+        DataInputStream in = new DataInputStream(new BufferedInputStream(System.in, 1 << 16));
+        DataOutputStream out = new DataOutputStream(new BufferedOutputStream(System.out, 1 << 16));
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        Semaphore places = new Semaphore(threads * 2);      // a long queue of files would fill the memory
+        while (true) {
+            int id;
+            try {
+                id = in.readInt();
+            } catch (EOFException end) {
+                break;
+            }
+            String before = text(in), after = text(in);
+            places.acquire();
+            pool.execute(() -> {
+                try {
+                    byte[] answer = answer(id, before, after);
+                    synchronized (out) {
+                        out.write(answer);
+                        out.flush();
+                    }
+                } catch (IOException gone) {
+                    System.exit(1);                         // nobody reads the answers any more
+                } finally {
+                    places.release();
+                }
+            });
+        }
+        pool.shutdown();
+        pool.awaitTermination(365, TimeUnit.DAYS);
+    }
+
+    static String text(DataInputStream in) throws IOException {
+        byte[] bytes = new byte[in.readInt()];
+        in.readFully(bytes);
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    static byte[] answer(int id, String before, String after) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeInt(id);
+        try {
+            Tree src = new JdtTreeGenerator().generateFrom().string(before).getRoot();
+            Tree dst = new JdtTreeGenerator().generateFrom().string(after).getRoot();
+            MappingStore pairs = Matchers.getInstance().getMatcher().match(src, dst);
+            out.writeByte(0);
+            write(src, pairs, out);
+            write(dst, pairs, out);
+        } catch (Exception | StackOverflowError e) {
+            boolean syntax = e.getClass().getSimpleName().equals("SyntaxException");
+            if (!syntax)
+                System.err.println("file " + id + ": " + e);
+            bytes.reset();
+            out.writeInt(id);
+            out.writeByte(syntax ? 1 : 2);
+        }
+        return bytes.toByteArray();
+    }
+
+    /** One version of the file. */
+    static void write(Tree root, MappingStore pairs, DataOutputStream out) throws IOException {
+        List<Tree> nodes = new ArrayList<>();
+        IdentityHashMap<Tree, Integer> place = new IdentityHashMap<>();
+        for (Tree node : root.preOrder()) {
+            place.put(node, nodes.size());
+            nodes.add(node);
+        }
+        int n = nodes.size();
+        boolean[] changed = new boolean[n], centre = new boolean[n];    // a centre keeps its children and their links
+        int[] parent = new int[n];
+        for (int i = 0; i < n; i++) {
+            Tree node = nodes.get(i);
+            parent[i] = node == root ? -1 : place.get(node.getParent());
+            changed[i] = !pairs.isSrcMapped(node) && !pairs.isDstMapped(node) && readable(dotLabel(node));
+            if (changed[i]) {
+                centre[i] = true;
+                if (parent[i] >= 0)
+                    centre[parent[i]] = true;
+            }
+        }
+        int[] kept = new int[n], now = new int[n];
+        int k = 0;
+        for (int i = 0; i < n; i++) {
+            now[i] = -1;
+            if (centre[i] || parent[i] >= 0 && centre[parent[i]]) {
+                now[i] = k;
+                kept[k++] = i;
+            }
+        }
+        out.writeInt(k);
+        for (int j = 0; j < k; j++) {
+            int p = parent[kept[j]];
+            out.writeInt(p >= 0 && centre[p] ? now[p] : -1);
+        }
+        for (int j = 0; j < k; j++)
+            out.writeInt(nodes.get(kept[j]).getPos());
+        for (int j = 0; j < k; j++)
+            out.writeInt(nodes.get(kept[j]).getEndPos());
+        for (int j = 0; j < k; j++)
+            out.writeByte(changed[kept[j]] ? 1 : 0);
+        StringBuilder labels = new StringBuilder();
+        for (int j = 0; j < k; j++) {
+            String label = dotLabel(nodes.get(kept[j]));
+            labels.append(j > 0 ? "\n" : "").append(readable(label) ? POSITION.split(label, 2)[0].strip() : "unknown");
+        }
+        byte[] text = labels.toString().getBytes(StandardCharsets.UTF_8);
+        out.writeInt(text.length);
+        out.write(text);
+    }
+
+    /** The label as dotdiff writes it: with quotes, blanks go too, and everything is cut at 30 characters. */
+    static String dotLabel(Tree node) {
+        String label = node.toString();
+        if (label.contains("\"") || label.contains("\\s"))
+            label = label.replaceAll("\"", "").replaceAll("\\s", "").replaceAll("\\\\", "");
+        return label.length() > 30 ? label.substring(0, 30) : label;
+    }
+
+    /** The authors read dotdiff's text line by line, and lose a node whose label breaks the line. */
+    static boolean readable(String label) {
+        return !LINE_BREAK.matcher(label).find();
+    }
+}

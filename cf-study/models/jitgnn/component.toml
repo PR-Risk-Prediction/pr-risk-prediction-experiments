@@ -1,0 +1,11 @@
+description = "JITGNN (Keshavarz and Rodríguez-Pérez, JSS 2024): a graph neural network on the changed syntax trees, with 12 metrics"
+
+[env]
+manager = "venv"
+python = "3.12"
+java = "21"                         # for GumTree. 11 or newer
+requirements = "env/requirements.txt"
+
+[model]
+api = "api.py"
+views = ["code"]

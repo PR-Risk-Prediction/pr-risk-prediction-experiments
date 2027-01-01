@@ -36,6 +36,10 @@ python = "../PR_Risk_Main/.venv/Scripts/python.exe"     # Linux: "../PR_Risk_Mai
 # manager = "venv"     # use a different manager for this component on this machine
 # env_vars = { CUDA_VISIBLE_DEVICES = "0" }
 
+# JITGNN reads commits from git clones of the Apache projects. Several folders: put ":" between them (";" on Windows).
+# [components."models/jitgnn"]
+# env_vars = { JITGNN_CLONES = "/data/clones/apache" }
+
 # The MLM method (explainers/mlm-edits and its text twin) needs PyTorch and transformers. Its own venv
 # installs a CPU PyTorch on Windows. On a machine with PR_Risk_Main, its CUDA environment is faster:
 # [components."explainers/mlm-edits"]

@@ -1,0 +1,9 @@
+# The authors used Python 3.6 or later, PyTorch 1.7.0, scikit-learn 0.24.1 and numpy 1.19.1. Their model.py runs unchanged
+# on these versions, which the department server has already.
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.10.0
+numpy==2.4.2
+scikit-learn==1.8.0
+# check.py only: the authors' own data code imports them.
+scipy==1.17.0
+pandas==3.0.0

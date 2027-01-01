@@ -1,0 +1,197 @@
+"""Compare what we rebuilt with the authors' own code and results.
+
+    python -m cfstudy exec models/jitgnn -- python check.py graphs --project kafka
+    python -m cfstudy exec models/jitgnn -- python check.py inputs --project kafka
+    python -m cfstudy exec models/jitgnn -- python check.py scores --run ../../runs/models/jitgnn/seed42
+    python -m cfstudy exec models/jitgnn -- python check.py adapter --run ../../runs/models/jitgnn/seed42
+
+graphs   AstDiff.java against GumTree's own command line and the authors' reading of its output
+inputs   the tables of inputs.py against the authors' dense ones, and their model's answer to both
+scores   a trained run against the authors' own scores, which their notebook shows for about 1,000 test commits
+adapter  api.py against the run's predictions.csv, for unedited commits
+"""
+import argparse
+import csv
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+from fetch_upstream import GUMTREE, UPSTREAM
+from graphs import SETS, STUDY, AstDiff, Clone, clone_folders, find_clone, java, read_sets
+
+DATA = STUDY / "data" / "apachejit"
+
+
+def every(found, n):
+    """n of them, evenly spread."""
+    return found[::max(1, len(found) // n)][:n]
+
+
+def authors(module):
+    """One of the authors' files as a module. Their miner needs PyDriller, which these checks do not use."""
+    sys.modules.setdefault("pydriller", SimpleNamespace(GitRepository=None))
+    sys.path.insert(0, str(UPSTREAM / "src"))
+    return __import__(module)
+
+
+# --------------------------------------------------------------------------- graphs
+def shape(labels, parent, changed):
+    """A graph without its node numbers: how often each node and each pair of linked nodes occurs."""
+    name = [(label.strip(), bool(red)) for label, red in zip(labels, changed, strict=True)]
+    return Counter(name), Counter((name[p], name[i]) for i, p in enumerate(parent) if p >= 0)
+
+
+def their_graphs(theirs, before, after):
+    """The same file their way, or None for a syntax error."""
+    with tempfile.TemporaryDirectory() as folder:
+        files = [Path(folder) / "A_b.java", Path(folder) / "A_a.java"]
+        for path, text in zip(files, (before, after), strict=True):
+            path.write_text(text, encoding="utf-8", newline="")
+        command = [java(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-jar", str(GUMTREE), "dotdiff"]
+        ran = subprocess.run([*command, *map(str, files)], capture_output=True)
+    if ran.stderr:
+        return None
+    reader = theirs.GumTreeDiff.__new__(theirs.GumTreeDiff)
+    reader.get_diff = lambda *_: ran.stdout.decode("utf-8")
+    found = []
+    for dot in reader.get_dotfiles(("A.java", "", "")):
+        features, (sources, targets), colors = theirs.SubTreeExtractor(dot).extract_subtree()
+        parent = [-1] * len(features)
+        for s, t in zip(sources, targets, strict=True):
+            parent[t] = s
+        found.append(shape([f[0] for f in features], parent, [c == "red" for c in colors]))
+    return found
+
+
+def check_graphs(args):
+    clone = Clone(find_clone(clone_folders(args.clones), args.project))
+    commits = every(read_sets(args.data / "sets", SETS)[args.project], args.commits)
+    pairs = [(path, clone.text(old), clone.text(new)) for files in clone.changes(commits).values()
+             for path, old, new in files]
+    pairs = every(pairs, args.files)
+    clone.close()
+    theirs, mine = authors("gumtree"), AstDiff(2)
+    ours = mine.many([p[1:] for p in pairs])
+    mine.close()
+    with ThreadPoolExecutor(2) as pool:
+        others = list(pool.map(lambda p: their_graphs(theirs, *p[1:]), pairs))
+    same = 0
+    for (path, *_), a, b in zip(pairs, ours, others, strict=True):
+        ok = a is b is None or a and b and [shape(s.labels, s.parent, s.changed) for s in a] == b
+        same += bool(ok)
+        if not ok:
+            print("DIFFERENT", path)
+    print(f"{same} of {len(pairs)} files of {len(commits)} {args.project} commits give the same graphs")
+    return same == len(pairs)
+
+
+# --------------------------------------------------------------------------- inputs
+def check_inputs(args):
+    import torch
+    from inputs import NOTHING, Graphs
+    from jitgnn import authors_model, commit_tensors
+    from sklearn.feature_extraction.text import CountVectorizer
+    graphs = Graphs().load(args.graphs / args.project)
+    parts = [json.loads(np.load(p)["labels"].tobytes()) for p in
+             sorted((args.graphs / args.project).glob("[0-9][0-9][0-9][0-9].npz"))]
+    names = every([c for c in graphs.where if graphs.commit(c)], args.commits)
+
+    def text_of(name, graph):
+        labels = [*parts[graphs.where[name][0]], NOTHING]
+        return [labels[i] for i in graph.label]
+
+    words = graphs.learn_words(names, 3000)
+    corpus = [t for c in names for g in graphs.commit(c)[:2] for t in text_of(c, g)]
+    learned = CountVectorizer(lowercase=False, max_features=3000, binary=True).fit(corpus).vocabulary_
+    graphs.use(words)
+    theirs = authors("datasets").ASTDataset.__new__(authors("datasets").ASTDataset)
+    theirs.special_token = False
+    theirs.vectorizer_model = CountVectorizer(lowercase=False, binary=True, vocabulary=words)
+    model, dropout = authors_model(len(words))
+    dropout.on, worst = False, Counter()
+    for name in names:
+        before, after, table = graphs.commit(name)
+        ours = commit_tensors(before, after, table, np.arange(12.0), len(words))
+        dense = []
+        for graph in (before, after):
+            tokens = text_of(name, graph)
+            nothing = [t == NOTHING and not red for t, red in zip(tokens, graph.changed, strict=True)]
+            colors = ["red" if red else "blue" for red, none in zip(graph.changed, nothing, strict=True) if not none]
+            child = [i for i, p in enumerate(graph.parent) if p >= 0]
+            spelled = ["N o n e" if none else t for t, none in zip(tokens, nothing, strict=True)]
+            dense += [theirs.get_embedding(spelled, colors),
+                      theirs.get_adjacency_matrix(len(tokens), [int(graph.parent[i]) for i in child], child)]
+        for what, a, b in zip(("words", "links") * 2, ours, dense, strict=False):
+            worst[what] = max(worst[what], float((a.to_dense() - b.to_dense()).abs().max()))
+        with torch.no_grad():
+            a, b = (float(model(*x, ours[4])[0]) for x in (ours[:4], dense))
+        worst["answer"] = max(worst["answer"], abs(a - b) / max(1, abs(b)))
+    print(f"{len(names)} commits of {args.project}. The {len(words):,} most frequent words: "
+          f"{len(set(words) & set(learned)):,} the same")
+    print("largest difference: " + ", ".join(f"{k} {worst[k]:.1e}" for k in ("words", "links", "answer")))
+    return worst["words"] < 1e-6 and worst["links"] < 1e-6 and worst["answer"] < 1e-4
+
+
+# --------------------------------------------------------------------------- scores and adapter
+def read_predictions(run):
+    with open(run / "predictions.csv", encoding="utf-8", newline="") as f:
+        return {r["commit"]: r for r in csv.DictReader(f) if r["set"] == "test"}
+
+
+def check_scores(args):
+    """Their notebook prints tables that start with: row number, commit, actual, jitgnn_prob."""
+    from sklearn.metrics import roc_auc_score
+    notebook = json.loads((UPSTREAM / "notebooks" / "results.ipynb").read_text(encoding="utf-8"))
+    shown = "\n".join("".join(o.get("data", {}).get("text/plain", o.get("text", ""))) for cell in notebook["cells"]
+                      for o in cell.get("outputs", []))
+    theirs = {c: float(p) for c, p in re.findall(r"\b([0-9a-f]{40})\s+[01]\s+([01]\.\d+)", shown)}
+    ours = read_predictions(args.run)
+    both = sorted(set(theirs) & set(ours))
+    labels = [int(ours[c]["label"]) for c in both]
+    a, b = ([float(ours[c]["score"]) for c in both], [theirs[c] for c in both])
+    ranks = [np.argsort(np.argsort(x)) for x in (a, b)]
+    print(f"{len(both):,} test commits with a score of theirs. AUC on them: ours {roc_auc_score(labels, a):.3f}, "
+          f"theirs {roc_auc_score(labels, b):.3f}")
+    print(f"rank correlation of the scores: {np.corrcoef(*ranks)[0, 1]:.3f}, same decision for "
+          f"{np.mean((np.array(a) >= 0.5) == (np.array(b) >= 0.5)):.1%}")
+    return True
+
+
+def check_adapter(args):
+    import api
+    adapter = api.load(args.run, args.data / "instances.jsonl", {"clones": args.clones, "threads": 2})
+    ours, worst = read_predictions(args.run), 0.0
+    keys = every([k for k in adapter.keys() if k.startswith(f"apache/{args.project}@") and k.split("@")[1] in ours],
+                 args.commits)
+    for key in keys:
+        worst = max(worst, abs(adapter.predict(key, "code", [[]])[0] - float(ours[key.split("@")[1]]["score"])))
+    adapter.close()
+    print(f"{len(keys)} unedited commits of {args.project}: largest difference to predictions.csv {worst:.1e}")
+    return bool(keys) and worst < 1e-4
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("what", choices=["graphs", "inputs", "scores", "adapter"])
+    parser.add_argument("--project", default="kafka")
+    parser.add_argument("--run", type=Path)
+    parser.add_argument("--clones", type=Path, nargs="+")
+    parser.add_argument("--data", type=Path, default=DATA)
+    parser.add_argument("--graphs", type=Path, default=STUDY / "data" / "jitgnn")
+    parser.add_argument("--commits", type=int, default=30)
+    parser.add_argument("--files", type=int, default=50, help="for graphs. The authors' way takes a second per file")
+    args = parser.parse_args(argv)
+    if args.what in ("scores", "adapter") and not args.run:
+        parser.error("give the run folder with --run")
+    return 0 if globals()[f"check_{args.what}"](args) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
