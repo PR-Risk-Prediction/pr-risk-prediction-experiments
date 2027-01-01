@@ -1,0 +1,11 @@
+description = "ApacheJIT's bug-inducing commits that can take their one known fix, with the fix and edits to compare it with"
+
+# prepare.py reads Java with tree-sitter (env/requirements.txt). Models and methods read only what it writes.
+[env]
+manager = "venv"
+python = "3.11"
+requirements = "env/requirements.txt"
+
+[dataset]
+instances = "data/apachejit-fixes/instances.jsonl"
+prepare = "prepare.py"

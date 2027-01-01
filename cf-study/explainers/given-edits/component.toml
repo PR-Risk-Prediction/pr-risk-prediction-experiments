@@ -1,0 +1,10 @@
+description = "Scores edits that are given: the known fix of a bug, beside random edits, ordinary commits and the change undone"
+
+# The report and the records need only the standard library.
+[env]
+manager = "current"
+
+[explainer]
+entry = ["python", "explain.py"]
+view = "code"
+coupling = "protocol"
