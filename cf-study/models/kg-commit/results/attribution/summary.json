@@ -1,0 +1,129 @@
+{
+ "methods": {
+  "LIME": {
+   "commits": 1470,
+   "inputs": {
+    "commit,makes,change": {
+     "share": 0.30829761392576066,
+     "top": 0.29863945578231293
+    },
+    "commit.code_text": {
+     "share": 0.37115305282405,
+     "top": 0.5224489795918368
+    },
+    "commit,mentions,word": {
+     "share": 0.05009844363789439,
+     "top": 0.014285714285714285
+    },
+    "commit.history": {
+     "share": 0.17479310237593013,
+     "top": 0.16122448979591836
+    },
+    "commit,touches,file": {
+     "share": 0.05258153462567458,
+     "top": 0.003401360544217687
+    },
+    "commit,made_by,author": {
+     "share": 0.015613848681348425,
+     "top": 0.0
+    },
+    "commit.message": {
+     "share": 0.017911275291864072,
+     "top": 0.0
+    },
+    "commit.time": {
+     "share": 0.009551128637477828,
+     "top": 0.0
+    }
+   },
+   "kinds": {
+    "Code": {
+     "share": 0.729549110387705,
+     "top": 0.8353741496598639
+    },
+    "Files and their history": {
+     "share": 0.2273746370016047,
+     "top": 0.16462585034013605
+    },
+    "Author": {
+     "share": 0.015613848681348425,
+     "top": 0.0
+    },
+    "Commit message": {
+     "share": 0.017911275291864072,
+     "top": 0.0
+    },
+    "Time": {
+     "share": 0.009551128637477828,
+     "top": 0.0
+    }
+   },
+   "score without any input": 0.09163181339023743,
+   "score": 0.7249820512300252,
+   "fit of LIME": 0.8313972132183807
+  },
+  "KernelSHAP": {
+   "commits": 1470,
+   "inputs": {
+    "commit,makes,change": {
+     "share": 0.3062251158779155,
+     "top": 0.4108843537414966
+    },
+    "commit.code_text": {
+     "share": 0.30392945372964264,
+     "top": 0.4061224489795918
+    },
+    "commit,mentions,word": {
+     "share": 0.0645380430459957,
+     "top": 0.02040816326530612
+    },
+    "commit.history": {
+     "share": 0.1514144949574788,
+     "top": 0.14965986394557823
+    },
+    "commit,touches,file": {
+     "share": 0.10556243544968931,
+     "top": 0.010884353741496598
+    },
+    "commit,made_by,author": {
+     "share": 0.044358626762560735,
+     "top": 0.0020408163265306124
+    },
+    "commit.message": {
+     "share": 0.01657021667430305,
+     "top": 0.0
+    },
+    "commit.time": {
+     "share": 0.007401613502414262,
+     "top": 0.0
+    }
+   },
+   "kinds": {
+    "Code": {
+     "share": 0.6746926126535537,
+     "top": 0.8374149659863945
+    },
+    "Files and their history": {
+     "share": 0.2569769304071681,
+     "top": 0.16054421768707483
+    },
+    "Author": {
+     "share": 0.044358626762560735,
+     "top": 0.0020408163265306124
+    },
+    "Commit message": {
+     "share": 0.01657021667430305,
+     "top": 0.0
+    },
+    "Time": {
+     "share": 0.007401613502414262,
+     "top": 0.0
+    }
+   },
+   "score without any input": 0.09163181339023743,
+   "score": 0.7249820512300252,
+   "fit of LIME": null
+  }
+ },
+ "same top input": 0.8598639455782313
+}

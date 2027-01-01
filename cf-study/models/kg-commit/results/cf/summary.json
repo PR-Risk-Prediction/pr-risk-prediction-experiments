@@ -161,5 +161,137 @@
   },
   "median score after": 0.49601810679896763,
   "links shared by two runs": 0.36715304691999756
+ },
+ "token edits": {
+  "commits": 474,
+  "seconds": 84.8665,
+  "scored": 3000.0,
+  "projects": {
+   "activemq": {
+    "tried": 50,
+    "paper": 16,
+    "parses": 6
+   },
+   "camel": {
+    "tried": 50,
+    "paper": 16,
+    "parses": 3
+   },
+   "cassandra": {
+    "tried": 50,
+    "paper": 19,
+    "parses": 7
+   },
+   "flink": {
+    "tried": 50,
+    "paper": 3,
+    "parses": 1
+   },
+   "groovy": {
+    "tried": 50,
+    "paper": 31,
+    "parses": 13
+   },
+   "hbase": {
+    "tried": 50,
+    "paper": 16,
+    "parses": 5
+   },
+   "hive": {
+    "tried": 50,
+    "paper": 19,
+    "parses": 4
+   },
+   "kafka": {
+    "tried": 44,
+    "paper": 16,
+    "parses": 5
+   },
+   "zeppelin": {
+    "tried": 36,
+    "paper": 4,
+    "parses": 1
+   },
+   "spark": {
+    "tried": 25,
+    "paper": 0,
+    "parses": 0
+   },
+   "zookeeper": {
+    "tried": 19,
+    "paper": 7,
+    "parses": 1
+   }
+  },
+  "paper": {
+   "removed": 147,
+   "interval": [
+    0.27015241386816,
+    0.3531536081304145
+   ],
+   "change a line of the commit": 66,
+   "real fix": {
+    "point at a line": 135,
+    "in a file of the fix": 97,
+    "on a line of the fix": 15,
+    "by chance": 0.1385455307892605,
+    "better than chance": [
+     -0.027434419678149382,
+     -0.0705728396798402,
+     0.02074588980559285
+    ],
+    "lines pointed at": 1,
+    "lines added": 43,
+    "share of the added lines": 0.03,
+    "lines of the fix, of those pointed at": 0.09135802469135802,
+    "lines of the fix, of all added": 0.1231958578531821
+   },
+   "edits": 1,
+   "score drop": 0.2280722151161758
+  },
+  "parses": {
+   "removed": 46,
+   "interval": [
+    0.07354718502902292,
+    0.12702448387906284
+   ],
+   "change a line of the commit": 25,
+   "real fix": {
+    "point at a line": 41,
+    "in a file of the fix": 34,
+    "on a line of the fix": 11,
+    "by chance": 0.2521193848468053,
+    "better than chance": [
+     0.01617329808002396,
+     -0.09358684641011263,
+     0.12660432306014255
+    ],
+    "lines pointed at": 1,
+    "lines added": 24,
+    "share of the added lines": 0.07142857142857142,
+    "lines of the fix, of those pointed at": 0.19715447154471546,
+    "lines of the fix, of all added": 0.18872489374269028
+   },
+   "edits": 1.0,
+   "score drop": 0.05419643465065524
+  }
+ },
+ "of 100 flagged commits": {
+  "OFS and OBS": {
+   "the flag goes": 30.258503401360546,
+   "only the code changes": 15.945578231292517,
+   "the code still parses": null,
+   "at most 5 changes": 12.585034013605442,
+   "on a line of the real fix": 7.619047619047619,
+   "as many random lines": 8.19163730166947
+  },
+  "token edits": {
+   "the flag goes": 31.0126582278481,
+   "only the code changes": 31.0126582278481,
+   "the code still parses": 9.70464135021097,
+   "at most 5 changes": 9.70464135021097,
+   "on a line of the real fix": 2.320675105485232,
+   "as many random lines": 2.1807794891812273
+  }
  }
 }

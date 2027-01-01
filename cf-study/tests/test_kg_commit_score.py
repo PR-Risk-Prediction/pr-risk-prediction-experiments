@@ -109,3 +109,88 @@ def test_the_tables():
 def test_a_record_with_an_error_stops_the_count():
     with pytest.raises(SystemExit, match="errors"):
         score_cf.run_table({"p@1": record("p@1"), "p@2": {"key": "p@2", "error": "boom"}})
+
+
+def attributed(key, **values):
+    names = {"kinds": "commit,makes,change", "text": "commit.code_text", "words": "commit,mentions,word",
+             "history": "commit.history", "files": "commit,touches,file"}
+    return {"key": key, "found": False, "edits": [], "base_value": 0.1, "full_value": 0.7, "fit_score": 0.8,
+            "attributions": {name: 0.0 for name in score_cf.INPUTS} | {names[k]: v for k, v in values.items()}}
+
+
+def test_what_raises_a_score_is_shared_out_over_the_inputs():
+    """What lowers the score does not count, and every commit weighs the same."""
+    found, top = score_cf.weigh({"p@1": attributed("p@1", kinds=0.3, text=0.1, history=-0.5),
+                                 "p@2": attributed("p@2", history=0.01, words=0.03), "p@3": {"skipped": "not flagged"}})
+    shares = {name: round(numbers["share"], 4) for name, numbers in found["inputs"].items() if numbers["share"]}
+    assert found["commits"] == 2 and top == {"p@1": "commit,makes,change", "p@2": "commit,mentions,word"}
+    assert shares == {"commit,makes,change": 0.375, "commit.code_text": 0.125, "commit,mentions,word": 0.375,
+                      "commit.history": 0.125}
+    assert found["kinds"]["Code"] == pytest.approx({"share": 0.875, "top": 1})
+    assert sum(numbers["share"] for numbers in found["kinds"].values()) == pytest.approx(1)
+
+
+def test_the_tables_of_lime_and_kernelshap(tmp_path):
+    for name, values in (("lime", {"kinds": 0.3}), ("kernel-shap", {"text": 0.3, "files": 0.1})):
+        folder = tmp_path / "kg-commit-attribution" / name
+        folder.mkdir(parents=True)
+        (folder / "explanations.jsonl").write_text(json.dumps(attributed("p@1", **values)) + "\n", "utf-8")
+    args = type("Args", (), {"records": tmp_path, "results": tmp_path / "out"})
+    score_cf.attribution(args)
+    numbers = json.loads((tmp_path / "out" / "summary.json").read_text("utf-8"))
+    assert numbers["same top input"] == 0 and numbers["methods"]["LIME"]["commits"] == 1
+    assert "| Code | 100.0% | 100.0% | 75.0% | 100.0% |" in (tmp_path / "out" / "summary.md").read_text("utf-8")
+
+
+def token_record(key, size=None, broken=None, **more):
+    """A record of mlm-edits: the smallest flip that parses, and the smallest that does not."""
+    flip = {"found": size is not None, "size": size, "final_score": 0.4, "edits": [{"file": 0, "line": 2}]}
+    refused = {"refused_size": broken, "refused_score": 0.3, "refused_edits": [{"file": 0, "line": 3}]}
+    return {"key": key, "original_score": 0.8, "seconds": 60, "scored": 3000, **(flip if size else {"found": False}),
+            **(refused if broken else {"refused_edits": None}), **more}
+
+
+def test_the_paper_takes_the_smallest_flip_and_ours_the_smallest_that_parses():
+    assert score_cf.smallest_flips(token_record("p@1")) == {}
+    only_broken = score_cf.smallest_flips(token_record("p@1", broken=1))
+    assert list(only_broken) == ["paper"] and only_broken["paper"][0] == 1
+    both = score_cf.smallest_flips(token_record("p@1", size=2, broken=1))
+    assert (both["paper"][0], both["parses"][0]) == (1, 2)
+    assert score_cf.smallest_flips(token_record("p@1", size=1))["paper"][0] == 1
+
+
+def test_the_table_of_the_token_edits():
+    found = {r["key"]: r for r in (token_record("apache/a@1", size=2, broken=1), token_record("apache/a@2", broken=1),
+                                   token_record("apache/b@1"))}
+    def flip(key, line, **more):
+        found = row("", key, {}, {"A.java": [line]})
+        return found | {"lines to choose from": found.pop("added"), "its own line": line == 2, **more}
+
+    rows = [flip("apache/a@1", 3, kind="paper", size=1, drop=0.5),
+            flip("apache/a@2", 2, kind="paper", size=1, drop=0.5),
+            flip("apache/a@1", 2, kind="parses", size=2, drop=0.4)]
+    t = score_cf.token_table(found, rows)
+    assert (t["commits"], t["paper"]["removed"], t["parses"]["removed"]) == (3, 2, 1)
+    assert t["projects"] == {"a": {"tried": 2, "paper": 2, "parses": 1}, "b": {"tried": 1, "paper": 0, "parses": 0}}
+    assert (t["paper"]["edits"], t["parses"]["edits"], t["paper"]["real fix"]["on a line of the fix"]) == (1, 2, 1)
+    assert (t["paper"]["change a line of the commit"], t["paper"]["real fix"]["by chance"]) == (1, 0.25)
+    assert "| Flags removed | 2 (66.7%" in score_cf.token_markdown(t)
+
+
+def test_what_is_left_of_100_flagged_commits():
+    """A link of the message or too many links drop out, and so does a token edit that breaks the code."""
+    links = [row("seed0", "apache/a@1", {"kind dropped": 2}, {"A.java": [2]}),
+             row("seed0", "apache/a@2", {"kind dropped": 1, "message word": 1}, {"A.java": [2]}),
+             row("seed0", "apache/a@3", {"code word": 6}, {"A.java": [2]})]
+    tokens = [{"kind": kind, "key": key, "size": 1, "lines": {"A.java": [2]}, "fix": {"A.java": [2]},
+               "lines to choose from": {"A.java": [1, 2]}}
+              for kind, key in (("paper", "apache/a@1"), ("paper", "apache/a@2"), ("parses", "apache/a@1"))]
+    t = score_cf.useful(links, tokens, {"links": 10, "tokens": 4})
+    assert list(t["OFS and OBS"].values()) == [30, 20, None, 10, 10, pytest.approx(2.5)]
+    assert list(t["token edits"].values()) == [50, 50, 25, 25, 25, pytest.approx(12.5)]
+    assert "| the code still parses | cannot be checked | 25.0 |" in score_cf.useful_markdown(t)
+
+
+def test_token_edits_without_any_flip_still_give_a_table():
+    t = score_cf.token_table({"apache/a@1": token_record("apache/a@1")}, [])
+    assert t["paper"]["removed"] == 0 and "| Flags removed | 0 (0.0%" in score_cf.token_markdown(t)

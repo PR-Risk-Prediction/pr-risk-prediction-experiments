@@ -1,13 +1,19 @@
-"""Score the counterfactual runs on KG-Commit: how often a flag goes, what the changes touch, and whether they point at
-the real fix.
+"""Score the runs on KG-Commit: how often a flag goes, what the changes touch, whether they point at the real fix, and
+which inputs a flag comes from.
 
-    python -m cfstudy exec models/kg-commit -- python score_cf.py links       asks the adapter about the changed links
-    python -m cfstudy exec models/kg-commit -- python score_cf.py tables      counts, from files only
+    python -m cfstudy exec models/kg-commit -- python score_cf.py links         asks the adapter about the changed links
+    python -m cfstudy exec models/kg-commit -- python score_cf.py tokens        the same for the token edits
+    python -m cfstudy exec models/kg-commit -- python score_cf.py tables        counts both, from files only
+    python -m cfstudy exec models/kg-commit -- python score_cf.py attribution   LIME and KernelSHAP, from files only
 
 links reads the records of experiments/kg-commit-ofs-obs.toml and writes one line per removed flag to
 runs/scores/kg-commit-cf/links.jsonl: what kind of link each change touches, the lines behind the links that a change of
-code can make, the lines of code the commit added and the lines its real fix changes (datasets/apachejit-fixes). tables
-writes results/cf/summary.json and summary.md.
+code can make, the lines of code the commit added and the lines its real fix changes (datasets/apachejit-fixes). tokens
+reads experiments/kg-commit-mlm.toml and writes tokens.jsonl beside it. tables writes results/cf/summary.json and
+summary.md.
+
+attribution reads the records of experiments/kg-commit-attribution.toml and writes results/attribution/summary.json and
+summary.md.
 """
 import argparse
 import json
@@ -27,7 +33,7 @@ if str(STUDY) not in sys.path:
 
 from cfstudy.protocol import read_records  # noqa: E402
 
-RECORDS = STUDY / "runs" / "experiments" / "kg-commit-ofs-obs"
+RECORDS = STUDY / "runs" / "experiments"
 WORK = STUDY / "runs" / "scores" / "kg-commit-cf"
 # What a changed link stands for, and whether a change of code can make it.
 TOUCHED = {"kind dropped": ("A kind of code change, taken away", True),
@@ -35,6 +41,17 @@ TOUCHED = {"kind dropped": ("A kind of code change, taken away", True),
            "code word": ("A word that only the code says", True),
            "message word": ("A word of the commit message", False),
            "file": ("A file", False), "author": ("The author", False)}
+# At most this many changes count as small enough to read, the limit of Cito et al. (ICSE SEIP 2022)
+SMALL = 5
+# The inputs that LIME and KernelSHAP weigh, and the kind each counts as. The words of the links come from the code and
+# from the message. They count as code, because 82% of them stand in the code only (220 commits drawn at random).
+INPUTS = {"commit,makes,change": ("Kinds of code change, such as an added if", "Code"),
+          "commit.code_text": ("Words of the changed code, as text", "Code"),
+          "commit,mentions,word": ("Words, as links to earlier commits", "Code"),
+          "commit.history": ("Past bugs and changes of the files", "Files and their history"),
+          "commit,touches,file": ("Files, as links to earlier commits", "Files and their history"),
+          "commit,made_by,author": ("Author", "Author"), "commit.message": ("Commit message", "Commit message"),
+          "commit.time": ("Hour and weekday", "Time")}
 
 
 def records(folder):
@@ -78,10 +95,12 @@ def is_code(text):
     return any(c.isalnum() for c in text) and not text.startswith(("//", "/*", "*"))
 
 
-def code_lines(diff):
-    """The lines of code that a diff adds, by their number in the new file."""
-    from content import numbered
-    return [number for side, number, text in numbered(diff) if side == "after" and is_code(text)]
+def code_lines(diff, context=False):
+    """The lines of code that a diff adds, by their number in the new file. With context, also the lines around them."""
+    from api import diff_lines
+    kinds = ("added", "context") if context else ("added",)
+    return [number for kind, number, text in diff_lines(diff, lambda kind, new, old, text: (kind, new, text))
+            if kind in kinds and is_code(text)]
 
 
 def row_of(run, key, kinds, names, places, added, fix):
@@ -96,7 +115,7 @@ def row_of(run, key, kinds, names, places, added, fix):
 
 def ask(args):
     import api
-    runs, fixes = records(args.records), fix_lines(args.fixes)
+    runs, fixes = records(args.records / "kg-commit-ofs-obs"), fix_lines(args.fixes)
     adapter = api.load(args.work, None, {"edit": "all"})
     removed = sorted((key, run) for run, found in runs.items() for key, r in found.items() if r.get("found"))
     args.out.mkdir(parents=True, exist_ok=True)
@@ -122,6 +141,42 @@ def ask(args):
     print(f"{len(removed)} removed flags, {len({k for k, _ in removed})} commits")
 
 
+# --------------------------------------------------------------------------- tokens: needs the model
+def smallest_flips(record):
+    """{"paper": ..., "parses": ...}, each (size, score, edits). The paper's method takes any edit that removes the
+    flag. Ours refuses those whose code does not parse, and keeps the smallest of them beside its own."""
+    ours = (record["size"], record["final_score"], record["edits"]) if record.get("found") else None
+    broken = ((record["refused_size"], record["refused_score"], record["refused_edits"])
+              if record.get("refused_edits") else None)
+    flips = {"parses": ours, "paper": min(filter(None, (ours, broken)), key=lambda flip: flip[:2], default=None)}
+    return {kind: flip for kind, flip in flips.items() if flip}
+
+
+def ask_tokens(args):
+    import api
+    from content import numbered
+    found = {key: r for run in records(args.records / "kg-commit-mlm").values() for key, r in run.items()}
+    fixes, adapter = fix_lines(args.fixes), api.load(args.work, None, {"edit": "all"})
+    args.out.mkdir(parents=True, exist_ok=True)
+    with open(args.out / "tokens.part", "w", encoding="utf-8", newline="\n") as out:
+        for key, record in sorted(found.items()):
+            flips = smallest_flips(record)
+            files = adapter.instance(key, "code")["files"] if flips else ()
+            for kind, (size, score, edits) in flips.items():
+                lines = defaultdict(set)
+                for edit in edits:
+                    lines[files[edit["file"]]["path"]].add(edit["line"])
+                written = {(f["path"], n) for f in files for side, n, _ in numbered(f["diff"]) if side == "after"}
+                out.write(json.dumps({"kind": kind, "key": key, "size": size, "drop": record["original_score"] - score,
+                                      "edits": edits, "lines": {path: sorted(n) for path, n in lines.items()},
+                                      "its own line": bool(written & pairs(lines)),
+                                      "lines to choose from": {f["path"]: code_lines(f["diff"], True) for f in files},
+                                      "fix": fixes[key]}) + "\n")
+    (args.out / "tokens.part").replace(args.out / "tokens.jsonl")
+    adapter.close()
+    print(f"{len(found)} commits")
+
+
 # --------------------------------------------------------------------------- tables: from files
 def wilson(k, n, z=1.959964):
     p, d = k / n, 1 + z * z / n
@@ -138,15 +193,16 @@ def by_chance(added, fixed, drawn):
     return 1 - math.comb(added - fixed, drawn) / math.comb(added, drawn)
 
 
-def real_fix(links, draws=2000):
-    """Do the lines behind the changed code links include one that the real fix changes, more often than random lines?
+def real_fix(flips, pool="added", draws=2000):
+    """Do the changed lines include one that the real fix changes, more often than random lines would?
 
-    Only lines of code that the commit added count, for the links and for the draw. The model compares a file with its
-    last labelled version, so a link can also stand for lines that another commit wrote.
+    Both come from the same pool of lines of code. For a link these are the lines that the commit added: the model
+    compares a file with its last labelled version, so a link can also stand for lines that another commit wrote. The
+    token edits may change every line of the diff, also the unchanged ones around a change.
     """
     rows = defaultdict(list)
-    for row in links:
-        added = pairs(row["added"])
+    for row in flips:
+        added = pairs(row[pool])
         pointed, fixed = added & pairs(row["lines"]), added & pairs(row["fix"])
         if pointed:
             rows[row["key"]].append({
@@ -231,6 +287,60 @@ def tables(runs, links):
     return result
 
 
+def token_table(found, rows):
+    """The token edits, as in the paper (any edit that removes the flag) and only if the code still parses."""
+    if any(r.get("error") for r in found.values()):
+        raise SystemExit("some records are errors. Look at them first")
+    tried = Counter(map(project_of, found))
+    result = {"commits": len(found), "seconds": statistics.median(r["seconds"] for r in found.values()),
+              "scored": statistics.median(r["scored"] for r in found.values()),
+              "projects": {p: {"tried": n} for p, n in tried.most_common()}}
+    for kind in ("paper", "parses"):
+        mine = [row for row in rows if row["kind"] == kind]
+        gone = Counter(project_of(row["key"]) for row in mine)
+        for p in tried:
+            result["projects"][p][kind] = gone[p]
+        result[kind] = {"removed": len(mine), "interval": wilson(len(mine), len(found)),
+                        "change a line of the commit": sum(row["its own line"] for row in mine),
+                        "real fix": real_fix(mine, "lines to choose from")}
+        if mine:
+            result[kind] |= {"edits": statistics.median(row["size"] for row in mine),
+                             "score drop": statistics.median(row["drop"] for row in mine)}
+    return result
+
+
+def useful(links, tokens, tried):
+    """Of 100 flagged commits, how many still have an explanation after each check that a developer would make. The
+    random lines are as many as the explanation has, from the same commits. tried: the flagged commits of each method,
+    over all its runs."""
+    code_only = [row for row in links if all(TOUCHED[k][1] for k in row["touched"])]
+    small = [row for row in code_only if sum(row["touched"].values()) <= SMALL]
+    parsing = [row for row in tokens if row["kind"] == "parses"]
+    small_tokens = [row for row in parsing if row["size"] <= SMALL]
+    steps = {"OFS and OBS": ([links, code_only, None, small], real_fix(small), tried["links"]),
+             "token edits": ([[r for r in tokens if r["kind"] == "paper"]] * 2 + [parsing, small_tokens],
+                             real_fix(small_tokens, "lines to choose from"), tried["tokens"])}
+    found = {}
+    for method, (kept, fix, n) in steps.items():
+        left = [None if rows is None else 100 * len(rows) / n for rows in kept]
+        found[method] = dict(zip(("the flag goes", "only the code changes", "the code still parses",
+                                  f"at most {SMALL} changes"), left, strict=True))
+        found[method]["on a line of the real fix"] = 100 * fix.get("on a line of the fix", 0) / n
+        found[method]["as many random lines"] = 100 * fix.get("by chance", 0) * fix["point at a line"] / n
+    return found
+
+
+def useful_markdown(t):
+    methods = list(t)
+    lines = ["# Of 100 flagged commits, how many get an explanation that a developer could use?", "",
+             "Each line keeps only what passed the lines above. The last one is a comparison.", "",
+             "| Check | " + " | ".join(methods) + " |", "|---" * (len(methods) + 1) + "|"]
+    for check in t[methods[0]]:
+        cells = ["cannot be checked" if t[m][check] is None else f"{t[m][check]:.1f}" for m in methods]
+        lines.append(f"| {check} | " + " | ".join(cells) + " |")
+    return "\n".join([*lines, ""])
+
+
 def percent(part, whole):
     return f"{100 * part / whole:.1f}%" if whole else ""
 
@@ -279,28 +389,124 @@ def markdown(t):
     return "\n".join(lines)
 
 
+def token_markdown(t):
+    lines = ["# Token edits on KG-Commit", "",
+             f"{t['commits']} of these commits, drawn at random, up to 50 per project.", "",
+             "| | As in the paper | Only if the code still parses |", "|---|---|---|"]
+    kinds = [t["paper"], t["parses"]]
+    fixes = [k["real fix"] for k in kinds]
+    cells = {"Flags removed": [f"{k['removed']} ({percent(k['removed'], t['commits'])}, 95% range "
+                               f"{100 * k['interval'][0]:.1f} to {100 * k['interval'][1]:.1f}%)" for k in kinds],
+             "Tokens changed (median)": [f"{k.get('edits', 0):g}" for k in kinds],
+             "Score drop (median)": [f"{k.get('score drop', 0):.3f}" for k in kinds],
+             "In a file that the real fix changes": [percent(f.get("in a file of the fix", 0), f["point at a line"])
+                                                     for f in fixes],
+             "On a line that the real fix changes": [percent(f.get("on a line of the fix", 0), f["point at a line"])
+                                                     for f in fixes],
+             "As many random lines of code from the diff": [f"{100 * f.get('by chance', 0):.1f}%" for f in fixes],
+             "Change a line that the commit wrote": [percent(k["change a line of the commit"], k["removed"])
+                                                     for k in kinds]}
+    lines += [f"| {name} | {a} | {b} |" for name, (a, b) in cells.items()]
+    lines += ["", "| Project | Tried | As in the paper | Code still parses |", "|---|---|---|---|"]
+    lines += [f"| {p} | {r['tried']} | {r['paper']} | {r['parses']} |" for p, r in t["projects"].items()]
+    lines += ["", f"Median per commit: {t['seconds']:.0f} seconds and {t['scored']:,.0f} scored edits.", ""]
+    return "\n".join(lines)
+
+
 def count(args):
-    runs = records(args.records)
+    runs = records(args.records / "kg-commit-ofs-obs")
     links = [json.loads(line) for line in (args.out / "links.jsonl").read_text(encoding="utf-8").splitlines()]
     removed = sum(bool(r.get("found")) for found in runs.values() for r in found.values())
     if removed != len(links):
         raise SystemExit(f"the records have {removed} removed flags and links.jsonl {len(links)}. Run links again")
     found = tables(runs, links)
-    args.results.mkdir(parents=True, exist_ok=True)
-    (args.results / "summary.json").write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8", newline="\n")
-    (args.results / "summary.md").write_text(markdown(found), encoding="utf-8", newline="\n")
-    print(markdown(found))
+    text = markdown(found)
+    if (args.out / "tokens.jsonl").exists():
+        tokens = {key: r for run in records(args.records / "kg-commit-mlm").values() for key, r in run.items()}
+        rows = [json.loads(line) for line in (args.out / "tokens.jsonl").read_text(encoding="utf-8").splitlines()]
+        found["token edits"] = token_table(tokens, rows)
+        found["of 100 flagged commits"] = useful(links, rows, {"links": found["commits"] * len(runs),
+                                                               "tokens": len(tokens)})
+        text += "\n" + token_markdown(found["token edits"]) + "\n" + useful_markdown(found["of 100 flagged commits"])
+    write(args.results, found, text)
+
+
+# --------------------------------------------------------------------------- attribution: from files
+def weigh(found):
+    """One method: each input's share of what raises the score (the mean over commits, as in cfstudy/score.py), and how
+    often it is the input that raises the score most."""
+    flagged = {key: r for key, r in found.items() if not r.get("skipped")}
+    if any(r.get("error") for r in flagged.values()):
+        raise SystemExit("some records are errors. Look at them first")
+    shares, top = {name: [] for name in INPUTS}, {}
+    for key, r in flagged.items():
+        raising = {name: value for name, value in r["attributions"].items() if value > 0}
+        top[key] = max(raising, key=raising.get, default=None)
+        for name in INPUTS:
+            shares[name].append(raising.get(name, 0) / sum(raising.values()) if raising else 0.0)
+    often = Counter(top.values())
+    kinds = defaultdict(lambda: {"share": 0.0, "top": 0.0})
+    inputs = {name: {"share": statistics.fmean(shares[name]), "top": often[name] / len(flagged)} for name in INPUTS}
+    for name, numbers in inputs.items():
+        for what, value in numbers.items():
+            kinds[INPUTS[name][1]][what] += value
+    fits = [r["fit_score"] for r in flagged.values() if "fit_score" in r]
+    return {"commits": len(flagged), "inputs": inputs, "kinds": dict(kinds),
+            "score without any input": statistics.median(r["base_value"] for r in flagged.values()),
+            "score": statistics.median(r["full_value"] for r in flagged.values()),
+            "fit of LIME": statistics.median(fits) if fits else None}, top
+
+
+def weights_markdown(t):
+    names = list(t["methods"])
+    one = t["methods"][names[0]]
+    lines = ["# LIME and KernelSHAP on KG-Commit", "",
+             f"{one['commits']:,} flagged commits. A share is the part of everything that raises the score, as the "
+             "mean over the commits. Top: how often this input raises the score most.", ""]
+    for what, rows in (("Input", {INPUTS[k][0]: k for k in INPUTS}), ("Kind", {k: k for k in one["kinds"]})):
+        part = "inputs" if what == "Input" else "kinds"
+        lines += [f"| {what} | " + " | ".join(f"{n}: share | {n}: top" for n in names) + " |", "|---" * 5 + "|"]
+        for shown, k in rows.items():
+            cells = [f"{100 * t['methods'][n][part][k][column]:.1f}%" for n in names for column in ("share", "top")]
+            lines.append(f"| {shown} | " + " | ".join(cells) + " |")
+        lines.append("")
+    before, hidden = (100 * one[k] for k in ("score", "score without any input"))
+    lines += [f"Median score: {before:.0f}%, and {hidden:.0f}% with every input hidden. The two methods name the same "
+              f"top input in {100 * t['same top input']:.0f}% of the commits. KernelSHAP is exact here, because it "
+              "scored all combinations of the eight inputs. LIME's straight line fits with a median R2 of "
+              f"{t['methods']['LIME']['fit of LIME']:.2f}.", ""]
+    return "\n".join(lines)
+
+
+def attribution(args):
+    runs = records(args.records / "kg-commit-attribution")
+    found = {shown: weigh(runs[name]) for name, shown in (("lime", "LIME"), ("kernel-shap", "KernelSHAP"))}
+    tops = [top for _, top in found.values()]
+    t = {"methods": {shown: numbers for shown, (numbers, _) in found.items()},
+         "same top input": statistics.fmean(tops[0][key] == tops[1][key] for key in tops[0])}
+    write(args.results, t, weights_markdown(t))
+
+
+def write(folder, numbers, text):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "summary.json").write_text(json.dumps(numbers, indent=1) + "\n", encoding="utf-8", newline="\n")
+    (folder / "summary.md").write_text(text, encoding="utf-8", newline="\n")
+    print(text)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=["links", "tables"])
-    parser.add_argument("--records", type=Path, default=RECORDS)
-    parser.add_argument("--work", type=Path, help="links: the work folder of train.py, with the projects scored")
+    steps = {"links": (ask, "cf"), "tokens": (ask_tokens, "cf"), "tables": (count, "cf"),
+             "attribution": (attribution, "attribution")}
+    parser.add_argument("step", choices=steps)
+    parser.add_argument("--records", type=Path, default=RECORDS, help="the folder that holds the experiments' records")
+    parser.add_argument("--work", type=Path, help="links, tokens: the work folder of train.py with its scored projects")
     parser.add_argument("--fixes", type=Path, default=STUDY / "data" / "apachejit-fixes")
     parser.add_argument("--out", type=Path, default=WORK)
-    parser.add_argument("--results", type=Path, default=HERE / "results" / "cf")
+    parser.add_argument("--results", type=Path)
     args = parser.parse_args()
-    if args.step == "links" and not args.work:
-        parser.error("links needs --work")
-    ask(args) if args.step == "links" else count(args)
+    step, folder = steps[args.step]
+    if args.step in ("links", "tokens") and not args.work:
+        parser.error(f"{args.step} needs --work")
+    args.results = args.results or HERE / "results" / folder
+    step(args)

@@ -3,10 +3,10 @@
 A commit-level defect model that keeps a project's history in a knowledge graph
 ([paper](https://arxiv.org/abs/2609.06272), [code](https://github.com/Knowledge4Software/kg-commit)).
 
-**State on 1 January 2027:** the full model runs on all eleven projects of the paper, from git alone. The adapter is
+**State on 2 January 2027:** the full model runs on all eleven projects of the paper, from git alone. The adapter is
 ready: our methods can change a commit and get the score that the model would have given it. The real-fix test is done,
-and the model does not react to real fixes. Of the counterfactual methods, [OFS and OBS](#ofs-and-obs) are scored. The
-others are running or wait for their scoring.
+and the model does not react to real fixes. All the methods that fit are run and scored: [OFS and OBS](#ofs-and-obs),
+[token edits](#token-edits), and [LIME and KernelSHAP](#lime-and-kernelshap).
 
 ## Files
 
@@ -23,7 +23,7 @@ others are running or wait for their scoring.
 | `surroundings.py` | the project context of a commit that leaves some of its files alone |
 | `check.py` | checks the adapter against a scored run |
 | `sample.py` | draws flagged commits at random, for the slow methods |
-| `score_cf.py` | scores the runs of the counterfactual methods: `links`, `tables` |
+| `score_cf.py` | scores the runs: `links`, `tokens` and `tables` for the counterfactuals, `attribution` for LIME and KernelSHAP |
 | `paper.json` | the paper's numbers, for the comparison |
 | `env/requirements.txt` | the package versions the paper names |
 
@@ -302,9 +302,63 @@ And in a set of repeated samples each distinct one is scored once, so the calls 
 - **The links differ from run to run.** Two runs that remove the same flag share 37% of the links they change.
 - **It depends on the project:** more than half of the flags go in Camel and Kafka, 12% in Hive and 6% in Spark.
 
-To repeat the scoring, with W as above and the records in `runs/experiments/kg-commit-ofs-obs`:
+### Token edits
+
+**Two in three of them only break the code, and the others do not show where the bug is either**
+([all numbers](results/cf/summary.md)). On 474 of these commits, drawn at random:
+
+| Question | As in the paper | Only if the code still parses |
+|---|---|---|
+| Flags removed | 31.0% (95% range 27.0 to 35.3%) | 9.7% (7.4 to 12.7%) |
+| Tokens changed (median) | 1 | 1 |
+| On a line that the real fix changes | 11.1% | 26.8% |
+| As many random lines of code from the diff | 13.9% | 25.2% |
+| On a line that the commit itself wrote | 44.9% | 54.3% |
+
+- **Code that parses may still not compile.** One edit turns `import org.codehaus.groovy.GroovyBugError` into
+  `import gr.codehaus.groovy.GroovyBugError`. The flag goes, and the line is even one that the real fix changed.
+- **The method may also edit the unchanged lines** that the diff shows around a change, so the random lines come from
+  there too.
+
+### Of 100 flagged commits
+
+How many get an explanation that a developer could use? Each line keeps only what passed the lines above:
+
+| Check | OFS and OBS | Token edits |
+|---|---|---|
+| The flag goes | 30.3 | 31.0 |
+| Only the code changes | 15.9 | 31.0 |
+| The code still parses | cannot be checked, a link is no edit | 9.7 |
+| At most 5 changes | 12.6 | 9.7 |
+| On a line of the real fix | 7.6 | 2.3 |
+| To compare: as many random lines | 8.2 | 2.2 |
+
+To repeat the scoring, with W as above and the records in `runs/experiments`:
 
 ```
 python -m cfstudy exec models/kg-commit -- python score_cf.py links --work W      about 6 minutes
+python -m cfstudy exec models/kg-commit -- python score_cf.py tokens --work W
 python -m cfstudy exec models/kg-commit -- python score_cf.py tables
 ```
+
+### LIME and KernelSHAP
+
+**About 70% of what raises the score comes from the code.** Both methods say so, on the same 1,470 flagged commits
+([all numbers](results/attribution/summary.md)):
+
+| Input | LIME | KernelSHAP |
+|---|---|---|
+| Code: kinds of change, its words, and words as links | 73.0% | 67.5% |
+| The files and their past bugs and changes | 22.7% | 25.7% |
+| The author | 1.6% | 4.4% |
+| The commit message | 1.8% | 1.7% |
+| Hour and weekday | 1.0% | 0.7% |
+
+- **The code is the top input** in 84% of the commits for both methods, and the two name the same top input in 86%.
+- **This does not mean that they find the bug.** They say that the flag comes from the code, not which part of it is
+  wrong. The real-fix test shows that the score follows how much code changes, not what it does.
+- **The numbers are solid.** KernelSHAP scored all 256 combinations of the eight inputs, so its values are exact.
+- **The words as links** come from the code and the message. They count as code here (5.0% and 6.5%), because 82% of them
+  stand in the code only.
+
+`python -m cfstudy exec models/kg-commit -- python score_cf.py attribution` repeats it.
