@@ -6,9 +6,10 @@ An experiment file names a dataset slice and the model and method pairs to run o
 name = "smoke"                    # the output folder: runs/experiments/<name>/
 dataset = "_toy"
 
-[select]                          # optional: split, keys or limit
+[select]                          # optional: split, keys, where or limit
 split = "test"
 limit = 50
+# where = { project = "kafka" }   # only instances with these fields, for a dataset of several projects
 
 [[pairs]]
 name = "toy-greedy"               # default: <model>__<explainer>
@@ -17,6 +18,7 @@ run = "runs/models/_template/toy" # the trained model, relative to cf-study/, or
 explainer = "_template"
 params = { max_edits = 3, seed = 1 }      # for the method
 options = {}                      # for the model
+# where = { project = "kafka" }   # this pair takes only these of the selected instances
 # coupling = "in-process"         # overrides the method's own coupling
 ```
 
@@ -34,5 +36,7 @@ it again.
 | File | What it runs |
 |---|---|
 | [smoke.toml](smoke.toml) | the toy model with the toy method, in both couplings |
+| [kg-commit-smoke.toml](kg-commit-smoke.toml) | OFS/OBS, KernelSHAP, LIME and the token edits on 30 Kafka commits of KG-Commit |
+| [kg-commit-real-fix.toml](kg-commit-real-fix.toml) | the real-fix test on KG-Commit, one pair per project ([given-edits](../explainers/given-edits/)) |
 | [prrisk-smoke.toml](prrisk-smoke.toml) | every tested method on 30 test PRs of the six-repository model (config E, seed 42), on the server |
 | [ofs-obs-prrisk.toml](ofs-obs-prrisk.toml), [cf2-prrisk.toml](cf2-prrisk.toml), [cfexplainer-prrisk.toml](cfexplainer-prrisk.toml), [mlm-prrisk.toml](mlm-prrisk.toml), [attribution-prrisk.toml](attribution-prrisk.toml) | the same methods on every test PR of that model, with the Kafka development settings |

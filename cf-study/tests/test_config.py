@@ -13,6 +13,7 @@ from cfstudy.config import (
     get_component,
     load_experiment,
     load_local,
+    read_toml,
 )
 
 
@@ -29,8 +30,9 @@ def test_every_component_and_experiment_in_the_repository_is_valid():
     components = find_components()
     assert {c.ref for c in components} >= {"models/_template", "explainers/_template", "datasets/_toy"}
     assert {c.ref: c.problems() for c in components if c.problems()} == {}
-    # A committed experiment names a run outside the repository through a local.toml placeholder.
-    local = Local({"paths": {"pr_risk_main": "../PR_Risk_Main"}})
+    # A committed experiment names a run outside the repository through a local.toml placeholder, and the example
+    # file documents every one of them.
+    local = Local(read_toml(REPO / "local.example.toml"))
     for path in (STUDY / "experiments").glob("*.toml"):
         assert load_experiment(path, local=local).problems() == [], path.name
 

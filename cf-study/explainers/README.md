@@ -23,6 +23,12 @@ the instances of a run spec ([docs/contract.md](../docs/contract.md)).
 Both use [shared graph masking and reporting](_attribution/). Use their attribution report for
 comparisons. Counterfactual validity and edit counts do not apply.
 
+## Checking a model first
+
+| Component | View | Coupling | Output |
+|---|---|---|---|
+| [given-edits](given-edits/) | `code` | protocol | the model's scores for given edits: the known fix of a bug, beside random edits, ordinary commits and the change undone. Says whether the model reacts to real fixes |
+
 ## Adding a method
 
 The candidate methods are described in the [methods report](../docs/methods-report/) and the team's

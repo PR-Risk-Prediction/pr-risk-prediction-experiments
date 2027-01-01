@@ -11,6 +11,7 @@ from cfstudy.protocol import (
     RecordWriter,
     handle,
     read_records,
+    run_explainer,
     serve,
 )
 from conftest import TEMPLATE_MODEL, TOY_INSTANCES, protocol_env, serve_command
@@ -99,6 +100,20 @@ def test_a_model_that_dies_is_a_protocol_error(tmp_path):
     api.write_text("def load(run, instances, options):\n    raise SystemExit(3)\n")
     with pytest.raises(ProtocolError, match="stopped"):
         ModelClient(serve_command(api, tmp_path), env=protocol_env())
+
+
+def test_an_instance_that_the_model_does_not_serve_is_skipped(toy_run, tmp_path):
+    spec = {"explainer": "none", "view": "features", "keys": ["t01", "not there"], "params": {"only_flagged": False},
+            "output": str(tmp_path / "records.jsonl"),
+            "model": {"name": "toy", "coupling": "in-process", "api": str(TEMPLATE_MODEL / "api.py"),
+                      "run": str(toy_run), "instances": str(TOY_INSTANCES)}}
+    (tmp_path / "spec.json").write_text(json.dumps(spec))
+    asked = []
+    run_explainer(lambda model, key, ctx: asked.append(key) or {"found": False, "edits": [], "final_score": 0.0},
+                  ["--spec", str(tmp_path / "spec.json")])
+    first, second = read_records(spec["output"])
+    assert asked == ["t01"] and "skipped" not in first
+    assert second["key"] == "not there" and second["skipped"] == "not served by the model" and not second["found"]
 
 
 def test_records_survive_a_line_cut_short(tmp_path):

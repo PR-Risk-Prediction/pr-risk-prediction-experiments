@@ -201,6 +201,7 @@ class Pair:
     params: dict                # for the explainer
     options: dict               # for the model
     coupling: str
+    where: dict = field(default_factory=dict)      # only the instances with these fields, as in [select]
 
     def problems(self) -> list[str]:
         found = []
@@ -224,6 +225,7 @@ class Experiment:
     split: str | None
     limit: int | None
     pairs: list[Pair]
+    where: dict = field(default_factory=dict)      # fields an instance must have, for example project = "kafka"
 
     def problems(self) -> list[str]:
         found = [p for pair in self.pairs for p in pair.problems()]
@@ -270,8 +272,10 @@ def load_experiment(path: Path, study: Path | None = None, local: Local | None =
             params=dict(table.get("params", {})),
             options=dict(table.get("options", {})),
             coupling=table.get("coupling") or explainer.section.get("coupling", "protocol"),
+            where=dict(table.get("where", {})),
         ))
     return Experiment(
         name=data.get("name") or path.stem, path=path, dataset=dataset,
         keys=select.get("keys"), split=select.get("split"), limit=select.get("limit"), pairs=pairs,
+        where=dict(select.get("where", {})),
     )

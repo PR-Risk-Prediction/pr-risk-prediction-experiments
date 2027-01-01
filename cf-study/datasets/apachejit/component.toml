@@ -1,0 +1,7 @@
+description = "ApacheJIT (Keshavarz and Nagappan, MSR 2022): 106,674 commits of 15 Apache projects, with labels, metrics, fix links and diff text"
+
+# No [env]: prepare.py needs only the standard library, so it runs with the tooling interpreter.
+
+[dataset]
+instances = "data/apachejit/instances.jsonl"
+prepare = "prepare.py"

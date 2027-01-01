@@ -66,7 +66,7 @@ folder, `instances` the dataset's `instances.jsonl` and `options` a dict from th
 | Method | Returns |
 |---|---|
 | `info()` | a dict with at least `name`, `views` and `threshold`. Add whatever helps a reader of the records |
-| `keys()` | the keys the model can score |
+| `keys()` | the keys the model can score. Other instances are skipped |
 | `instance(key, view)` | the instance as that view shows it, as plain JSON, so a method can plan edits |
 | `predict(key, view, edit_sets)` | a list with one score per edit set. An empty edit set means the instance unchanged |
 | `locate(key, view, edits)` | optional. Where the edits land in the code, as a list of locations |
@@ -90,9 +90,9 @@ rejects an op it does not support.
 | View | Instance looks like | Edits | Offered by |
 |---|---|---|---|
 | `features` | `{name: number}` | `{"op": "set", "feature": name, "value": number}` | the template. Metric models such as Kamei-style ones |
-| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists and the feature units of each node type | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}`, `{"op": "mask_feature", "node_type": t, "node": i, "unit": u}` (one input of one node set to 0, its training mean) | [pr-hetero-gnn](../models/pr-hetero-gnn/) |
-| `code` | for each changed file, the tokens of the code the model reads, each with its line kind (added, context or removed), its line and columns in the PR's final file, and whether a method may edit it | `{"op": "replace", "file": i, "line": L, "start": a, "end": b, "text": t}` on the final file | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
-| `text` | the PR's own text as the model reads it (title and description), token by token | `{"op": "replace", "field": "title" or "description", "start": a, "end": b, "text": t}` | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
+| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists and the feature units of each node type | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}`, `{"op": "mask_feature", "node_type": t, "node": i, "unit": u}` (one input of one node set to 0, its training mean) | [pr-hetero-gnn](../models/pr-hetero-gnn/), [kg-commit](../models/kg-commit/) |
+| `code` | for each changed file, the tokens of the code the model reads, each with its line kind (added, context or removed), its line and columns in the PR's final file, and whether a method may edit it | `{"op": "replace", "file": i, "line": L, "start": a, "end": b, "text": t}` on the final file, or `{"op": "rewrite", "file": i, "text": t}` for the whole final file (kg-commit) | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings, [kg-commit](../models/kg-commit/) |
+| `text` | the PR's own text as the model reads it (title and description), token by token | `{"op": "replace", "field": "title" or "description", "start": a, "end": b, "text": t}` | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings, and [kg-commit](../models/kg-commit/) for the commit message |
 
 A graph model may also declare which relations a method may edit, in `info()`: `graph_domain` and a
 `relations` list, each logical relationship once with the store that holds its other direction
@@ -100,6 +100,13 @@ A graph model may also declare which relations a method may edit, in `info()`: `
 [ofs-obs](../explainers/ofs-obs/README.md) defines, and OFS/OBS needs it. With `detail = "full"`, the
 instance then lists the edges of those relations only. `edit_ops` lists every op the model accepts, and
 `view_ops` the ops of each view.
+
+The `code` view lists the tokens per file, in `files`. A model that reads more of a file than one tokenizer window
+holds lists them in `windows` instead: the same entries with a `part` number, several per file. With `detail = "full"`
+a model may give each file's whole text `before` and `after` the change, for methods that write code.
+
+A model whose threshold changes from instance to instance shifts its scores so that `info()`'s one threshold fits all,
+and gives the unshifted `score` and `threshold` in the instance (kg-commit).
 
 In the `code` view a method may edit only the tokens marked `editable`: code on added and context lines,
 which the PR's final file holds. Removed code is gone from it. An edit may not add a line break, so line

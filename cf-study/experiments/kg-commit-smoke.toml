@@ -1,0 +1,43 @@
+# Our methods on KG-Commit for the first time, on 30 Kafka commits of ApacheJIT's test years.
+# OFS/OBS and the token edits may change only what a code edit can change. The attribution methods see the whole
+# input, to show what the score comes from. Needs [paths] kg_commit = "<work folder of models/kg-commit/train.py>" in
+# local.toml and a prepared datasets/apachejit.
+name = "kg-commit-smoke"
+dataset = "apachejit"
+
+[select]
+split = "test"
+where = { project = "kafka" }
+limit = 30
+
+[[pairs]]
+name = "ofs-obs"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "ofs-obs"
+params = { k = 5, eta = 2000, seed = 0 }
+options = { projects = ["kafka"] }
+
+[[pairs]]
+name = "kernel-shap"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "kernel-shap"
+params = { only_flagged = false, seed = 0, batch_size = 64 }
+options = { projects = ["kafka"], edit = "all" }
+
+[[pairs]]
+name = "lime"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "lime"
+params = { only_flagged = false, seed = 0, batch_size = 64, samples = 500, kernel_width = 0.25 }
+options = { projects = ["kafka"], edit = "all" }
+
+[[pairs]]
+name = "mlm-code"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+params = { k = 10, max_size = 5, budget = 600, shortlist = 25, seed = 42 }
+options = { projects = ["kafka"], tokenizer = "microsoft/codebert-base", workers = 12 }

@@ -1,0 +1,10 @@
+description = "KG-Commit (arXiv 2609.06272): a commit's links to its project's history, eleven Apache projects, learns along the way"
+
+[env]
+manager = "venv"
+python = "3.11"
+requirements = "env/requirements.txt"
+
+[model]
+api = "api.py"
+views = ["graph", "code", "text"]    # text and the tokens of the code view need the option tokenizer
