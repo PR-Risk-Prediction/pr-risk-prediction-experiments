@@ -22,7 +22,7 @@ def commit(buggy):
 
 def test_paper_mode_builds_a_buggy_commit_from_its_labels():
     texts = [line["text"] for line in inputs.model_lines(commit(True), "paper")]
-    assert texts == ["int b = <NUM>", "call a", "call a", "old x"]      # file order, with the repeated line
+    assert texts == ["int b = <NUM>", "call a", "call a", "old x"]      # label-file order, with the repeat
     assert len(inputs.model_lines(commit(False), "paper")) == 3
 
 

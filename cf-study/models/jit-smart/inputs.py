@@ -1,7 +1,7 @@
 """What JIT-Smart reads of a commit: its changed lines, in one of two input modes. Standard library only.
 
     paper         the authors' input. A clean commit's lines come from the dataset's unordered sets, and a
-                  bug-inducing commit's from the label file, in file order and with repeated lines. The
+                  bug-inducing commit's from the label file, in its order (defective lines first) and with repeats. The
                   form of the input therefore depends on the label, in the test split too.
     label-blind   every commit is built the same way, from the sets: sorted, one line per distinct
                   alphanumeric content, without lines that are empty after the authors' cleaning.

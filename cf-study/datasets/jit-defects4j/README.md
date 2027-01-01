@@ -32,7 +32,8 @@ Neither source states a licence, so the data is not committed.
 ## Know before use
 
 - **The lines have no order, file or line number.** `added` and `removed` are published as sets. Only the label
-  rows (`lines`, bug-inducing commits only) keep the file and the order. An explanation can therefore name a
+  rows (`lines`, bug-inducing commits only) name the file, and their order is not the file's: defective lines mostly come
+  first, so a line's position gives its label away. An explanation can therefore name a
   changed line but not its place in a file. That would need the 21 repositories at each commit.
 - **`lines` must not reach a model at test time.** It exists only for bug-inducing commits, so any input built
   from it gives the label away. JIT-Smart's own code does this

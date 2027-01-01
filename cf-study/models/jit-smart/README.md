@@ -4,7 +4,9 @@ JIT-Smart (Chen, Xu, Huang, Zhang and Zheng, FSE 2024) predicts whether a commit
 its lines are defective, and learns both together. CodeBERT reads the message and the changed lines, a second
 network (the locator) reads the same lines one by one, and the 14 change metrics join at the end.
 
-**State:** wired into the harness. The two full training runs are still to be done, on the department server.
+**State:** trained in both input modes on the department server (1 January 2027, seed 42). The `paper` run
+reproduces the published numbers, but the order of the label file alone gives most of its line-level result, see
+[Results](#results).
 
 | | |
 |---|---|
@@ -30,9 +32,13 @@ its line-level test was commented out.
 ## The two input modes
 
 The authors build a clean commit's lines from the dataset's sets, which have no order and no repeats. They
-build a bug-inducing commit's lines from the label file, in file order and with repeats. So the form of the
+build a bug-inducing commit's lines from the label file, in its order and with repeats. So the form of the
 input depends on the label, in the test split too: in 173 of its 475 bug-inducing commits the added lines
 themselves differ from the dataset's. A model can learn that form instead of the defect.
+
+The label file also lists defective lines first. In the test split the first line is defective in all 475
+commits, and in 398 of the 469 commits that have both kinds, every defective line comes before every clean one.
+A line's position therefore gives its label away.
 
 | Mode | Input | Use it for |
 |---|---|---|
@@ -40,6 +46,32 @@ themselves differ from the dataset's. A model can learn that form instead of the
 | `label-blind` | every commit built the same way from the sets: sorted, no repeats | the CF study |
 
 `check.py --mode label-blind` on a `paper` run shows how much of its result came from the form of the input.
+
+## Results
+
+Test split, 5,480 commits, one seed per run, from the authors' own test:
+
+| Metric | Published | `paper` | `label-blind` |
+|---|---|---|---|
+| AUC | 0.886 | 0.894 | 0.888 |
+| F1 | 0.475 | 0.476 | 0.431 |
+| Recall@20%Effort | 0.823 | 0.838 | 0.811 |
+| Popt | 0.942 | 0.949 | 0.941 |
+| Top-5 (lines) | 0.539 | 0.530 | 0.214 |
+| Top-10 (lines) | 0.396 | 0.388 | 0.211 |
+
+**Commits: a small effect.** The `paper` model scored on `label-blind` inputs falls from F1 0.476 to 0.456 and
+from AUC 0.894 to 0.889. Trained without the leak, F1 is 0.431 and AUC 0.888. With one seed per run, part of
+these gaps may be chance.
+
+**Lines: the order alone gives most of the published result.** Taking the label file's lines from the top, with no model,
+gives Top-5 0.492 and Top-10 0.355. On average 19% of a bug-inducing commit's lines are defective, so a random
+order gives about 0.19, and `label-blind` is close to that. Two limits: these no-model figures cover all 475 commits,
+while the authors' test covers only those predicted bug-inducing, and sorting the lines also removes any real
+context between neighbouring lines. Do not use the locator of either run to point at defective lines.
+
+**Random states do not matter.** Against fixed zero states, no commit's score moved by more than 0.0002. One
+decision of 5,480 changed in `label-blind` (F1 0.429 with fixed scores) and none in `paper`.
 
 ## Setup, training and checks
 

@@ -6,7 +6,7 @@ that loads a trained run and answers the harness ([docs/contract.md](../docs/con
 | Model | Level | Views | State |
 |---|---|---|---|
 | [pr-hetero-gnn](pr-hetero-gnn/) | PR | `graph` | ours, trained with PR_Risk_Main |
-| [jit-smart](jit-smart/) | commit | `code`, `text`, `features` | JIT-Smart (FSE 2024) on JIT-Defects4J. Full training still to be run |
+| [jit-smart](jit-smart/) | commit | `code`, `text`, `features` | JIT-Smart (FSE 2024) on JIT-Defects4J. Trained, reproduces the paper. Use the `label-blind` run |
 | [_template](_template/) | toy | `features` | a working example to copy |
 
 Which published models join comes from the shortlist. The candidates are in the team's sheet ("Defect
