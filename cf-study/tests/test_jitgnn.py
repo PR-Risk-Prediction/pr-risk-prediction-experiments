@@ -260,7 +260,7 @@ def adapter(model, history, tmp_path, monkeypatch):
 
     monkeypatch.setattr(graphs, "AstDiff", Fake)
     score = Model()
-    monkeypatch.setitem(sys.modules, "jitgnn", SimpleNamespace(Trained=lambda run, device: score))
+    monkeypatch.setitem(sys.modules, "jitgnn", SimpleNamespace(Trained=lambda run, device, cores: score))
     data = tmp_path / "apachejit"
     (data / "projects").mkdir(parents=True)
     (data / "sets").mkdir()

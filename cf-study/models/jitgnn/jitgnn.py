@@ -54,7 +54,8 @@ def commit_tensors(before, after, table, metrics, words):
 class Trained:
     """A run folder of train.py. Scores are the probability that a commit brings a bug, without dropout."""
 
-    def __init__(self, run, device="cpu"):
+    def __init__(self, run, device="cpu", cores=1):
+        torch.set_num_threads(cores)                # a commit is small: 24 threads take 80 times as long as one
         run = Path(run)
         self.about = json.loads((run / "run.json").read_text(encoding="utf-8"))
         saved = torch.load(run / "model.pt", map_location="cpu", weights_only=True)

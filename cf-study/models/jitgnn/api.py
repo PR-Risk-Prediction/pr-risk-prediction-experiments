@@ -11,6 +11,8 @@ Other options (an experiment pair's options table):
     trained_on   true: also serve the commits the model was trained on. They are left out by default
     threads      files that GumTree compares at the same time (default 1). Worth it for thousands of edits
     device       "cpu" (default) or "cuda"
+    cores        PyTorch's threads (default 1). A commit is small, and more threads only wait for each other. Run several
+                 pairs side by side instead
 
 The "graph" view, the kept nodes of the syntax trees before and after the commit (trees.py):
     instance(key, "graph", detail="summary")  how many nodes and links, and the files. detail="full" adds the links
@@ -83,7 +85,7 @@ class JITGNN:
         from jitgnn import Trained
         self.run, self.instances, self.options = Path(run), instances, options
         self.folders = clone_folders(options.get("clones"))
-        self.trained = Trained(run, options.get("device", "cpu"))
+        self.trained = Trained(run, options.get("device", "cpu"), int(options.get("cores", 1)))
         self.astdiff = AstDiff(int(options.get("threads", 1)))
         # The reading of lines and tokens is shared, so that all models are asked about the same tokens of a commit.
         self.codeview, self.kg_commit = neighbour("pr-hetero-gnn", "codeview"), neighbour("kg-commit", "api")
