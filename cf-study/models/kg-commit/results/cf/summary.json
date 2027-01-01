@@ -1,0 +1,165 @@
+{
+ "runs": {
+  "seed0": {
+   "commits": 1470,
+   "removed": 467,
+   "interval": [
+    0.29438832609257815,
+    0.3419361939091558
+   ],
+   "edits": 3,
+   "score drop": 0.11835816535890559,
+   "seconds": 1.8605,
+   "scored": 30.0
+  },
+  "seed1": {
+   "commits": 1470,
+   "removed": 421,
+   "interval": [
+    0.2638646775326439,
+    0.31003793172311894
+   ],
+   "edits": 3,
+   "score drop": 0.11564855036929866,
+   "seconds": 1.9209999999999998,
+   "scored": 31.0
+  },
+  "seed2": {
+   "commits": 1470,
+   "removed": 459,
+   "interval": [
+    0.2890707021693066,
+    0.3363978333548672
+   ],
+   "edits": 3,
+   "score drop": 0.12053083341287507,
+   "seconds": 1.8809999999999998,
+   "scored": 30.0
+  },
+  "seed3": {
+   "commits": 1470,
+   "removed": 447,
+   "interval": [
+    0.28110138300924636,
+    0.3280831757985871
+   ],
+   "edits": 3,
+   "score drop": 0.1202818861729934,
+   "seconds": 1.8835,
+   "scored": 33.0
+  },
+  "seed4": {
+   "commits": 1470,
+   "removed": 430,
+   "interval": [
+    0.26982647126755177,
+    0.3162891205254663
+   ],
+   "edits": 3.5,
+   "score drop": 0.11695746423701867,
+   "seconds": 1.9545,
+   "scored": 32.0
+  }
+ },
+ "commits": 1470,
+ "in at least one run": 617,
+ "in every run": 283,
+ "projects": {
+  "camel": {
+   "flagged": 328,
+   "removed per run": 173.8
+  },
+  "hive": {
+   "flagged": 302,
+   "removed per run": 35.0
+  },
+  "cassandra": {
+   "flagged": 248,
+   "removed per run": 61.4
+  },
+  "hbase": {
+   "flagged": 157,
+   "removed per run": 44.8
+  },
+  "flink": {
+   "flagged": 132,
+   "removed per run": 39.6
+  },
+  "groovy": {
+   "flagged": 107,
+   "removed per run": 37.6
+  },
+  "activemq": {
+   "flagged": 72,
+   "removed per run": 12.8
+  },
+  "kafka": {
+   "flagged": 44,
+   "removed per run": 23.6
+  },
+  "zeppelin": {
+   "flagged": 36,
+   "removed per run": 6.6
+  },
+  "spark": {
+   "flagged": 25,
+   "removed per run": 1.4
+  },
+  "zookeeper": {
+   "flagged": 19,
+   "removed per run": 8.2
+  }
+ },
+ "touched": {
+  "removed flags": 2224,
+  "only code": 1172,
+  "kind dropped": {
+   "flags": 1354,
+   "links": 5925
+  },
+  "kind added": {
+   "flags": 482,
+   "links": 744
+  },
+  "code word": {
+   "flags": 1806,
+   "links": 4697
+  },
+  "message word": {
+   "flags": 982,
+   "links": 1455
+  },
+  "file": {
+   "flags": 175,
+   "links": 249
+  },
+  "author": {
+   "flags": 9,
+   "links": 9
+  }
+ },
+ "real fix": {
+  "point at a line": 2001,
+  "in a file of the fix": 1831,
+  "on a line of the fix": 1446,
+  "by chance": 0.7417477509720971,
+  "better than chance": [
+   -0.019109070312426948,
+   -0.04054824862663181,
+   0.0015793180034462926
+  ],
+  "lines pointed at": 24,
+  "lines added": 43,
+  "share of the added lines": 0.8301886792452831,
+  "lines of the fix, of those pointed at": 0.13557112179417224,
+  "lines of the fix, of all added": 0.13018338208880073
+ },
+ "agreement": {
+  "median original score": {
+   "removed in some run": 0.6188032691099958,
+   "never removed": 0.7984643245110786
+  },
+  "median score after": 0.49601810679896763,
+  "links shared by two runs": 0.36715304691999756
+ }
+}

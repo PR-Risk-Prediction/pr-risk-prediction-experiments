@@ -5,7 +5,8 @@ A commit-level defect model that keeps a project's history in a knowledge graph
 
 **State on 1 January 2027:** the full model runs on all eleven projects of the paper, from git alone. The adapter is
 ready: our methods can change a commit and get the score that the model would have given it. The real-fix test is done,
-and the model does not react to real fixes. The evaluation of the counterfactual methods comes next.
+and the model does not react to real fixes. Of the counterfactual methods, [OFS and OBS](#ofs-and-obs) are scored. The
+others are running or wait for their scoring.
 
 ## Files
 
@@ -22,6 +23,7 @@ and the model does not react to real fixes. The evaluation of the counterfactual
 | `surroundings.py` | the project context of a commit that leaves some of its files alone |
 | `check.py` | checks the adapter against a scored run |
 | `sample.py` | draws flagged commits at random, for the slow methods |
+| `score_cf.py` | scores the runs of the counterfactual methods: `links`, `tables` |
 | `paper.json` | the paper's numbers, for the comparison |
 | `env/requirements.txt` | the package versions the paper names |
 
@@ -265,8 +267,8 @@ it with other edits of the same files ([all numbers](results/real-fix/summary.md
 
 ## The counterfactual methods
 
-Next, on the 1,470 flagged commits whose real fix is known (`datasets/apachejit-fixes`), from all eleven projects. Every
-method runs as its paper describes it, without our own extensions:
+On the 1,470 flagged commits whose real fix is known (`datasets/apachejit-fixes`), from all eleven projects. Every method
+runs as its paper describes it, without our own extensions:
 
 | Experiment | Method | Settings |
 |---|---|---|
@@ -277,3 +279,32 @@ method runs as its paper describes it, without our own extensions:
 Two things to know when reading the token edits. A file that no longer parses has no kinds of change, so breaking the
 code lowers the score. Such flips are refused, but counted and kept (`refused_*`), because the paper has no such check.
 And in a set of repeated samples each distinct one is scored once, so the calls of LIME count distinct samples.
+
+### OFS and OBS
+
+**They remove 30% of the flags, but the links they change do not show where the bug is**
+([all numbers](results/cf/summary.md)):
+
+| Question | Answer |
+|---|---|
+| Flags removed in a run | 30.3% (28.6 to 31.8% over the five runs) |
+| In at least one of the five runs, in all five | 42.0%, 19.3% |
+| Links changed for a removal | 3 (median) |
+| Removals that a code edit alone could make | 53%, which is 16% of all flags |
+| Removals that also change a word of the commit message | 44% |
+| Removals whose links stand for a line that the real fix changes | 72.3%. As many random lines of the commit's new code: 74.2% |
+
+- **The last row is the important one.** One link stands for every line with that word or kind of change. For half of the
+  removals that is at least 83% of the code the commit added, so they hit the fix often, but not more often than chance
+  (-1.9 points, 95% range -4.1 to +0.2).
+- **The flags that go were close to the limit already.** Their median score was 62%, against 80% for the flags that never
+  go. After a removal the median score is 49.6%, just under the limit of 50%.
+- **The links differ from run to run.** Two runs that remove the same flag share 37% of the links they change.
+- **It depends on the project:** more than half of the flags go in Camel and Kafka, 12% in Hive and 6% in Spark.
+
+To repeat the scoring, with W as above and the records in `runs/experiments/kg-commit-ofs-obs`:
+
+```
+python -m cfstudy exec models/kg-commit -- python score_cf.py links --work W      about 6 minutes
+python -m cfstudy exec models/kg-commit -- python score_cf.py tables
+```

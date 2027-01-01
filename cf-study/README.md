@@ -71,6 +71,6 @@ python -m cfstudy summary runs/experiments/smoke
 | harness, templates, tests | done |
 | our model ([models/pr-hetero-gnn](models/pr-hetero-gnn/)) | training wrapper and adapter. Scoring, edge removal and `locate` for method and ast nodes, checked against the Stage 2 run (S9 D, seed 42) |
 | our dataset ([datasets/prism-kafka](datasets/prism-kafka/)) | Kafka PRs with the frozen Stage 1 split. All repositories later |
-| KG-Commit ([models/kg-commit](models/kg-commit/)) | since 1 January 2027: the full model on eleven Apache projects ([datasets/apachejit](datasets/apachejit/)), the adapter, and the real-fix test ([explainers/given-edits](explainers/given-edits/)) |
+| KG-Commit ([models/kg-commit](models/kg-commit/)) | since 1 January 2027: the full model on eleven Apache projects ([datasets/apachejit](datasets/apachejit/)), the adapter, the real-fix test ([explainers/given-edits](explainers/given-edits/)), and [OFS and OBS](models/kg-commit/README.md#ofs-and-obs). The other methods are running |
 | other models and methods | after the shortlist |
 | scoring beyond the first numbers | after the shortlist. The measures are in section 7 of the methods report |
