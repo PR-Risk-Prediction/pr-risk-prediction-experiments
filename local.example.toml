@@ -4,6 +4,8 @@
 [paths]
 # The PR_Risk_Main checkout. models/pr-hetero-gnn and datasets/prism-kafka read code and data from it.
 pr_risk_main = "../PR_Risk_Main"
+# KG-Commit's work folder, with its projects scored (cf-study/models/kg-commit/train.py --work).
+kg_commit = "cf-study/runs/models/kg-commit/work"
 # Where component environments are created. Point it at a bigger drive if this one is short of space.
 envs = ".envs"
 

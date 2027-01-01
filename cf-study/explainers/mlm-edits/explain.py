@@ -39,10 +39,13 @@ def positions_of(shown: dict, view: str) -> tuple[list[Position], dict[str, list
     positions: list[Position] = []
     windows: dict[str, list[str]] = {}
     if view == "code":
-        for f in shown["files"]:
+        # A model that reads more of a file than one window lists its windows, each with a part number.
+        for f in shown.get("windows", shown["files"]):
+            if "tokens" not in f:
+                raise ValueError("the code view lists no tokens. Does this model need the option tokenizer?")
             if not f["tokens"]:
                 continue
-            unit = f"file {f['file']}"
+            unit = f"file {f['file']}" + (f", part {f['part']}" if "part" in f else "")
             windows[unit] = window_of(f["tokens"], unit)
             for t in f["tokens"]:
                 if t["editable"]:

@@ -224,6 +224,7 @@ class Experiment:
     split: str | None
     limit: int | None
     pairs: list[Pair]
+    where: dict = field(default_factory=dict)      # fields an instance must have, for example project = "kafka"
 
     def problems(self) -> list[str]:
         found = [p for pair in self.pairs for p in pair.problems()]
@@ -274,4 +275,5 @@ def load_experiment(path: Path, study: Path | None = None, local: Local | None =
     return Experiment(
         name=data.get("name") or path.stem, path=path, dataset=dataset,
         keys=select.get("keys"), split=select.get("split"), limit=select.get("limit"), pairs=pairs,
+        where=dict(select.get("where", {})),
     )

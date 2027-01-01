@@ -45,7 +45,10 @@ def select_keys(experiment: Experiment) -> list[str]:
         wanted = set(experiment.keys)
         keys = [row["key"] for row in rows if row["key"] in wanted]
     else:
-        keys = [row["key"] for row in rows if experiment.split is None or row.get("split") == experiment.split]
+        keys = [row["key"] for row in rows if (experiment.split is None or row.get("split") == experiment.split)
+                and all(row.get(name) == value for name, value in experiment.where.items())]
+        if experiment.where and not keys:
+            raise ConfigError(f"no instance of {path.name} has {experiment.where} in this split")
     return keys[: experiment.limit] if experiment.limit else keys
 
 

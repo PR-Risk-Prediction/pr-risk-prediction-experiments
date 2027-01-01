@@ -64,6 +64,13 @@ def test_keys_follow_the_selection(toy_run):
     experiment.keys = ["nope"]
     with pytest.raises(ConfigError, match="keys not in"):
         select_keys(experiment)
+    experiment.keys, experiment.limit, experiment.where = None, None, {"label": 1}
+    flagged = select_keys(experiment)
+    experiment.where = {"label": 0}
+    assert flagged and not set(flagged) & set(select_keys(experiment))
+    experiment.where = {"label": "no such label"}
+    with pytest.raises(ConfigError, match="no instance"):
+        select_keys(experiment)
 
 
 def test_a_mismatched_view_stops_the_run(toy_run, current_local, tmp_path):

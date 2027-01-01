@@ -6,9 +6,10 @@ An experiment file names a dataset slice and the model and method pairs to run o
 name = "smoke"                    # the output folder: runs/experiments/<name>/
 dataset = "_toy"
 
-[select]                          # optional: split, keys or limit
+[select]                          # optional: split, keys, where or limit
 split = "test"
 limit = 50
+# where = { project = "kafka" }   # only instances with these fields, for a dataset of several projects
 
 [[pairs]]
 name = "toy-greedy"               # default: <model>__<explainer>

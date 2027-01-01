@@ -117,6 +117,12 @@ def test_code_and_text_views_give_positions_and_windows():
     assert windows == {"file 0": ["int", "Ġa", "Ċ"]}
     assert [(p.index, p.edit["line"], p.edit["start"], p.label) for p in found] == [(1, 3, 0, "A.java:3"),
                                                                                     (2, 3, 4, "A.java:3")]
+    # A model that reads more than one window of a file lists the parts, each with positions of its own.
+    parts = [{"file": 0, "part": n, "path": "A.java", "tokens": code["files"][0]["tokens"]} for n in (0, 1)]
+    found, windows = explain.positions_of({"files": [{"file": 0}], "windows": parts}, "code")
+    assert list(windows) == ["file 0, part 0", "file 0, part 1"] and len(found) == 4
+    with pytest.raises(ValueError, match="tokenizer"):
+        explain.positions_of({"files": [{"file": 0}]}, "code")
     text = {"tokens": [{"position": 1, "piece": "fix", "text": "fix", "editable": True, "field": "title",
                         "start": 0, "end": 3}]}
     found, windows = explain.positions_of(text, "text")
