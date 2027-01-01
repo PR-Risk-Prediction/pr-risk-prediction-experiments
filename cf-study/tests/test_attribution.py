@@ -74,6 +74,18 @@ def test_scoring_preserves_order_and_bounds_batches(players):
         score_rows(Spy(), "high", "graph", players, rows, 0)
 
 
+def test_a_repeated_coalition_is_scored_once(players):
+    class Spy(Oracle):
+        def predict(self, key, view, edit_sets):
+            sizes.append(len(edit_sets))
+            return super().predict(key, view, edit_sets)
+
+    sizes = []
+    whole, empty = [1] * len(players), [0] * len(players)
+    scores = score_rows(Spy(), "high", "graph", players, [whole, empty, whole, empty, whole], 64)
+    assert scores == pytest.approx([0.54, 0.20, 0.54, 0.20, 0.54]) and sizes == [2]
+
+
 @pytest.mark.parametrize("method", ["kernel-shap", "lime"])
 def test_no_editable_players_need_no_fit(method):
     class Empty(Oracle):

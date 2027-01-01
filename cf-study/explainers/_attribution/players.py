@@ -62,14 +62,20 @@ def coalition_edits(players, row):
 
 
 def score_rows(model, key, view, players, rows, batch_size):
-    """Build only one batch of edit sets at a time, preserving the library's sample order."""
+    """One score per row, in the library's sample order. Only one batch of edit sets is built at a time.
+
+    With few players the same coalition is drawn many times (8 players have 256). Its score does not change, so each
+    distinct one is asked for once.
+    """
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
-    scores = []
-    for start in range(0, len(rows), batch_size):
-        batch = [coalition_edits(players, row) for row in rows[start:start + batch_size]]
-        values = model.predict(key, view, batch)
-        if len(values) != len(batch) or any(not 0 <= p <= 1 for p in values):
+    drawn = [tuple(row) for row in rows]
+    distinct = list(dict.fromkeys(drawn))
+    scores = {}
+    for start in range(0, len(distinct), batch_size):
+        part = distinct[start:start + batch_size]
+        values = model.predict(key, view, [coalition_edits(players, row) for row in part])
+        if len(values) != len(part) or any(not 0 <= p <= 1 for p in values):
             raise ValueError("expected one probability per coalition")
-        scores.extend(values)
-    return scores
+        scores.update(zip(part, values, strict=True))
+    return [scores[row] for row in drawn]

@@ -16,6 +16,7 @@ score batches through the graph protocol. They require no model imports, weights
   send only one direction of each mirrored pair. Unlisted stores and other inputs stay fixed.
 - The adapter should list the same units and families for every PR, including empty ones.
   A zero in a sampled row applies all of that player's edits. A one leaves it alone.
+  A combination that is drawn again is not scored again, because its score does not change.
   We sample only columns with edits, in name order, so empty players cannot pick up noise.
   They retain a zero in the complete output schema and count in the averages. A PR with no
   editable players needs no fit and records zero samples. An editable player that happens to
