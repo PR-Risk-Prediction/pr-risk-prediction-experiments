@@ -3,8 +3,8 @@
 A commit-level defect model that keeps a project's history in a knowledge graph
 ([paper](https://arxiv.org/abs/2609.06272), [code](https://github.com/Knowledge4Software/kg-commit)).
 
-**State on 1 January 2027:** the full model runs on all eleven projects of the paper, from git alone. The adapter for
-the harness (`api.py`) comes next.
+**State on 1 January 2027:** the full model runs on all eleven projects of the paper, from git alone. The adapter is
+ready: our methods can change a commit and get the score that the model would have given it.
 
 ## Files
 
@@ -15,6 +15,11 @@ the harness (`api.py`) comes next.
 | `changes.py` | the kinds of code change in a commit, for example "added an if" |
 | `words.py` | the words of a commit, and the features of the text part |
 | `imports.py` | which file imports which |
+| `api.py` | the adapter for the harness: what a method sees of a commit, and what it may change |
+| `moment.py` | scores any version of a commit with the model as it stood at that commit |
+| `content.py` | reads a commit from git, and works out what an edit changes in its links and words |
+| `surroundings.py` | the project context of a commit that leaves some of its files alone |
+| `check.py` | checks the adapter against a scored run |
 | `paper.json` | the paper's numbers, for the comparison |
 | `env/requirements.txt` | the package versions the paper names |
 
@@ -27,12 +32,12 @@ earlier commits. Three parts are added up by a small logistic regression:
 
 | Part | Name in the paper | What it reads | Can a code edit change it? |
 |---|---|---|---|
-| Links to earlier commits | F (RN + PPR) | the files touched | no |
+| Links to earlier commits | F (RN + PPR) | the files touched | only by putting a whole file back |
 | | | the author | no |
 | | | the kinds of code change | yes |
 | | | the 20 most typical words of the commit message and the changed lines | only the words from the code |
 | Text | G | words of the message and the changed lines, the message's intent, the hour and the weekday | partly |
-| Project context | T | the past bugs and changes of the touched files, of the files linked to them by imports and of their package | no |
+| Project context | T | the past bugs and changes of the touched files, of the files linked to them by imports and of their package | only by putting a whole file back |
 
 It is not a neural network. It needs no GPU.
 
@@ -84,17 +89,17 @@ Macro-F1 / G-Mean / AUC, from git, run on 1 January 2027 (`python train.py table
 | Project | Links, ours | paper | Full model, ours | paper |
 |---|---|---|---|---|
 | zookeeper | 0.647 / 0.657 / 0.684 | 0.651 / 0.661 / 0.683 | 0.746 / 0.757 / 0.789 | 0.707 / 0.714 / 0.802 |
-| zeppelin | 0.525 / 0.490 / 0.654 | 0.525 / 0.491 / 0.654 | 0.659 / 0.661 / 0.744 | 0.648 / 0.650 / 0.755 |
+| zeppelin | 0.525 / 0.490 / 0.654 | 0.525 / 0.491 / 0.654 | 0.655 / 0.657 / 0.744 | 0.648 / 0.650 / 0.755 |
 | spark | 0.569 / 0.554 / 0.667 | 0.574 / 0.566 / 0.666 | 0.592 / 0.588 / 0.723 | 0.624 / 0.621 / 0.721 |
 | kafka | 0.726 / 0.727 / 0.809 | 0.723 / 0.724 / 0.809 | 0.806 / 0.807 / 0.873 | 0.789 / 0.791 / 0.869 |
 | activemq | 0.642 / 0.705 / 0.777 | 0.642 / 0.706 / 0.778 | 0.703 / 0.737 / 0.815 | 0.712 / 0.730 / 0.816 |
-| hive | 0.642 / 0.579 / 0.768 | 0.638 / 0.573 / 0.769 | 0.675 / 0.618 / 0.815 | 0.666 / 0.603 / 0.818 |
-| groovy | 0.658 / 0.731 / 0.804 | 0.656 / 0.729 / 0.801 | 0.698 / 0.735 / 0.821 | 0.700 / 0.736 / 0.820 |
+| hive | 0.642 / 0.579 / 0.768 | 0.638 / 0.573 / 0.769 | 0.674 / 0.617 / 0.815 | 0.666 / 0.603 / 0.818 |
+| groovy | 0.658 / 0.731 / 0.804 | 0.656 / 0.729 / 0.801 | 0.701 / 0.734 / 0.816 | 0.700 / 0.736 / 0.820 |
 | cassandra | 0.653 / 0.668 / 0.747 | 0.644 / 0.658 / 0.749 | 0.713 / 0.720 / 0.792 | 0.713 / 0.724 / 0.799 |
 | hbase | 0.681 / 0.682 / 0.793 | 0.679 / 0.680 / 0.793 | 0.728 / 0.729 / 0.813 | 0.743 / 0.743 / 0.815 |
 | flink | 0.681 / 0.731 / 0.820 | 0.685 / 0.731 / 0.818 | 0.749 / 0.753 / 0.842 | 0.758 / 0.754 / 0.852 |
-| camel | 0.639 / 0.731 / 0.792 | 0.637 / 0.730 / 0.792 | 0.685 / 0.724 / 0.827 | 0.685 / 0.698 / 0.832 |
-| **Mean** | 0.642 / 0.659 / 0.756 | 0.641 / 0.659 / 0.756 | 0.705 / 0.712 / 0.805 | 0.704 / 0.706 / 0.809 |
+| camel | 0.639 / 0.731 / 0.792 | 0.637 / 0.730 / 0.792 | 0.684 / 0.724 / 0.827 | 0.685 / 0.698 / 0.832 |
+| **Mean** | 0.642 / 0.659 / 0.756 | 0.641 / 0.659 / 0.756 | 0.705 / 0.711 / 0.804 | 0.704 / 0.706 / 0.809 |
 
 Macro-F1 is the mean of the F1 of buggy and of clean commits. Do not compare it with a normal F1.
 
@@ -103,10 +108,13 @@ Macro-F1 is the mean of the F1 of buggy and of clean commits. Do not compare it 
 - **The full model cannot match exactly,** because the paper's last step is not in the published code (below). We use
   the rule the paper describes: links only for the first 200 scored commits, then everything. Two small projects differ
   most in Macro-F1, Zookeeper (+0.039) and Spark (-0.032). From ActiveMQ upwards it is 0.015 at most.
-- **From the authors' graphs** the link scores equal the paper's Table 11 up to rounding for all six kinds of graph, on
-  the six projects loaded so far (0.0015 off on Groovy, 0.0005 at most on the others).
-- **In plain numbers,** the full model scores 73,429 commits and flags 27,551. Of the flagged ones 59% are buggy, and
-  they hold 74% of all buggy commits. Every flagged buggy commit has a known fix, and 5,150 have exactly one.
+- **From the authors' graphs** the link scores equal the paper's Table 11 for all six kinds of graph on all eleven
+  projects (0.0015 off at most). The full model on them has a mean of 0.705 / 0.711 / 0.804.
+- **In plain numbers,** the full model scores 73,429 commits and flags 27,497. Of the flagged ones 59% are buggy, and
+  they hold 74% of all buggy commits. Every flagged buggy commit has a known fix, and 5,154 have exactly one.
+- **The same scores every time.** The authors' fits depend on a random seed and on the number of processor threads,
+  which changes up to 1% of a project's decisions. We fix both (`moment.steady_models`), so a run can be repeated
+  exactly.
 
 ApacheJIT has 3, 232 and 5 more commits of HBase, Flink and Camel than the paper used. We keep them.
 
@@ -118,6 +126,72 @@ What we do differently from the authors' code, and why:
   features are equal up to rounding.
 - `imports.py` is our own, because theirs is not published. Its rule was read off two of their graphs. It finds 96% of
   Zookeeper's links and 90% of Spark's.
+
+## The adapter
+
+A method asks what an edited commit would score, and gets the full model's answer at that commit's own moment: the same
+earlier commits, the same known labels, the same fitted parts ([contract](../../docs/contract.md)).
+
+| View | What a method sees | What it may change |
+|---|---|---|
+| `graph` | what the commit is linked to | take a link away, add a kind of code change, leave out a part of the input (history, message, time, the code's words) |
+| `code` | its Java files before and after, with the diff | part of a line, or a whole file. The files are then read again like any other commit |
+| `text` | the commit message | its words |
+
+- **Only code by default.** With `edit = "code"` the graph view offers the kinds of code change and the words that only
+  the code says. `edit = "all"` adds the files, the author and the message's words, to show what a score comes from.
+- **The threshold** moves from commit to commit. Scores are shifted so that 0.5 is always the commit's own threshold.
+  Each instance also gives the model's own score and threshold.
+- **A file that is put back** is no longer touched by the commit, so its link and the project context change too.
+
+`api.py` lists all options. In an experiment file, name the work folder as the pair's `run`
+([kg-commit-smoke.toml](../../experiments/kg-commit-smoke.toml)). The methods run anywhere, `workers` needs Linux.
+
+### How we know that the scores are right
+
+```bash
+python check.py --work W --projects kafka --limit 60         # run it once for every new work folder
+```
+
+- **Commits as they are:** on 60 commits of each project, every score equals the run's (to 14 decimals) and every
+  decision is the same.
+- **Edited commits:** we wrote 12 edits into Kafka's history and ran the whole model again for each. The adapter was
+  0.0008 off at most. The rest comes from how rare each word and kind of change is, which the adapter leaves as it was.
+- `tests/test_kg_commit_adapter.py` repeats both on a small made-up project.
+
+### First runs of our methods
+
+30 Kafka commits, 18 of them flagged:
+
+| Method | Result |
+|---|---|
+| OFS/OBS on the links that code makes | 3 of 18 lose their flag, after 5, 20 and 38 changed links. It picks links at random, and it also adds kinds of change |
+| Token edits by a masked language model | none of 18 within 600 tries each |
+| KernelSHAP and LIME | the kinds of code change and the code's words weigh most, then the history of the files. The author and the files themselves weigh little |
+
+### How far a change of code can reach
+
+The share of flagged commits that lose their flag, on 240 commits per project, spread evenly over its history:
+
+| Project | Flagged commits looked at | The model cannot see the code | It cannot see the files' history | Half of the commit's files left out | Every added statement taken out |
+|---|---|---|---|---|---|
+| zookeeper | 121 | 87% | 7% | 23% | 3% |
+| zeppelin | 146 | 18% | 58% | 20% | 3% |
+| spark | 168 | 41% | 1% | 12% | 5% |
+| kafka | 108 | 92% | 0% | 15% | 9% |
+| activemq | 88 | 69% | 33% | 18% | 13% |
+| hive | 206 | 52% | 0% | 8% | 5% |
+| groovy | 73 | 93% | 38% | 33% | 19% |
+| cassandra | 113 | 88% | 9% | 30% | 14% |
+| hbase | 122 | 95% | 4% | 31% | 15% |
+| flink | 67 | 60% | 94% | 19% | 4% |
+| camel | 55 | 85% | 42% | 42% | 25% |
+| **All** | 1,267 | 66% | 20% | 21% | 9% |
+
+- **It depends on the project.** On Kafka and five others, 85% or more of the flags need the code. On Zeppelin only 18%
+  do, so a code counterfactual often cannot exist there. A flag can need both: on Flink 94% need the files' history.
+- **Small edits hardly matter.** Even without every statement that the commit added, only 9% lose their flag. With only
+  one of its files left, 58% do. So expect few counterfactuals from edits of a few lines.
 
 ## Problems in the published package
 
@@ -140,20 +214,19 @@ stricter one side by side, not proof that the paper is wrong.
 
 ## Counterfactuals on this model
 
-- **What may change:** the kinds of code change and the words from changed lines. Files, author, message, time and
-  file history stay as they are. If no code change flips a commit, the answer is "none found", with the non-code
-  reasons shown as information.
-- **Scoring an edited commit is possible now.** `changes.py` and `words.py` compute its new links from the edited files,
-  without a database.
+- **What may change:** the code, and with it the kinds of code change and the words from changed lines. Author, message
+  and time stay as they are. If no code change flips a commit, the answer is "none found", with the non-code reasons
+  shown as information.
 - **Methods that fit:** those that only need scores, so OFS/OBS, LIME, KernelSHAP and code edits (by a masked
   language model or an LLM). CF2 and CFExplainer need a neural network, so they do not fit without rewriting the
   scoring in PyTorch.
-- **Expect most changes to land on words.** In the paper, the kinds of code change add nothing on Kafka (0.619 to
-  0.602) and the words add the most (0.723).
+- **Most of the code's weight is on the kinds of change,** not on single words. Without them 46% of the flags go,
+  without the code's words among the links 6%. They also say how big a commit is, so a smaller commit can score lower
+  without being a better one.
 - **The same doubt as with our own models:** the model sees that an `if` was added, not whether it repairs anything.
   So the real-fix test comes first. ApacheJIT's fix links (`datasets/apachejit`) make it possible.
 
 ## Next
 
-1. `api.py`, so our methods can ask for the score of a changed commit.
-2. The real-fix test, then the counterfactual methods.
+1. The real-fix test: does the score fall when the known fix is put into the buggy commit?
+2. The counterfactual methods on the projects where the code decides.

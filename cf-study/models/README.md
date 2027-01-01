@@ -6,7 +6,7 @@ that loads a trained run and answers the harness ([docs/contract.md](../docs/con
 | Model | Level | Views | State |
 |---|---|---|---|
 | [pr-hetero-gnn](pr-hetero-gnn/) | PR | `graph` | ours, trained with PR_Risk_Main |
-| [kg-commit](kg-commit/) | commit | pending | KG-Commit on eleven Apache projects, reproduced from git. The adapter comes next |
+| [kg-commit](kg-commit/) | commit | `graph`, `code`, `text` | KG-Commit on eleven Apache projects, reproduced from git. The adapter gives the exact score of an edited commit |
 | [_template](_template/) | toy | `features` | a working example to copy |
 
 Which published models join comes from the shortlist. The candidates are in the team's sheet ("Defect

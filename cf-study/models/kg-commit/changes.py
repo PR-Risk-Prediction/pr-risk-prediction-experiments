@@ -40,22 +40,35 @@ class Differ:
             return None
 
     def compare(self, before, after):
-        """How often each kind of change happens between two trees, or None when the matching fails."""
+        """Every change between two trees as (kind, tree, node id), or None when the matching fails.
+
+        before is None for a new file, after is None for a deleted one.
+        """
+        if before is None or after is None:
+            kind, tree = ("REMOVES", before) if after is None else ("ADDS", after)
+            return [(f"{kind}:{node['ast_type']}", tree, n) for n, node in tree[1].items()]
         names = dict(self.functions, **dict(zip(("bp", "bn", "bc", "ap", "an", "ac"), (*before, *after), strict=True)))
         try:
             exec(self.match, names)
         except RecursionError:
             return None
         old, new = before[1], after[1]
-        found = Counter(f"ADDS:{new[n]['ast_type']}" for n in names["inserted"])
-        found.update(f"REMOVES:{old[n]['ast_type']}" for n in names["deleted"])
-        found.update(f"UPDATES:{old[n]['ast_type']}" for n, _, changed, _ in names["matched"] if changed)
-        found.update(f"MOVES:{new[n]['ast_type']}" for n, _ in names["moved"])
-        return found
+        return [(f"ADDS:{new[n]['ast_type']}", after, n) for n in names["inserted"]] + \
+               [(f"REMOVES:{old[n]['ast_type']}", before, n) for n in names["deleted"]] + \
+               [(f"UPDATES:{old[b]['ast_type']}", after, a) for b, a, changed, _ in names["matched"] if changed] + \
+               [(f"MOVES:{new[n]['ast_type']}", after, n) for n, _ in names["moved"]]
 
 
-def whole(kind, tree):
-    return Counter(f"{kind}:{node['ast_type']}" for node in tree[1].values())
+def count(found):
+    return Counter(kind for kind, _, _ in found)
+
+
+def line_of(tree, node):
+    """The line of a node. Many have none of their own (a name, a modifier), so the nearest parent's counts."""
+    nodes = tree[1]
+    while node is not None and nodes[node]["line"] < 1:
+        node = nodes[node]["parent_lid"]
+    return nodes[node]["line"] if node is not None else None
 
 
 # --------------------------------------------------------------------------- a project's history
@@ -109,6 +122,10 @@ class Blobs:
         self.git.stdout.read(1)
         return data
 
+    def close(self):
+        self.git.stdin.close()
+        self.git.wait()
+
 
 def _start(code, clone):
     global DIFFER, BLOBS
@@ -126,7 +143,7 @@ def _follow(path, steps, base):
     for commit, status in steps:
         if status == "D":
             if tree:
-                found.append((commit, whole("REMOVES", tree)))
+                found.append((commit, count(DIFFER.compare(tree, None))))
             tree = None
             continue
         if status == "M" and tree is None:                                  # first seen now: start from the parent
@@ -138,11 +155,28 @@ def _follow(path, steps, base):
         after = DIFFER.tree(source, path) if source else None
         if after is None:
             continue
-        counts = whole("ADDS", after) if status == "A" else DIFFER.compare(tree, after)
-        if counts is not None:
-            found.append((commit, counts))
+        made = DIFFER.compare(None if status == "A" else tree, after)
+        if made is not None:
+            found.append((commit, count(made)))
             tree = after
     return found
+
+
+def state_before(differ, blobs, path, steps, base=None):
+    """The tree a file is compared with at its next step: its last good version, or None when it has none.
+
+    The same rules as _follow, but read backwards, so that usually one version is enough. steps are the file's
+    earlier (commit, status), oldest first. base is the starting snapshot when the file is in it.
+    """
+    for commit, status in reversed(steps):
+        if status == "D":
+            return None
+        source = blobs.get(commit, path)
+        tree = differ.tree(source, path) if source else None
+        if tree is not None:
+            return tree
+    source = blobs.get(base, path) if base else None
+    return differ.tree(source, path) if source else None
 
 
 def project_changes(code, clone, commits, base=None, jobs=4):

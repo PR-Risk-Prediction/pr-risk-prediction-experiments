@@ -32,7 +32,6 @@ import words
 HERE = Path(__file__).resolve().parent
 PAPER = json.loads((HERE / "paper.json").read_text(encoding="utf-8"))
 PROJECTS = list(PAPER["projects"])                      # smallest first
-SWITCH = 200                                            # the text part joins after this many scored commits
 LAYERS = ("core", "ast", "cfg", "dfg", "pdg", "final")  # final: files, authors, kinds of change and words
 
 
@@ -77,9 +76,11 @@ def child(step, project, work, threads, jobs=1):
     return code == 0
 
 
-def authors(work):
-    """Make the authors' modules importable in this process."""
+def authors(work, project=None):
+    """Make the authors' modules importable in this process. They read their project's settings on import."""
     code = work / "kg-commit"
+    if project:
+        os.environ["KGC_PROJECT"] = project
     os.chdir(code)
     sys.path[:0] = [str(code), str(code / "inference")]
     import _kgc_paths  # noqa: F401
@@ -286,8 +287,10 @@ def replay(work, project):
     import run_final_experiments as rfe
     import run_final_fusion as rff
     import scipy.sparse as sp
+    from moment import SWITCH, steady_models
     from online_jit import final_metrics, online_decisions
     from protocol import BLOCK, GAP, WARMUP_FRAC, init_window
+    steady_models()
     with open(out / "links.pkl", "rb") as f:
         commits, cids, y, files, devs, tokens, linked = pickle.load(f)
     with open(out / "cstg_polarity_docs.pkl", "rb") as f:
@@ -309,11 +312,18 @@ def replay(work, project):
         results["links"][layer] = measure(joined, y[start + first:])
         print(layer, results["links"][layer], flush=True)
 
-    hashed, prior, typed = words.text_features([spoken[c] for c in cids], y)
+    spoken = [spoken[c] for c in cids]
+    past = words.PastWords(spoken, y)
+    hashed, prior, typed = words.text_features(spoken, y, past)
     consistent, _ = cstg_consistency.build(commits, tokens["ast"], files, cids)
     text = sp.hstack([sp.csr_matrix(np.column_stack([prior, typed, consistent])), hashed]).tocsr()
     parts["G"] = rff.channel_score(text, y, start, n, sparse=True)
     print("text scored", flush=True)
+    vocabulary = words.Vocabulary(spoken)                  # what the adapter needs to score an edited commit
+    sp.save_npz(out / "text.npz", text)
+    sp.save_npz(out / "words.npz", past.has)
+    (out / "words.json").write_text(json.dumps({"words": list(past.index), "kind": vocabulary.kind,
+                                                "idf": vocabulary.idf}), encoding="utf-8")
 
     # From here on only the commits that are scored. F for the first 200 of them, then F+G: the paper's S@200.
     labels = y[start + first:]
