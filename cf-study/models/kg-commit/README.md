@@ -4,7 +4,8 @@ A commit-level defect model that keeps a project's history in a knowledge graph
 ([paper](https://arxiv.org/abs/2609.06272), [code](https://github.com/Knowledge4Software/kg-commit)).
 
 **State on 1 January 2027:** the full model runs on all eleven projects of the paper, from git alone. The adapter is
-ready: our methods can change a commit and get the score that the model would have given it.
+ready: our methods can change a commit and get the score that the model would have given it. The real-fix test is done,
+and the model does not react to real fixes. The evaluation of the counterfactual methods comes next.
 
 ## Files
 
@@ -212,21 +213,56 @@ The share of flagged commits that lose their flag, on 240 commits per project, s
 Points 3 to 5 are quick checks, most of them on one project. They are reasons to report the published score and a
 stricter one side by side, not proof that the paper is wrong.
 
-## Counterfactuals on this model
+## Which counterfactual methods can be tested here
+
+A method fits when it only asks the model for scores. A method that needs gradients does not fit, because there is no
+neural network to take them from: KG-Commit counts links, walks over them and fits logistic regressions.
+
+| Method | Fits? | Why, and what is ready |
+|---|---|---|
+| Token edits by a masked language model (Cito et al.) | yes | [mlm-edits](../../explainers/mlm-edits/) on the `code` view, ready and tried |
+| Rewrites by an LLM | yes | the `code` view takes whole files. The method itself is still to be written |
+| Random code edits | yes, as a control | in [apachejit-fixes](../../datasets/apachejit-fixes/), ready |
+| OFS and OBS (Abrate and Bonchi) | yes | [ofs-obs](../../explainers/ofs-obs/) on the `graph` view, ready and tried. Its edits are links, so they still have to be turned into code |
+| Other searches over links that only read scores, such as LBS or random search | yes | the `graph` view is enough, but none is written |
+| KernelSHAP and LIME | only to explain a score | [ready and tried](../../explainers/_attribution/). They say which input weighs how much, and give no counterfactual |
+| Token edits of the message | it runs, but do not count it | [mlm-edits-text](../../explainers/mlm-edits-text/) changes the commit message, which repairs nothing |
+| CF², CF² with features, CFExplainer, CF-GNNExplainer | no | they learn a mask over the links from a graph neural network's gradients |
+| CLEAR, RSGG-CE, D4Explainer, GIST, MEG | no | they learn to generate whole graphs from many separate ones. Here all commits share one graph that keeps growing |
+| RACE, CF-HGExplainer | no | made for typed graph neural networks |
+
+Writing the scoring again in PyTorch would give gradients, but then the methods would explain our copy and not
+KG-Commit.
 
 - **What may change:** the code, and with it the kinds of code change and the words from changed lines. Author, message
-  and time stay as they are. If no code change flips a commit, the answer is "none found", with the non-code reasons
+  and time stay as they are. If no code change removes a flag, the answer is "none found", with the non-code reasons
   shown as information.
-- **Methods that fit:** those that only need scores, so OFS/OBS, LIME, KernelSHAP and code edits (by a masked
-  language model or an LLM). CF2 and CFExplainer need a neural network, so they do not fit without rewriting the
-  scoring in PyTorch.
 - **Most of the code's weight is on the kinds of change,** not on single words. Without them 46% of the flags go,
   without the code's words among the links 6%. They also say how big a commit is, so a smaller commit can score lower
   without being a better one.
-- **The same doubt as with our own models:** the model sees that an `if` was added, not whether it repairs anything.
-  So the real-fix test comes first. ApacheJIT's fix links (`datasets/apachejit`) make it possible.
+
+## The real-fix test
+
+**KG-Commit does not react to real fixes.** We put the known fix into 1,470 flagged commits that needed it, and compared
+it with other edits of the same files ([all numbers](results/real-fix/summary.md),
+[the rule](../../explainers/given-edits/), [the edits](../../datasets/apachejit-fixes/)):
+
+| Edit | The score changes by | Flags that go |
+|---|---|---|
+| The real fix | +0.011 | 1% |
+| Random edits of the same size | +0.016 | 1% |
+| Ordinary later commits of about that size | +0.011 | 0% |
+| The commit's own change undone where the fix touches it | -0.026 | 8% |
+
+- **It is the same everywhere.** In none of the eleven projects does the mean score fall with the real fix.
+- **The score follows how much is changed, not what it does.** A fix that puts in over five lines more than it takes out
+  raises the score by 0.025, a smaller one by 0.002 to 0.009. Random edits behave the same way.
+- **The test itself works:** undoing a part of the commit lowers the score in 78% of the commits.
+- **What this means for counterfactuals:** an edit that removes the flag is not a repair, and the lines it changes are
+  not shown to be the bug. Methods can still be compared with each other here, on how often they remove the flag, how
+  much they change and how close they come to the lines of the real fix.
 
 ## Next
 
-1. The real-fix test: does the score fall when the known fix is put into the buggy commit?
-2. The counterfactual methods on the projects where the code decides.
+The counterfactual methods, on the projects where the code decides: Kafka, HBase, Groovy, Cassandra, Zookeeper and
+Camel. `datasets/apachejit-fixes` gives them commits whose real fix is known.

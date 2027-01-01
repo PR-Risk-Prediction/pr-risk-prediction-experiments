@@ -1,0 +1,104 @@
+# The real-fix test on KG-Commit: does its score fall when the known fix is put into the buggy commit? One pair per
+# project, so that projects can run side by side (--pair). explainers/given-edits/report.py applies the rule afterwards.
+# Needs [paths] kg_commit in local.toml, as kg-commit-smoke.toml does, and a prepared datasets/apachejit-fixes.
+name = "kg-commit-real-fix"
+dataset = "apachejit-fixes"
+
+[[pairs]]
+name = "zookeeper"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "zookeeper" }
+params = { edits = "data/apachejit-fixes/edits/zookeeper.jsonl.xz", only_flagged = false }
+options = { projects = ["zookeeper"], workers = 4 }
+
+[[pairs]]
+name = "zeppelin"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "zeppelin" }
+params = { edits = "data/apachejit-fixes/edits/zeppelin.jsonl.xz", only_flagged = false }
+options = { projects = ["zeppelin"], workers = 4 }
+
+[[pairs]]
+name = "spark"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "spark" }
+params = { edits = "data/apachejit-fixes/edits/spark.jsonl.xz", only_flagged = false }
+options = { projects = ["spark"], workers = 4 }
+
+[[pairs]]
+name = "kafka"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "kafka" }
+params = { edits = "data/apachejit-fixes/edits/kafka.jsonl.xz", only_flagged = false }
+options = { projects = ["kafka"], workers = 4 }
+
+[[pairs]]
+name = "activemq"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "activemq" }
+params = { edits = "data/apachejit-fixes/edits/activemq.jsonl.xz", only_flagged = false }
+options = { projects = ["activemq"], workers = 4 }
+
+[[pairs]]
+name = "hive"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "hive" }
+params = { edits = "data/apachejit-fixes/edits/hive.jsonl.xz", only_flagged = false }
+options = { projects = ["hive"], workers = 4 }
+
+[[pairs]]
+name = "groovy"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "groovy" }
+params = { edits = "data/apachejit-fixes/edits/groovy.jsonl.xz", only_flagged = false }
+options = { projects = ["groovy"], workers = 4 }
+
+[[pairs]]
+name = "cassandra"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "cassandra" }
+params = { edits = "data/apachejit-fixes/edits/cassandra.jsonl.xz", only_flagged = false }
+options = { projects = ["cassandra"], workers = 4 }
+
+[[pairs]]
+name = "hbase"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "hbase" }
+params = { edits = "data/apachejit-fixes/edits/hbase.jsonl.xz", only_flagged = false }
+options = { projects = ["hbase"], workers = 4 }
+
+[[pairs]]
+name = "flink"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "flink" }
+params = { edits = "data/apachejit-fixes/edits/flink.jsonl.xz", only_flagged = false }
+options = { projects = ["flink"], workers = 4 }
+
+[[pairs]]
+name = "camel"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "given-edits"
+where = { project = "camel" }
+params = { edits = "data/apachejit-fixes/edits/camel.jsonl.xz", only_flagged = false }
+options = { projects = ["camel"], workers = 4 }
