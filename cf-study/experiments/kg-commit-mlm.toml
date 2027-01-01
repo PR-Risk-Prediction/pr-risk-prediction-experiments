@@ -1,37 +1,503 @@
 # The masked language model token edits of Cito et al. (2022, explainers/mlm-edits) in the code of KG-Commit's commits, with the
-# settings of mlm-kafka-dev.toml: 3,000 scored edits per commit, at most five tokens. The same commits as
-# kg-commit-ofs-obs.toml. One pair per project, so that windows can share the work (--pair). The first six projects are
-# those whose flags need the code most (models/kg-commit/README.md).
-# This is the long one: about two minutes per commit. A stopped run goes on where it was.
+# settings of mlm-kafka-dev.toml: 3,000 scored edits per commit, at most five tokens.
+#
+# The slow one, up to five minutes per commit. So it takes a random sample of the commits of kg-commit-ofs-obs.toml: up
+# to 50 flagged ones per project, 474 in all. They were drawn with
+#     python models/kg-commit/sample.py runs/experiments/kg-commit-real-fix --per-project 50
+# and a larger number keeps these, so the run can grow without repeating anything. One pair per project, so that several
+# processes can share the work (--pair). Each needs about 4 GB of memory and 2 GB on the graphics card. A stopped run
+# goes on where it was. The first six projects are those whose flags need the code most.
 name = "kg-commit-mlm"
 dataset = "apachejit-fixes"
 
-[[pairs]]
-name = "kafka"
-model = "kg-commit"
-run = "{kg_commit}"
-explainer = "mlm-edits"
-where = { project = "kafka" }
-params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["kafka"], tokenizer = "microsoft/codebert-base", workers = 11 }
-
-[[pairs]]
-name = "zookeeper"
-model = "kg-commit"
-run = "{kg_commit}"
-explainer = "mlm-edits"
-where = { project = "zookeeper" }
-params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["zookeeper"], tokenizer = "microsoft/codebert-base", workers = 11 }
-
-[[pairs]]
-name = "groovy"
-model = "kg-commit"
-run = "{kg_commit}"
-explainer = "mlm-edits"
-where = { project = "groovy" }
-params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["groovy"], tokenizer = "microsoft/codebert-base", workers = 11 }
+[select]
+keys = [
+    # activemq: 50 of 72
+    "apache/activemq@a9e7e940545964c90f0be1ec8c28de6ff1a8e198",
+    "apache/activemq@4f9784dafc56c4b59fa7899b4bcddc2d1fabddf2",
+    "apache/activemq@7d98b320509ab460e337e54afd8043297164777c",
+    "apache/activemq@9e6f62b7c2396f31279ac13811226cac35e87257",
+    "apache/activemq@2360fb859694bacac1e48092e53a56b388e1d2f0",
+    "apache/activemq@625f5e38a550915f6374b26ff2c28998ef53ac8d",
+    "apache/activemq@48764becbdb72c94fd50601464f6e9e848490ed2",
+    "apache/activemq@8191f19672750533c4b45c0e0f08fbf0ae303d7d",
+    "apache/activemq@bbc039fceb85239667563f8c852db6ed016b73f8",
+    "apache/activemq@156a6095c4db400f380ed30cd1abf9232cf631f9",
+    "apache/activemq@8387295adefec0cb80f2504380a2733f5d1cbfed",
+    "apache/activemq@95e6d6074fe6e7ee5e95125bf9e5f8386b9dd00b",
+    "apache/activemq@95f7262cb198fa25bf58f2790584be0f0a230228",
+    "apache/activemq@a2ede974b95261885404a02f32a918dbd9213f51",
+    "apache/activemq@490436c136a6e7e44a3d907378afebd264d3cd3b",
+    "apache/activemq@ced6909078435963f9e1a1e1be84281a1c48eb62",
+    "apache/activemq@7d5494258b32767b6f94d118c806f36699e3ec59",
+    "apache/activemq@cc47ab6d002a0810f44b1cd8c40ed97c822b7e08",
+    "apache/activemq@f19add11deb07ce31c5f9bfa5aeccf6960b22f12",
+    "apache/activemq@da5d0d819ecbcec8ee65a5fa54e8982744fd6594",
+    "apache/activemq@c360c3e4a38b51f72b109a095a648433754acc2d",
+    "apache/activemq@f37b005acf60c3d06f7e572da5ed7e93b162b5ba",
+    "apache/activemq@8e61f519dfe216ec72de44909f267c426644eb5a",
+    "apache/activemq@a1a973ca340a408dad358ab250c24d0a73736f12",
+    "apache/activemq@667f26a1553b85c1510bf4c99723811f7b75b09b",
+    "apache/activemq@c4cdd516a1b8c75e0584a01261455fed8127873e",
+    "apache/activemq@67ead201e1cb0e7dc019002d7a2e4be53184261d",
+    "apache/activemq@27238b2dd790cea38d95da46b23ed141f5847782",
+    "apache/activemq@59f8cfc6049ff2d9cd7b50b1f558259943db4b8d",
+    "apache/activemq@e0c678e9a015e811283a9cafe875f0e928ea179e",
+    "apache/activemq@af999fe2b2f5140fd7fcae187b491dddbcde1fe9",
+    "apache/activemq@63d62a71f59ec485ac79e1ce40e98316d37ca14a",
+    "apache/activemq@dc0291b290bc6d4a9d77eede1dd319ea7db8f903",
+    "apache/activemq@67ccfcad88266aa58066d5427e35820f162b9b55",
+    "apache/activemq@d4742f597bc23a52e98e82179b017d7e9e99fdd0",
+    "apache/activemq@1cec28cf27c5191363b7c14d673388021abcb91f",
+    "apache/activemq@8f4ebbb40eec530669fed031a3fc397b490caac6",
+    "apache/activemq@d223ea979f23130b2af2e0bb896456f62666683b",
+    "apache/activemq@2f469c1744bbdec54d6c9b90a37ee726409f280a",
+    "apache/activemq@adafdfe97d9522d399ebe32f6c28fe31619b15a9",
+    "apache/activemq@629b18cf2780324152256db3f371dfff6c3c8c14",
+    "apache/activemq@78cb1120b7b93957c36e0abc12e1d22f0f0d7390",
+    "apache/activemq@30038957b6ef6049a89bc12b6cd28adaead51a92",
+    "apache/activemq@052d2931434fae255450887e9be288362e17b6fc",
+    "apache/activemq@ecf068e23b1384d523e2e9e6724c38bf3bf107bb",
+    "apache/activemq@8af25fd2397a04ffcef52948df663e155439aeb7",
+    "apache/activemq@efaa351db77f7fa52f29214c2d5e17f9e21d2eee",
+    "apache/activemq@d206621a73e4731b00eff49518ea93ba9a4ee3c0",
+    "apache/activemq@6d15c348ba5f4f9e6e708c0114ee59a3921e19bc",
+    "apache/activemq@81b4b9ae3d17c83c42c17290348e2aed6f17d28b",
+    # camel: 50 of 328
+    "apache/camel@a819cf79686eed5c7455d6c999266024a70bffb6",
+    "apache/camel@5f9e4f23e5b6c623a66fa81f0d42af7c85ae183c",
+    "apache/camel@6b7c8af67f447f7a2ad145ab3db2403c7b23fbfe",
+    "apache/camel@56ccbef11d794c413807ffc3f029a089f0c6542f",
+    "apache/camel@71e646abf0cb9161004ca84e547d853d9cdb6a65",
+    "apache/camel@57aac0f5fd82c8ec6cf522943c6c3a653143688c",
+    "apache/camel@7eb51df0ccaa1c569772966179a866792f763c05",
+    "apache/camel@23854b2d52c9c7f8ed5420e3e52dc3657c3400e2",
+    "apache/camel@399153be9b08873ba1c6d768d381e8758d730c1e",
+    "apache/camel@093934f67d316329035c9f90ce789903ecd5dbb6",
+    "apache/camel@162f3a5cfdfe713083b2d9b3c105ae6c0ad08d94",
+    "apache/camel@ba34eda59ec39463d1aff0f75ae3100e4fb47838",
+    "apache/camel@cdbb91c648efe4acb08b55c4e39c23d76730655a",
+    "apache/camel@0e487f2a22ec9f86e6b7b4e8f38be6179bb6ce9c",
+    "apache/camel@9a5357e669a0fd466fd9c6c2463ccdc651daee03",
+    "apache/camel@a0277581bd3953b4ecbd62b9269355513bce20ec",
+    "apache/camel@bf82a5ed1980b96eaf2cc012e8b97ef78ffd2229",
+    "apache/camel@5e562003f4b4886c2cf0acec59661c9288a7f3eb",
+    "apache/camel@1c1d3a883202e6de89ba9eee9bdedcc55cf15584",
+    "apache/camel@6f799e7e98b03461483831e1c239a3516f6ac9e4",
+    "apache/camel@7759b26059fbe6b437bc30be5db9f63aec8dc846",
+    "apache/camel@dd9f9df3d46ec8e507cae28ba48e5b04d4a33fa8",
+    "apache/camel@f4886f8c8eb02a11f99fbaacb9e7285e634add13",
+    "apache/camel@cd59dbb88a09c5aa0fea055a0fefd89376029171",
+    "apache/camel@2fb5de834578b769d101b27651c1972744b72c9f",
+    "apache/camel@1ba5a6bc38921aeba27747b9864ec5fc954ff754",
+    "apache/camel@a18e7e98bf1cc65191415e3d699c4a2859426d35",
+    "apache/camel@3505e718db48cc0d8be5b47f6c4030c958d93a5f",
+    "apache/camel@cf7ae69364a57028c55161dcdff494f7f963c208",
+    "apache/camel@01613330f117013bad4c33f68862194e89571717",
+    "apache/camel@bbd4aa3ae858de8d49bfa5d17d4389d6dbbd69a1",
+    "apache/camel@a5d9c0b81f18b3792ab52e8ed2a7452e23b7da9b",
+    "apache/camel@7567990f2537af6b82fd619f1d99c900e328427b",
+    "apache/camel@8433e6db19c51504783e3f34f4e41bdcf527feda",
+    "apache/camel@e1150f6b1c0b81803afa41c356f261a961553852",
+    "apache/camel@4a4b6a21af299c630b1194a2c5903914c787d03f",
+    "apache/camel@0d6538dcd810e0df76238c3fb6fe9caf9a047321",
+    "apache/camel@e42674e2f09e00e3bdf63edd6fb626a146535ce7",
+    "apache/camel@9408d9f66ea97aca208615601d3630c17cca2f7d",
+    "apache/camel@a3099aa22dc31365d0a90c1ed16e16f30cfcd315",
+    "apache/camel@8914459ffc493b28ca512389075f200964ad6981",
+    "apache/camel@7c4dd0b4f6ecd4840e4ccdbf1d7c28f2e8cb5691",
+    "apache/camel@df3a831f97e2aa949928c90e6b8b92f43c922639",
+    "apache/camel@f63b7f93c62c4b8510de13cd1997d2a07ab4d767",
+    "apache/camel@1184a527052356819e4b7049894ec06aa3bc2af7",
+    "apache/camel@70f618adebbafef719bcb27f965b8e10ac5c3050",
+    "apache/camel@4b03710ee5fd6353b8d01cd1a8bb2a5027ab1a85",
+    "apache/camel@4b74b2d566e886e711033349939b2a87042251e0",
+    "apache/camel@12530e8e68ed010049b1534cbcfbad1a6659cac9",
+    "apache/camel@08940c13c01f6db0b28aa4a9c1f0828b387be08c",
+    # cassandra: 50 of 248
+    "apache/cassandra@37130b5998e060b52c379fbd726d61e3e7926a3c",
+    "apache/cassandra@4ebab66163e136773ae68216585a5c587eba7006",
+    "apache/cassandra@a7595918ec46a5dfa24c216418596ab462356692",
+    "apache/cassandra@789aa15fc1990643a1162e0ac93f1487446328db",
+    "apache/cassandra@774c2143362353b910ad68f22bac64884cdd39f8",
+    "apache/cassandra@b168f3e294e7db6abfbfda777a567acd76bfa863",
+    "apache/cassandra@04cd81cdbb16e4f64b950325b581c6ba573b14a8",
+    "apache/cassandra@9a175a1697b1107fb63480fb86ffe37b02122267",
+    "apache/cassandra@cba5d5131e75c0631b2f8845ad63b413ab4f420f",
+    "apache/cassandra@6ec4eef2b0d7c7ef235299d47016dd64ff2ace04",
+    "apache/cassandra@02aba7343ce300397ab672bbb1788aa8182d8a48",
+    "apache/cassandra@4069d8af44241b84cfdfa60dc362868ef5241ecf",
+    "apache/cassandra@4f0d7b456a2ba14f9b63e41982daa7868cc82e63",
+    "apache/cassandra@c6525da86eb1ac668206553336056f90e7bfcdaa",
+    "apache/cassandra@d6682ffb7b3594491151e664b070f8526fc4fece",
+    "apache/cassandra@5dac2086dcd4cb6845b814384d04952c986ac240",
+    "apache/cassandra@d5005627b02b4e716947fa05a40473368017c0f9",
+    "apache/cassandra@111c74ef94d4d75c19611ca3e77d7c54552810f0",
+    "apache/cassandra@713bba5af085273650b8202b4a7c225b5a094b5f",
+    "apache/cassandra@6aa5b81d24881f11cf218468b7a4267fd054b1ad",
+    "apache/cassandra@c8b6763b1d0377a9d42d0625792762f460185397",
+    "apache/cassandra@f7f7598a20e20ff3c4ee8e0e5b425680a480d9e0",
+    "apache/cassandra@485feefb2503fa58f92a10ea5f310bf5a29029f2",
+    "apache/cassandra@1ea5059fe3976ce8f660b46520859c31bb433fda",
+    "apache/cassandra@7e878c1eb61b180227d6f1b70c4223e3ee71a754",
+    "apache/cassandra@b087897efff811950afd38bd88c08806e2933c38",
+    "apache/cassandra@a018bcb7d7ae74f9fa3f33cce2f0cc0deed6a442",
+    "apache/cassandra@371e7bf69bbfdca0f5415e32a8c0f652711f5257",
+    "apache/cassandra@7751588f7715386db0a92bfc4b5db9f151e15133",
+    "apache/cassandra@b2abcb7fc9afde553a071c4050ba4573122c2329",
+    "apache/cassandra@488db6f50662e5e63c382c793d2c7ad69b8c74fc",
+    "apache/cassandra@7c32ffbbfae9959edc89ec5fcf9fced1b75c495b",
+    "apache/cassandra@7d0676215ea1f834f9475f18f5853d80b261e29d",
+    "apache/cassandra@9ddce25ff79efae6edd42c1f2f4c78deba19b4e7",
+    "apache/cassandra@7f10cbd8ad7b4ea1f7471084eeb935fe911845bb",
+    "apache/cassandra@c843b6b85cf828fde16d8d8a04411cba515f715e",
+    "apache/cassandra@57e9a83b2abf08d7a1261e8f7a9f435d221a1f81",
+    "apache/cassandra@6d15a6da7da8fc41f97d4346d65f6bf9d0e1637f",
+    "apache/cassandra@08345fabbc7536051d57ec4cde615704e5426788",
+    "apache/cassandra@9c0ad8147de1d84319eb08dd5030f03ff7a9eaf2",
+    "apache/cassandra@9fb44ee55bd14043f307cc320ecc277010a42953",
+    "apache/cassandra@1c3ff9242a0bfc5c544c69f68ee7b17a464a5ab3",
+    "apache/cassandra@590b3b23ac2db333048c52c5323b78d0630605ae",
+    "apache/cassandra@c98a31bef0d3071bc8ebfd358584aadf9e787fb8",
+    "apache/cassandra@8c4bc9f6222b77f6f29f3e42c279647645924219",
+    "apache/cassandra@050d129179b99fa88d25a65afed78d0fedb24f1e",
+    "apache/cassandra@877b08eaf0e02542c9f6d9f8cd457a8e44b4febf",
+    "apache/cassandra@5847222d9b2428c201a534876f86a0ec6f6f436f",
+    "apache/cassandra@320b5eff985d43955e0c51fb8eb94d75048b6e51",
+    "apache/cassandra@e2a0d75b024463ad481333bdae826928b55ac589",
+    # flink: 50 of 132
+    "apache/flink@2a7e40bb73542a76c42c0d0740f1a437d3a90fc8",
+    "apache/flink@6a72a6ad8f4f582dcea8305ee9d8715aa7a66286",
+    "apache/flink@bc3eb8248fd0bff9459db8897e52152ad6538fd6",
+    "apache/flink@63876fbedfa52e7e6d6439384bfaca5aa5137d8b",
+    "apache/flink@ca7f36e1ee5791cdbda7efc5a01e329abfdcc5c2",
+    "apache/flink@247cad1cda9cb06e95498ee2db6ae0095eac11bf",
+    "apache/flink@0190dd24622169a98be1a6ef518b0fdd018e2d44",
+    "apache/flink@bf20591b10373d2e742c0e49b8a9506f530e296e",
+    "apache/flink@344fe94db96ea44fa7714e105631eb192bb382e4",
+    "apache/flink@8fc04e4da8a36866e10564205c3f900894f4f6e0",
+    "apache/flink@122d0ca0d386b0a8aa6d1bb88a069dc2424ce060",
+    "apache/flink@191deabeb963046689b789322cea40623a515b4e",
+    "apache/flink@e865c260da57ed67b111744d427825002e1a47e2",
+    "apache/flink@4a5fe4e631d53c0c940c2899978ee72e23690c86",
+    "apache/flink@a587576ef513f1df5a3c19b0e01a9eb43ec6f80e",
+    "apache/flink@0a8df6d513fa59d650ff875bdf3a1613d0f14af5",
+    "apache/flink@ae8dc5f893eab2a6b4441a7f32ec1e9c7ff2b8ee",
+    "apache/flink@3126bf522925a4f9a5cbf4c33077dbe7664363fa",
+    "apache/flink@7f1c23317453859ce3b136b6e13f698d3fee34a1",
+    "apache/flink@6bdf9d07cc93ba5f3a193ceafc0e13d35353316b",
+    "apache/flink@718f6e4e372affd60522cb26eb02c95b7637e65d",
+    "apache/flink@d6f5ea30ece3495894b0e6d2847b810040b37658",
+    "apache/flink@6b2222762fc38d84b31170216d6b6ae0c272af9b",
+    "apache/flink@3787b89105c6a005ddca999b0b8a0356e812ede6",
+    "apache/flink@bd3c8d525203fddf1770b6eb7221f71049480ad8",
+    "apache/flink@770f2f83a81b2810aff171b2f56390ef686f725a",
+    "apache/flink@70fd9939e911a6de098adc4a3142a8d994e2ad90",
+    "apache/flink@1b0baa162bd87efd69040eb787de8d6624f14c85",
+    "apache/flink@fd324ea72979cc3d4202ffa3ea174ec4cc9d153b",
+    "apache/flink@9f544d83b3443cf33f5890efdb956678847d445f",
+    "apache/flink@9218df82bc5748cf7fd4717b5b5e2f7dba0e01be",
+    "apache/flink@cdebb0ef100179e810f6e110b974632bd49c653f",
+    "apache/flink@45fb6d82386260fef5222cff498583036db20855",
+    "apache/flink@01c74338ff44ea7f3735a7eb94b2ce01ababc505",
+    "apache/flink@8754352ff53cd1ab621d6c97f7e5baac369b5c28",
+    "apache/flink@d1d7044cee85c97ddea232ef2a70b2d89f40ffac",
+    "apache/flink@bb06ba954b8c65407039edd239da973d8e97e75b",
+    "apache/flink@175e1b3871b13fee3e423aef87cb45ceed409783",
+    "apache/flink@b264b010062575428f7301a31495df0171c9505e",
+    "apache/flink@6c05abe3433070afe0931fff213bd3ce9da2b116",
+    "apache/flink@d033fa8fa834d288ec977ef7bda043dfdc397e59",
+    "apache/flink@7ab6837fde3adb588273ef6bb8f4f7a215fe9c03",
+    "apache/flink@a1d48317964df584c66d2cc9d7f539d31fa3d713",
+    "apache/flink@a0b668555f5ee407d3cdbc42113cc28f019fc318",
+    "apache/flink@3969170f5c2dba5ab76bed617648531b1e9aa435",
+    "apache/flink@bcdd167f4671976a92ad9300256874804598dd3e",
+    "apache/flink@78d954b858933f8f8ecc1ace01839b4e6080def1",
+    "apache/flink@484fedd4e649ec3adc4f55f090b71f9d7dbaa961",
+    "apache/flink@da248b15e1b1dbe09345d3bb186dc815a45e9a3c",
+    "apache/flink@4df90ce9443fb936c5220c4e1da2f4ac82657137",
+    # groovy: 50 of 107
+    "apache/groovy@9a58a32a8de39b558f957aabfc8f07971f7e857e",
+    "apache/groovy@9b41cdd2e079e5fb5a47111b18c64aecec6428ac",
+    "apache/groovy@1dafad4016852ebad8b75d9ed5ab74096b7ca2f1",
+    "apache/groovy@0dbdf3d686693bab168ec8509e1bdfdceeb94166",
+    "apache/groovy@ff7a079da37247fb54cfd84172f675dc0b406020",
+    "apache/groovy@7fd1b0e10038ca3aa2e1351b78976bd026908416",
+    "apache/groovy@037ad5f7e4b59c5e06e90ad655ae36f18080cbaf",
+    "apache/groovy@aa0f775a072d4f2a4ae1abf1eba7ae0a35812076",
+    "apache/groovy@8ceb7ce443cafa2983d63a8562c58a5e314cd249",
+    "apache/groovy@b8f6c260383c0de76c37212917378c46a2cf5bc9",
+    "apache/groovy@38c2a64c72e346e09cc9f9da7ceff5a65aa3da8e",
+    "apache/groovy@4cf32b9e1c77a1a14b8e1808dc590d705afd81a2",
+    "apache/groovy@f1cbdf193bde61e39816b4578f93a0dbd01abceb",
+    "apache/groovy@6284872c97f055c34f4d8f0f48cc8512e70a957e",
+    "apache/groovy@ad15ca720367af949ea20a4086273878b74e8c55",
+    "apache/groovy@510a2ce9db04f3384df2fc43646e2451d1e6659d",
+    "apache/groovy@6c52949173f637e4a6505ea25c5e185a6d60b96f",
+    "apache/groovy@6dcc01f4566b69c4635418d2a5918981e81cca5b",
+    "apache/groovy@b0844f1d527a953731a97ea9a460bada68908ca6",
+    "apache/groovy@8e7893897e61380f56b4aaa6e828b90b35c8d63b",
+    "apache/groovy@49c49791ae5d021fa8098b9ebc3ce2a13bbadf69",
+    "apache/groovy@b4fee7e75e2e522aa412d022755d272dbe71b88c",
+    "apache/groovy@609f86e09a19f9c150998b80fcb1fc1429179a94",
+    "apache/groovy@a9cba6b1ba223c51293c59c462d1a18bf9854578",
+    "apache/groovy@a084bfeb47e1289647b8ba4f97a4453f988b4296",
+    "apache/groovy@8ed7f551125cf1aa6b927898f0811a86fe783af2",
+    "apache/groovy@0c368dfeb603bda31be713881ad6efd007bbf00a",
+    "apache/groovy@312fa378ab8557fa76783b5642d2ea454fe6e015",
+    "apache/groovy@682c09eaa46e87a08cf6bef0e881f4e9880d8388",
+    "apache/groovy@43a7c68419634677ee99eeeaf8877109bfd2792a",
+    "apache/groovy@98d3b2f354e3909e4c8287b56bf72d0dcd7e34b2",
+    "apache/groovy@0e44444390170afa3f059fd5f579c5fb67f50414",
+    "apache/groovy@6843a604d353c59b9e59a58136abac4fcf2ef1d3",
+    "apache/groovy@8f816b896ce3c258d2c81b83b3489f60d6c37198",
+    "apache/groovy@ec0c2b12846bd0e3af7036fc4be330eda7fdb970",
+    "apache/groovy@bfd0c2cc44d4fa4629894dddb7c26916cf773b0c",
+    "apache/groovy@07bb6ed4112b06bac63c392f38f83d4b4eaa2ae4",
+    "apache/groovy@699c76444d5b470a9ccc6ba8067a3b8f47b82c68",
+    "apache/groovy@6d21f42efc6d69db80253d1c773f675629431888",
+    "apache/groovy@c09d86ca4877523f24f535d671524937d46ad5c3",
+    "apache/groovy@fcd35a60e3fb707229bb1b550d1e33312d3e4b10",
+    "apache/groovy@8077e574797828b2f7ccac634bad6d24b66aa39d",
+    "apache/groovy@cf7c6b44784557529ab7903fbe23a510a110a133",
+    "apache/groovy@92214e01b69972c76174b05b3c86a63ba25b6a99",
+    "apache/groovy@4f28fa9a1f5a467b7843debf93658235a35522f8",
+    "apache/groovy@3595063d7dc3ecbde3e88637b86c792de899b30e",
+    "apache/groovy@5b998aff2d7538ae4daf5c4c5e715152091af409",
+    "apache/groovy@5efaeaa9c21acba9f834ab1dc0b55346074d0111",
+    "apache/groovy@2ef4bef96e1f3f423ae79975a93b73f00a80c46c",
+    "apache/groovy@a351b1592685051769951cc30d19f38ce41d090c",
+    # hbase: 50 of 157
+    "apache/hbase@c610e59c0d65eb689393b53d78104732509f2809",
+    "apache/hbase@3c1c948f45fefb2f6dcb14efdf9cc76ddac85d6d",
+    "apache/hbase@28d84ea0a85c306902de23dd80311b75106ad338",
+    "apache/hbase@160395c9f793dfa6458bde8bbb2973986e2fa3ff",
+    "apache/hbase@e476947d3f87708acce630372fef30bc13959b4c",
+    "apache/hbase@5f75fa0c4f660939d5eea10e3f5418386e90cea1",
+    "apache/hbase@72784c2d836a4b977667449d3adec5e8d15453f5",
+    "apache/hbase@d0941127d424bc76688aec7952388f858d917b14",
+    "apache/hbase@dad90f6cce5bc51e43e3778068d5e45bcb1c9de0",
+    "apache/hbase@632301f52537f44df0575b5441e3b12fa82b485f",
+    "apache/hbase@f482cff0c98803d42ecac2320e07555bb87b983f",
+    "apache/hbase@214694467f3c96152eb1b0320b826f674073c7cf",
+    "apache/hbase@8607a22a7b5367d653dc321afca36d8348b9f8ee",
+    "apache/hbase@15ef67afe513118c56f3dd852c9c03b70f1e3959",
+    "apache/hbase@8192a6b6ee16676662ca05aa83e6eea62da08533",
+    "apache/hbase@f60e26e77178a34e87c8e5c6d907f70a18207801",
+    "apache/hbase@004f0abb461cc3ef704824568256bab84b1aa8e7",
+    "apache/hbase@657c26acb8f78b0d86e0427e1bd75e2cddbd928f",
+    "apache/hbase@34e9a6ff301f40aa3f6ce33ac1b86f9e50fa6694",
+    "apache/hbase@5f9ef02234e15337ca9e5eaa1909f2a04a71db23",
+    "apache/hbase@8fa5b0b946c01516076fa944a310b33224ff21a9",
+    "apache/hbase@f1c41e307e4e55e7849f35e09c3de2fcd4dbbd2b",
+    "apache/hbase@bb87ad10e07f0be2b0acc0de80b59b90868afd1a",
+    "apache/hbase@060b8aca8601d323c1a623defdac9c04b704c136",
+    "apache/hbase@17ac2fe9c13d2b567c6bc06690e1491dfba83090",
+    "apache/hbase@d45e0a7d41923c132985ea207dfb72feccded7a9",
+    "apache/hbase@a48d30984a9afad0b759aba6933e1b9807fdcd26",
+    "apache/hbase@e61bf1bf2582cad20c54585ceea21ec090984c1a",
+    "apache/hbase@c1e5350be794180ce43bdc420b880f21160197d7",
+    "apache/hbase@59fc163e942c0981376478f5b3fe4ff14ae998dd",
+    "apache/hbase@5fc468c60c770c751669e98bc003603a0ee36618",
+    "apache/hbase@61bce903626cfe775e7b2df32b46568bbc6fe6bd",
+    "apache/hbase@0732ef5ebfea8e254d4a5dad6fe16ecccca3b799",
+    "apache/hbase@87f5b5f3411d96c31b4cb61b9a57ced22be91d1f",
+    "apache/hbase@449fb81286f405cd7b373499c5db65ea61f9ffab",
+    "apache/hbase@25ffbc5f11cf0b281bb30185a0dd61e0d554efa6",
+    "apache/hbase@d2ccdeb8dd47528162a48f273faa4bf8c1b26a99",
+    "apache/hbase@13f3ba3cee4d8a358c3c5ba653fc12643f000aa7",
+    "apache/hbase@ea8833fd63c9ef35292766f646b1e507577e46f5",
+    "apache/hbase@419aca3b6c57245a343ea815ba4408316ed00976",
+    "apache/hbase@341223d86c567e2124802b0a19e1ba7bdc560cad",
+    "apache/hbase@20cac213aff85ee1380aef6d42a1042c2bbe5901",
+    "apache/hbase@81ebe6d40d485a3aee4451acc340cf6db62609b7",
+    "apache/hbase@643ba90185f20419016080d6d32adba9fe7019dd",
+    "apache/hbase@5e9f6d1528ef1020d9d982e2a861db74d48e3105",
+    "apache/hbase@7774f964e62842806d849cae1a6af830c137d737",
+    "apache/hbase@b6ba13c37715422710a142f6f82ba4817129c3d6",
+    "apache/hbase@5be2766ef4b7f915da351725140130a6908b606d",
+    "apache/hbase@14dc08c07f2c47fd7dae59ae1a7e558e1324e300",
+    "apache/hbase@7357b0ce9fb4ae0700538c167edbf2c320783490",
+    # hive: 50 of 302
+    "apache/hive@e120bd8b0b8b74516651f3ae9e4e7d3a170b0d4d",
+    "apache/hive@39c858c77d94d12b5d1d11dd780587c031b49c1d",
+    "apache/hive@e1acfb27ca8ffe5d34e6a4807b80ba3c5ce8a863",
+    "apache/hive@8207489451debe98051898df6b1ec0833fc80bb3",
+    "apache/hive@aa2557b24f4c77638315144cbb6d1c72c04c0f24",
+    "apache/hive@cff3c626e201f1ab6efb2fd58a28fa80ccd83104",
+    "apache/hive@1be112237c4e4804a3db600ece397d6318e5a618",
+    "apache/hive@68a4210808ecf965d9d8bb4c934cb548c334fe72",
+    "apache/hive@19938ded5e847ecde898fe0bfdda0796580f0949",
+    "apache/hive@ee5566b75fb69d7a77352f08e70a88a9f9080384",
+    "apache/hive@0f90719de686afd664b8149ccff2b23600f94cf8",
+    "apache/hive@c6a09ce30c0e9a1a6cc9eb3be37c1363997823dd",
+    "apache/hive@bd780e43fccda9e1b9a995101f7736794b230358",
+    "apache/hive@c550b7de6514ba7dbf91402cd3b3f33a3cc8d631",
+    "apache/hive@75e8be81a8645746baff209b2fc0f997587bd3ce",
+    "apache/hive@f2efa6a2be52f09e700c931a293c816a446bf619",
+    "apache/hive@039fee7f944199eece949e24951e1f7be9c879d4",
+    "apache/hive@5adc8c0e7161d391eb4338827b047f3081834ad1",
+    "apache/hive@7a4eca492672ad92eae191eb065e2ad2d7a4f297",
+    "apache/hive@976bd369b5e59f2a1204f1d28adfbdb71c09a6cf",
+    "apache/hive@1294cbed5a8e069a961e966aba57fb5ae11eb957",
+    "apache/hive@d60802d6a0b211dd005219cf2303fdd5e9eb6764",
+    "apache/hive@0213afb8a31af1f48d009edd41cec9e6c8942354",
+    "apache/hive@ab605910e45cfa65b9895399f09194801f2cc091",
+    "apache/hive@a6c9a49279ca660178888f747c661639ebff6caf",
+    "apache/hive@2bc7cbfa3102c4e6af1064c2eeb0541de4c040de",
+    "apache/hive@bb2f25c1a189b031a9601cb00a3dc2f5d6f5ac4a",
+    "apache/hive@95b449b895ca365b315a75db21a17e26533e7ba3",
+    "apache/hive@8afc9336ef1b813c0ee26925bf0e827b43f6fc24",
+    "apache/hive@74ca2eedf838df30414a583df8139fe4d87b4a7d",
+    "apache/hive@769ccc1c2040ba2cf7c6381a5b31a0868c60cd62",
+    "apache/hive@0f1c112fc489fac3781470589517fd1025a306ed",
+    "apache/hive@db5a52548356312aa1c18c6f5f2ea9a84ec905bd",
+    "apache/hive@e9475e48200ac023d86fa96f5c83fe36198a8593",
+    "apache/hive@d83a0be9852467b3b8b3bef84721bb49e63f57b8",
+    "apache/hive@ea805b9c4cad5258bae2b3601a610777beb97adf",
+    "apache/hive@1a75644d68c8c61fbafb4058fe45b7823492491c",
+    "apache/hive@1e4c9612cacfc11d57134b7601dd1aa9e7984c59",
+    "apache/hive@b965d9180e972810d3f693dc15aa60cd9c7b001e",
+    "apache/hive@4cb87670ef416f86aca94b38270527f636fd4dcc",
+    "apache/hive@f8ded9ba357a9cc49c62da3ce832a05b3f7cef90",
+    "apache/hive@9fc51b0c4b8b0c05d79087351b345bef3b235a7b",
+    "apache/hive@54bba9cbfe991f08b295b2dd0874414770630ee7",
+    "apache/hive@25a6f4cf30345f47deeab84fe657f709c8a6168a",
+    "apache/hive@6d532e7c4396a81b0afd16b66b4873c5fe9398ee",
+    "apache/hive@e7300063d90b515cfb0974bb9737bf553b777526",
+    "apache/hive@723b4ef7f923780275e08bbbd1201efd0248a675",
+    "apache/hive@fe14a9088853abc91740a54f4fe100a8a0cfced6",
+    "apache/hive@ed2f46aa737efb859f23d357fbeafe1b42e7d404",
+    "apache/hive@24f48f12431dfa647f48ba9311676265c71c941f",
+    # kafka: 44 of 44
+    "apache/kafka@3face7fce2489715c040c9756ec05406aaa657d4",
+    "apache/kafka@09f1009d246b82475bbf018d187fff5a3e035539",
+    "apache/kafka@4059f07216a07db0cdd88b46db40914069171838",
+    "apache/kafka@c43eb856d16e648c2a6ab1f87b58f59035fce065",
+    "apache/kafka@efa6410611aa0862065ad804323c280a4d8a372d",
+    "apache/kafka@75c78e9692a479e2c94dbd08e564f64faedd2071",
+    "apache/kafka@c121f4eb82da654acbdd133a556cfe1f9197a46a",
+    "apache/kafka@9c998dd8cd4a489512b6ed34a05afce88a0b1ba2",
+    "apache/kafka@0a659e50f7d98c0a195a7dca4ef9f117ab2aa257",
+    "apache/kafka@d88f1048da6bdc5670102bbbde7bd92fa7af4ccb",
+    "apache/kafka@86a9036a7b03c8ae07d014c25a5eedc315544139",
+    "apache/kafka@487b95454233e981a65c184c7f3b86adf34058ef",
+    "apache/kafka@b3788d8dcbeee7a20f562e878c187a75bac11ff0",
+    "apache/kafka@7f8edbc8e848d22b1cb016a7208bee1e52a65b73",
+    "apache/kafka@4a0e011be3d038763d6326bb0092524f809c3f4d",
+    "apache/kafka@9b85cf9ed02d4b3b87ea39e0c2f8c35e1e813f2f",
+    "apache/kafka@dc634f18f7ea2ef24d202d6a2380365754005b60",
+    "apache/kafka@ea73356905ff4663d0d085c46b348fa4e9b9568d",
+    "apache/kafka@a5c15ba0374acbb43f69b1a556077e4ad53332e8",
+    "apache/kafka@551d57561d6cb9e53aa16e0616190d370d339355",
+    "apache/kafka@889512202c2a2cfba23e358da08747357b60d8ac",
+    "apache/kafka@7b3d1bf6a398f5b1f454a7719d04f5ee9e630f96",
+    "apache/kafka@80784271043d2da8e93055a5f9b1bcfd53347461",
+    "apache/kafka@a5ea6d10a8152df8f1dcb3d7c3fe3635325d82e4",
+    "apache/kafka@fa4ffb8767da18b2b84ef3d3cbeb2d4c5b804dbe",
+    "apache/kafka@00374c3ddf6c4ecc96f58c6685fd107500b976cd",
+    "apache/kafka@79a2f892caef38f28c3ad837ad28b63dcbb58b87",
+    "apache/kafka@634f9af8c0454f46a2510c12c3a155c6fca876e9",
+    "apache/kafka@f8db022b08cf0b7fa65f271711a4103ef4b28897",
+    "apache/kafka@d95f22c12c36a92f9c71a78cabf897d65ddef65f",
+    "apache/kafka@c3010254843dcdf0bd68602f752f690cd76d9813",
+    "apache/kafka@f24a62d4acfc48e23dd4bbb854668a727e9445a8",
+    "apache/kafka@0875ddeb2381c68afb0e4d5a15b25baf4cde29a2",
+    "apache/kafka@9ef2b3ce8e4553504e52385a6370bf641fc6ea1e",
+    "apache/kafka@11afff09908035166febf9b75c410112693ff98c",
+    "apache/kafka@c78a3b173d019e8bb58f4e31c94bf4dd3f7ab614",
+    "apache/kafka@125d69caee993710bc07523fdd3deb0e06b10636",
+    "apache/kafka@233cd4b18af83e9f9eadfaf048cdaa1888faf546",
+    "apache/kafka@5916ef0227d099e5fa05341db3f918f5ef035816",
+    "apache/kafka@5a95c2e1cd555d5f3ec148cc7c765d1bb7d716f9",
+    "apache/kafka@6be908a8296456adee254b405605acff55fd47a5",
+    "apache/kafka@0494cd329f3aaed94b3b46de0abe495f80faaedd",
+    "apache/kafka@18c13d38ed7090801f125088e3eaec7e3c85c09d",
+    "apache/kafka@f15cdc73ddd06e0bf0f319b0d8ad8f63e80cf28d",
+    # spark: 25 of 25
+    "apache/spark@9f5647d62ee569a4c8bdc242adcb8d4e05c662f9",
+    "apache/spark@70f6f9649bdb13b6745473b7edc4cd06b10f99d2",
+    "apache/spark@465c665db1dc65e3b02c584cf7f8d06b24909b0c",
+    "apache/spark@c1fd9cacba8e602cc55a893f0beb05ea48c3a1f6",
+    "apache/spark@ad1a8466e9c10fbe8b455dba17b16973f92ebc15",
+    "apache/spark@3fdce814348fae34df379a6ab9655dbbb2c3427c",
+    "apache/spark@3fd39b87bda77f3c3a4622d854f23d4234683571",
+    "apache/spark@51d41e4b1a3a25a3fde3a4345afcfe4766023d23",
+    "apache/spark@9f410871ca03f4c04bd965b2e4f80167ce543139",
+    "apache/spark@d2b2932d8be01dee31983121f6fffd16177bf48a",
+    "apache/spark@5e92583d38e11d39deb429a39725443111205a4a",
+    "apache/spark@ad0dadaa251b031a480fc2080f792a54ed7dfc5f",
+    "apache/spark@2f523fa0c930f55a42c4c070efb24f87df33e6c2",
+    "apache/spark@9c29c557635caf739fde942f53255273aac0d7b1",
+    "apache/spark@eaac60a1e20e29084b7151ffca964cfaa5ba99d1",
+    "apache/spark@8028a28885dbd90f20e38922240618fc310a0a65",
+    "apache/spark@310981d49a332bd329303f610b150bbe02cf5f87",
+    "apache/spark@f2b3525c17d660cf6f082bbafea8632615b4f58e",
+    "apache/spark@3e4cfe9dbcabc6c3d91b4ad0f0c5834bf5d740d6",
+    "apache/spark@fe2fcb48039ac897242e2cfaed31703fa6116db7",
+    "apache/spark@44c7c62bcfca74c82ffc4e3c53997fff47bfacac",
+    "apache/spark@45f8053be5c635b50c7b4ef5a0dc75d30f411291",
+    "apache/spark@21112e8a14c042ccef4312079672108a1082a95e",
+    "apache/spark@3d0c3af0a76757c20e429c38efa4f14a15c9097a",
+    "apache/spark@c7ac027d5fd7a80d3122a9269b2bb9c28c6a57db",
+    # zeppelin: 36 of 36
+    "apache/zeppelin@154ee11842a9ff874a132ab2e80f6c06dfffa190",
+    "apache/zeppelin@3c0a3b3fcf736e18fa73ba56c22a0b8f74042eb4",
+    "apache/zeppelin@0f81b6d6132471ddf0e91cc3738da1ff365604f8",
+    "apache/zeppelin@ca7c9cd8156d3647cfbd20291f37e2153c2f2326",
+    "apache/zeppelin@eae08cfbaaf41a562db98c954f136742fdb639c1",
+    "apache/zeppelin@8774f80732927eaa62709ea0f790fb165847a389",
+    "apache/zeppelin@e42a8c5c1689ffec6e7ea8df5a8f21d61e04e2ef",
+    "apache/zeppelin@c73899420c93454ff689aa3c5c8e4c80df1c10ce",
+    "apache/zeppelin@b7d98b3f119c7dcdfc7064cd56be8fdb8bbaabd9",
+    "apache/zeppelin@c8a82bce2bc9fe6a98f99824bdbddcc06b054742",
+    "apache/zeppelin@e763b3bf3e8a26a2e2134bc615aac1bff59cd82d",
+    "apache/zeppelin@341883d9ed92a4079cb486d2b6b2b1d0c40f1575",
+    "apache/zeppelin@383ec63811ccba6a1091e173cd5b6ec388ab6a85",
+    "apache/zeppelin@e1f0a3205eb5aede0b2d80c9d3de59b3f47b699c",
+    "apache/zeppelin@14d13de06d312ba92bfa42a239af80354ee03866",
+    "apache/zeppelin@9f32ecea9f77cbbe38ea35ff7c9a3cef8e3d19ec",
+    "apache/zeppelin@6137c2a8136b31ae934662c2909ad1b54070a053",
+    "apache/zeppelin@fe3dbdb1cb4c86877697736a05d685e1c27a5856",
+    "apache/zeppelin@105538caa93cc932844a717bbe6974d37f49f619",
+    "apache/zeppelin@c66f90917955482e15db834566c242208dd361ba",
+    "apache/zeppelin@0758b707869ff81b70dd845ccdaa017356968e6b",
+    "apache/zeppelin@fa271b9cade635002c816c9605471e9e20294341",
+    "apache/zeppelin@41f9fd921d77f5112107ba76c8794213cf3af929",
+    "apache/zeppelin@76e0027c2d43ac693c86a2123c2b589b9faaaeb3",
+    "apache/zeppelin@0a47b1393a3e8b3f907326ced359fe8b987c4fc7",
+    "apache/zeppelin@f6b58ee5a06d32af37903cc768e106079d267b2d",
+    "apache/zeppelin@e1f20ddda2d9795b28cfd61e9e03a86b398da9e3",
+    "apache/zeppelin@a4a86862ed207a5d3476d26ca464d30773669482",
+    "apache/zeppelin@0e087455af491a1c4b0fd393ceed39489c790793",
+    "apache/zeppelin@c3e908e613eceeff5f3d7b85466ca734d3a42846",
+    "apache/zeppelin@0e719dff54e2397b94a7a2011331646ad4094fbc",
+    "apache/zeppelin@4c269e6d860320e2612eb6b77785c6d1ff3ef106",
+    "apache/zeppelin@58cdba2a8c52386aed780355bca9c54599bf4e86",
+    "apache/zeppelin@61b7162fb850c682d8f3f6467816cc17a95f65f9",
+    "apache/zeppelin@09b75c86c8665730885f93282a690ffd22cd7e1a",
+    "apache/zeppelin@11becdec707ee22c879a40320d26149ac73cc90c",
+    # zookeeper: 19 of 19
+    "apache/zookeeper@d1222313af892252ea0c056418f28f0e194e2b3f",
+    "apache/zookeeper@b9beabf5cfbb8e447f67a8050486ca2821132f61",
+    "apache/zookeeper@3824da0b649c6a6a698cfe6c79ca3d44a9e94f29",
+    "apache/zookeeper@8ec4c58eb37880a812bb2e23e8b3ec2a5e3b7f32",
+    "apache/zookeeper@395b5effc712bb8d960ab0f2c2ee6f6fdb47140c",
+    "apache/zookeeper@dad9038097c9ae699a32f812c6aa4410bf63b735",
+    "apache/zookeeper@df984c4c438971f1fea05d9d1cb00742c0eb64e7",
+    "apache/zookeeper@51cd9ed37bea20aeb10c8c80ad3279bbca6f5582",
+    "apache/zookeeper@a9a0624823d0704b766e5208079c232dce8f25ea",
+    "apache/zookeeper@df7e637a4d073c75270c32b107b7c1ceab29d148",
+    "apache/zookeeper@9fc632c4f0a340b0a00ec6dff39c7b454c802822",
+    "apache/zookeeper@0706b40afad079f19fe9f76c99bbb7ec69780dbd",
+    "apache/zookeeper@a17ca1544fabfa9fa93ba7d7da7efa7ce3b96efc",
+    "apache/zookeeper@0b3ea918139583bebec3240194ddbd41b987d486",
+    "apache/zookeeper@fb267672d219c73c0cf2527fafebc1a0b17d3bee",
+    "apache/zookeeper@5fe68506f217246c7ebd96803f9c78e13ec2f11a",
+    "apache/zookeeper@693f81bd103d14c80c38609bbc6cddb356310b3d",
+    "apache/zookeeper@0214cfcdde243e0adf2e81c94bb3d48e25308f2b",
+    "apache/zookeeper@0e604b1006d0edc079004639e63477a800f2f9f5",
+]
 
 [[pairs]]
 name = "hbase"
@@ -40,7 +506,7 @@ run = "{kg_commit}"
 explainer = "mlm-edits"
 where = { project = "hbase" }
 params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["hbase"], tokenizer = "microsoft/codebert-base", workers = 11 }
+options = { projects = ["hbase"], tokenizer = "microsoft/codebert-base", workers = 7 }
 
 [[pairs]]
 name = "cassandra"
@@ -49,7 +515,7 @@ run = "{kg_commit}"
 explainer = "mlm-edits"
 where = { project = "cassandra" }
 params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["cassandra"], tokenizer = "microsoft/codebert-base", workers = 11 }
+options = { projects = ["cassandra"], tokenizer = "microsoft/codebert-base", workers = 7 }
 
 [[pairs]]
 name = "camel"
@@ -58,43 +524,34 @@ run = "{kg_commit}"
 explainer = "mlm-edits"
 where = { project = "camel" }
 params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["camel"], tokenizer = "microsoft/codebert-base", workers = 11 }
+options = { projects = ["camel"], tokenizer = "microsoft/codebert-base", workers = 7 }
 
 [[pairs]]
-name = "activemq"
+name = "kafka"
 model = "kg-commit"
 run = "{kg_commit}"
 explainer = "mlm-edits"
-where = { project = "activemq" }
+where = { project = "kafka" }
 params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["activemq"], tokenizer = "microsoft/codebert-base", workers = 11 }
+options = { projects = ["kafka"], tokenizer = "microsoft/codebert-base", workers = 7 }
 
 [[pairs]]
-name = "zeppelin"
+name = "zookeeper"
 model = "kg-commit"
 run = "{kg_commit}"
 explainer = "mlm-edits"
-where = { project = "zeppelin" }
+where = { project = "zookeeper" }
 params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["zeppelin"], tokenizer = "microsoft/codebert-base", workers = 11 }
+options = { projects = ["zookeeper"], tokenizer = "microsoft/codebert-base", workers = 7 }
 
 [[pairs]]
-name = "spark"
+name = "groovy"
 model = "kg-commit"
 run = "{kg_commit}"
 explainer = "mlm-edits"
-where = { project = "spark" }
+where = { project = "groovy" }
 params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["spark"], tokenizer = "microsoft/codebert-base", workers = 11 }
-
-[[pairs]]
-name = "flink"
-model = "kg-commit"
-run = "{kg_commit}"
-explainer = "mlm-edits"
-where = { project = "flink" }
-params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["flink"], tokenizer = "microsoft/codebert-base", workers = 11 }
+options = { projects = ["groovy"], tokenizer = "microsoft/codebert-base", workers = 7 }
 
 [[pairs]]
 name = "hive"
@@ -103,4 +560,40 @@ run = "{kg_commit}"
 explainer = "mlm-edits"
 where = { project = "hive" }
 params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
-options = { projects = ["hive"], tokenizer = "microsoft/codebert-base", workers = 11 }
+options = { projects = ["hive"], tokenizer = "microsoft/codebert-base", workers = 7 }
+
+[[pairs]]
+name = "spark"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "spark" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["spark"], tokenizer = "microsoft/codebert-base", workers = 7 }
+
+[[pairs]]
+name = "activemq"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "activemq" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["activemq"], tokenizer = "microsoft/codebert-base", workers = 7 }
+
+[[pairs]]
+name = "flink"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "flink" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["flink"], tokenizer = "microsoft/codebert-base", workers = 7 }
+
+[[pairs]]
+name = "zeppelin"
+model = "kg-commit"
+run = "{kg_commit}"
+explainer = "mlm-edits"
+where = { project = "zeppelin" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { projects = ["zeppelin"], tokenizer = "microsoft/codebert-base", workers = 7 }
