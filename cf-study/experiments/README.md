@@ -18,6 +18,7 @@ run = "runs/models/_template/toy" # the trained model, relative to cf-study/, or
 explainer = "_template"
 params = { max_edits = 3, seed = 1 }      # for the method
 options = {}                      # for the model
+# where = { project = "kafka" }   # this pair takes only these of the selected instances
 # coupling = "in-process"         # overrides the method's own coupling
 ```
 

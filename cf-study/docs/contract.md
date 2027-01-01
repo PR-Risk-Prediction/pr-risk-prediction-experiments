@@ -66,7 +66,7 @@ folder, `instances` the dataset's `instances.jsonl` and `options` a dict from th
 | Method | Returns |
 |---|---|
 | `info()` | a dict with at least `name`, `views` and `threshold`. Add whatever helps a reader of the records |
-| `keys()` | the keys the model can score |
+| `keys()` | the keys the model can score. Other instances are skipped |
 | `instance(key, view)` | the instance as that view shows it, as plain JSON, so a method can plan edits |
 | `predict(key, view, edit_sets)` | a list with one score per edit set. An empty edit set means the instance unchanged |
 | `locate(key, view, edits)` | optional. Where the edits land in the code, as a list of locations |

@@ -34,7 +34,11 @@ def instances_path(experiment: Experiment) -> Path:
     return path
 
 
-def select_keys(experiment: Experiment) -> list[str]:
+def has(row: dict, where: dict) -> bool:
+    return all(row.get(name) == value for name, value in where.items())
+
+
+def select_rows(experiment: Experiment) -> list[dict]:
     path = instances_path(experiment)
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if experiment.keys:
@@ -43,13 +47,22 @@ def select_keys(experiment: Experiment) -> list[str]:
         if missing:
             raise ConfigError(f"keys not in {path.name}: {missing[:5]}")
         wanted = set(experiment.keys)
-        keys = [row["key"] for row in rows if row["key"] in wanted]
+        rows = [row for row in rows if row["key"] in wanted]
     else:
-        keys = [row["key"] for row in rows if (experiment.split is None or row.get("split") == experiment.split)
-                and all(row.get(name) == value for name, value in experiment.where.items())]
-        if experiment.where and not keys:
+        rows = [row for row in rows if (experiment.split is None or row.get("split") == experiment.split)
+                and has(row, experiment.where)]
+        if experiment.where and not rows:
             raise ConfigError(f"no instance of {path.name} has {experiment.where} in this split")
-    return keys[: experiment.limit] if experiment.limit else keys
+    return rows[: experiment.limit] if experiment.limit else rows
+
+
+def select_keys(experiment: Experiment, pair: Pair | None = None) -> list[str]:
+    """The instances of an experiment, or the part of them that a pair asks for."""
+    rows = select_rows(experiment)
+    keys = [row["key"] for row in rows if pair is None or has(row, pair.where)]
+    if pair is not None and pair.where and not keys:
+        raise ConfigError(f"{pair.name}: no selected instance has {pair.where}")
+    return keys
 
 
 def model_spec(pair: Pair, local: Local, instances: Path) -> dict:
@@ -160,7 +173,8 @@ def run_experiment(experiment: Experiment, local: Local, only: list[str] | None 
     pairs = [pair for pair in experiment.pairs if not only or pair.name in only]
     if only and len(pairs) != len(set(only)):
         raise ConfigError(f"unknown pair names in {only}. The pairs are {[p.name for p in experiment.pairs]}")
-    keys = select_keys(experiment)
-    echo(f"{experiment.name}: {len(pairs)} pairs on {len(keys)} instances of {experiment.dataset.name}")
-    states = [run_pair(experiment, pair, keys, local, runs_root, dry_run, force, echo) for pair in pairs]
+    echo(f"{experiment.name}: {len(pairs)} pairs on {len(select_keys(experiment))} instances of "
+         f"{experiment.dataset.name}")
+    states = [run_pair(experiment, pair, select_keys(experiment, pair), local, runs_root, dry_run, force, echo)
+              for pair in pairs]
     return states.count("failed")

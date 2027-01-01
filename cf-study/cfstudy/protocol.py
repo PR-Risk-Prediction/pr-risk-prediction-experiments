@@ -360,7 +360,8 @@ def run_explainer(explain_one, argv=None):
 
     ctx holds view, threshold, params, info (the model's info) and original_score (the model's score
     for the unedited instance). By default only flagged instances are explained (original score at or
-    above the threshold). params "only_flagged" = false explains every instance.
+    above the threshold). params "only_flagged" = false explains every instance. An instance that the
+    model does not list in its keys is skipped.
 
     explain_one returns a dict with at least found (bool), edits (a list) and final_score. The harness
     adds the key, the score before, the costs (calls, scored, seconds) and, when the model can, where
@@ -380,11 +381,16 @@ def run_explainer(explain_one, argv=None):
             info = model.info()
             threshold = float(params.get("threshold", info.get("threshold", 0.5)))
             only_flagged = bool(params.get("only_flagged", True))
+            served = set(model.keys()) if keys and "keys" in model.capabilities else None
             for i, key in enumerate(keys, 1):
                 record = {"key": key, "model": spec["model"]["name"], "explainer": spec["explainer"],
                           "view": view, "threshold": threshold}
                 started = time.time()
                 calls, scored = model.calls, model.scored
+                if served is not None and key not in served:
+                    record.update(found=False, skipped="not served by the model", calls=0, scored=0, seconds=0.0)
+                    writer.write(record)
+                    continue
                 try:
                     original = float(model.predict(key, view, [[]])[0])
                     record["original_score"] = original

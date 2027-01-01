@@ -73,6 +73,18 @@ def test_keys_follow_the_selection(toy_run):
         select_keys(experiment)
 
 
+def test_a_pair_can_take_a_part_of_the_selection(toy_run):
+    experiment = smoke(toy_run)
+    experiment.split, experiment.limit = None, 10
+    [pair, other] = experiment.pairs
+    pair.where = {"label": 1}
+    flagged = select_keys(experiment, pair)
+    assert flagged and set(flagged) < set(select_keys(experiment)) == set(select_keys(experiment, other))
+    pair.where = {"label": "no such label"}
+    with pytest.raises(ConfigError, match="no selected instance"):
+        select_keys(experiment, pair)
+
+
 def test_a_mismatched_view_stops_the_run(toy_run, current_local, tmp_path):
     experiment = smoke(toy_run)
     experiment.pairs[0].model.data["model"]["views"] = ["graph"]
