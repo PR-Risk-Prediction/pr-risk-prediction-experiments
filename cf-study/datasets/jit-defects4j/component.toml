@@ -1,0 +1,7 @@
+description = "JIT-Defects4J: 27,319 commits of 21 Java projects, with the lines of each bug-inducing commit labelled"
+
+# prepare.py reads pandas pickles, so it runs in the environment of models/jit-smart (README.md).
+
+[dataset]
+instances = "data/jit-defects4j/instances.jsonl"
+prepare = "prepare.py"

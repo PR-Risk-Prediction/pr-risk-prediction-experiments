@@ -89,10 +89,10 @@ rejects an op it does not support.
 
 | View | Instance looks like | Edits | Offered by |
 |---|---|---|---|
-| `features` | `{name: number}` | `{"op": "set", "feature": name, "value": number}` | the template. Metric models such as Kamei-style ones |
+| `features` | `{name: number}` | `{"op": "set", "feature": name, "value": number}` | the template, [jit-smart](../models/jit-smart/). Metric models such as Kamei-style ones |
 | `graph` | node and edge counts per type, and with `detail = "full"` the edge lists and the feature units of each node type | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}`, `{"op": "mask_feature", "node_type": t, "node": i, "unit": u}` (one input of one node set to 0, its training mean) | [pr-hetero-gnn](../models/pr-hetero-gnn/) |
-| `code` | for each changed file, the tokens of the code the model reads, each with its line kind (added, context or removed), its line and columns in the PR's final file, and whether a method may edit it | `{"op": "replace", "file": i, "line": L, "start": a, "end": b, "text": t}` on the final file | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
-| `text` | the PR's own text as the model reads it (title and description), token by token | `{"op": "replace", "field": "title" or "description", "start": a, "end": b, "text": t}` | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings |
+| `code` | for each changed file, the tokens of the code the model reads, each with its line kind (added, context or removed), its line and columns in the PR's final file, and whether a method may edit it | `{"op": "replace", "file": i, "line": L, "start": a, "end": b, "text": t}` on the final file | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings. [jit-smart](../models/jit-smart/), on its cleaned lines |
+| `text` | the PR's own text as the model reads it (title and description), token by token | `{"op": "replace", "field": "title" or "description", "start": a, "end": b, "text": t}` | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings. [jit-smart](../models/jit-smart/), whose one field is `message` |
 
 A graph model may also declare which relations a method may edit, in `info()`: `graph_domain` and a
 `relations` list, each logical relationship once with the store that holds its other direction

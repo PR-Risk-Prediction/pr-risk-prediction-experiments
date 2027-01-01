@@ -1,0 +1,10 @@
+# The authors used Python 3.8, PyTorch 1.9.0+cu111 and transformers 4.9.1. These are the versions we moved
+# to, because the server has Python 3.12 only (README.md, Changes from the original).
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.5.1
+transformers==4.46.3
+tokenizers==0.20.3
+pandas==2.2.3
+numpy==1.26.4
+scikit-learn==1.5.2
+tqdm==4.67.1

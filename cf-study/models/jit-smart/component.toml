@@ -1,0 +1,10 @@
+description = "JIT-Smart (Chen et al., FSE 2024): commit-level CodeBERT with 14 metrics, trained together with a line localiser"
+
+[env]
+manager = "venv"
+python = "3.12"                     # what the department server has. 3.11 works too (README.md)
+requirements = "env/requirements.txt"
+
+[model]
+api = "api.py"
+views = ["code", "text", "features"]

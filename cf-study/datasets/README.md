@@ -7,6 +7,7 @@ go to `data/<name>/`, which is not committed.
 | Dataset | What | State |
 |---|---|---|
 | [prism-kafka](prism-kafka/) | our Kafka PRs (PRismBench), with the frozen Stage 1 split | ready. Other repositories later |
+| [jit-defects4j](jit-defects4j/) | 27,319 commits of 21 Java projects, with labelled lines | ready |
 | [_toy](_toy/) | 30 made-up changes | for the templates and tests |
 
 Published datasets (ApacheJIT and the others in the team's sheet) are added after the shortlist. A
