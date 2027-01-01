@@ -161,13 +161,18 @@ def features(graph, table, words):
 
 
 def links(graph):
-    """Who passes a message to whom, as the authors have it: parents and children both ways, every node to itself, and
-    all nodes to the extra node, which gives nothing back. Rows are divided by their sums. Sorted by row and column."""
-    n = len(graph.label)
+    """linked() for the parents and children of a graph."""
     child = np.flatnonzero(graph.parent >= 0)
-    parent, nodes = graph.parent[child], np.arange(n + 1)
-    row = np.concatenate([child, parent, nodes, np.full(n, n)])
-    column = np.concatenate([parent, child, nodes, nodes[:-1]])
+    return linked(len(graph.label), graph.parent[child], child)
+
+
+def linked(n, one, other):
+    """Who passes a message to whom among n nodes, as the authors have it: over every link (one, other) both ways, from
+    every node to itself, and from all nodes to the extra node, which gives nothing back. Rows are divided by their
+    sums. Sorted by row and column."""
+    nodes = np.arange(n + 1)
+    row = np.concatenate([other, one, nodes, np.full(n, n)])
+    column = np.concatenate([one, other, nodes, nodes[:-1]])
     order = np.lexsort((column, row))
     row, total = row[order], np.bincount(row, minlength=n + 1)
     return Sparse(row, column[order], (1 / total[row]).astype(np.float32), (n + 1, n + 1))

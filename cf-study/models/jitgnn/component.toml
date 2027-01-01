@@ -8,4 +8,4 @@ requirements = "env/requirements.txt"
 
 [model]
 api = "api.py"
-views = ["code"]
+views = ["graph", "code"]

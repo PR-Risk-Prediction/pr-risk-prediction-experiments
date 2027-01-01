@@ -1,0 +1,63 @@
+# Every method that fits JITGNN for the first time, on six Kafka commits of 2017 to 2019 with a known fix. The model has
+# not seen them in training. OFS/OBS, CF2 and CFExplainer may change every link of both syntax trees, as their papers
+# have it. Needs a trained run, the clones (JITGNN_CLONES in local.toml) and a prepared datasets/apachejit-fixes.
+name = "jitgnn-smoke"
+dataset = "apachejit-fixes"
+
+[select]
+split = "test"
+where = { project = "kafka" }
+limit = 6
+
+[[pairs]]
+name = "real-fix"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+params = { edits = "data/apachejit-fixes/edits/kafka.jsonl.xz", only_flagged = false }
+
+[[pairs]]
+name = "ofs-obs"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "ofs-obs"
+params = { k = 5, eta = 2000, seed = 0 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "cf2"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cf2"
+options = { edit = "all" }
+
+[[pairs]]
+name = "cfexplainer"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cfexplainer"
+options = { edit = "all" }
+
+[[pairs]]
+name = "kernel-shap"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "kernel-shap"
+params = { only_flagged = false, seed = 0, batch_size = 64 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "lime"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "lime"
+params = { only_flagged = false, seed = 0, batch_size = 64, samples = 500, kernel_width = 0.25 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "mlm-code"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+params = { k = 10, max_size = 5, budget = 300, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 6 }

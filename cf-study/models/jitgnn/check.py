@@ -4,11 +4,13 @@
     python -m cfstudy exec models/jitgnn -- python check.py inputs --project kafka
     python -m cfstudy exec models/jitgnn -- python check.py scores --run ../../runs/models/jitgnn/seed42
     python -m cfstudy exec models/jitgnn -- python check.py adapter --run ../../runs/models/jitgnn/seed42
+    python -m cfstudy exec models/jitgnn -- python check.py links --run ../../runs/models/jitgnn/seed42
 
 graphs   AstDiff.java against GumTree's own command line and the authors' reading of its output
 inputs   the tables of inputs.py against the authors' dense ones, and their model's answer to both
 scores   a trained run against the authors' own scores, which their notebook shows for about 1,000 test commits
 adapter  api.py against the run's predictions.csv, for unedited commits
+links    soft_forward against real edits: a weight of 0 has to give the score of a dropped link
 """
 import argparse
 import csv
@@ -164,22 +166,57 @@ def check_scores(args):
     return True
 
 
-def check_adapter(args):
+def open_adapter(args, **options):
     import api
-    adapter = api.load(args.run, args.data / "instances.jsonl", {"clones": args.clones, "threads": 2})
-    ours, worst = read_predictions(args.run), 0.0
-    keys = every([k for k in adapter.keys() if k.startswith(f"apache/{args.project}@") and k.split("@")[1] in ours],
-                 args.commits)
+    adapter = api.load(args.run, args.data / "instances.jsonl", {"clones": args.clones, "threads": 2, **options})
+    ours = read_predictions(args.run)
+    return adapter, ours, every([k for k in adapter.keys() if k.startswith(f"apache/{args.project}@")
+                                 and k.split("@")[1] in ours], args.commits)
+
+
+def check_adapter(args):
+    adapter, ours, keys = open_adapter(args)
+    worst = 0.0
     for key in keys:
-        worst = max(worst, abs(adapter.predict(key, "code", [[]])[0] - float(ours[key.split("@")[1]]["score"])))
+        for view in ("code", "graph"):
+            worst = max(worst, abs(adapter.predict(key, view, [[]])[0] - float(ours[key.split("@")[1]]["score"])))
     adapter.close()
     print(f"{len(keys)} unedited commits of {args.project}: largest difference to predictions.csv {worst:.1e}")
     return bool(keys) and worst < 1e-4
 
 
+def check_links(args):
+    """Random sets of links dropped for real and by weight, and the gradient against a small step."""
+    import torch
+    adapter, _, keys = open_adapter(args, edit="all")
+    rng, worst, slopes = np.random.default_rng(0), 0.0, []
+    for key in keys:
+        data = adapter.graph_data(key)
+        sizes = {r: data[r].edge_index.shape[1] for r in data.edge_types}
+        for share in (0, 0.1, 0.5, 1):
+            gone = {r: rng.random(n) < share for r, n in sizes.items()}
+            edits = [{"op": "drop_edge", "relation": list(r), "index": int(i)} for r, drop in gone.items()
+                     for i in np.flatnonzero(drop)]
+            weights = {r: torch.from_numpy((~drop).astype(np.float32)) for r, drop in gone.items()}
+            worst = max(worst, abs(adapter.predict(key, "graph", [edits])[0]
+                                   - float(adapter.soft_forward(data, weights)[0])))
+        weights = {r: torch.full((n,), 0.5, requires_grad=True) for r, n in sizes.items()}
+        slope = torch.autograd.grad(adapter.soft_forward(data, weights)[0], list(weights.values()))
+        step = [0.01 * g / (torch.cat(slope).norm() + 1e-12) for g in slope]
+        moved = [float(adapter.soft_forward(data, {r: w.detach() + sign * s for (r, w), s in
+                                                   zip(weights.items(), step, strict=True)})[0]) for sign in (1, -1)]
+        slopes.append((float(torch.cat(slope).norm()), (moved[0] - moved[1]) / 0.02))
+    adapter.close()
+    a, b = map(np.array, zip(*slopes, strict=True))
+    print(f"{len(keys)} commits of {args.project}, 4 sets of dropped links each: largest difference {worst:.1e}")
+    print(f"gradients: {(a > 0).mean():.0%} of the commits have one, largest difference to a small step "
+          f"{np.abs(a - b).max():.1e} (the largest gradient is {a.max():.1e})")
+    return bool(keys) and worst < 1e-5
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["graphs", "inputs", "scores", "adapter"])
+    parser.add_argument("what", choices=["graphs", "inputs", "scores", "adapter", "links"])
     parser.add_argument("--project", default="kafka")
     parser.add_argument("--run", type=Path)
     parser.add_argument("--clones", type=Path, nargs="+")
@@ -188,7 +225,7 @@ def main(argv=None):
     parser.add_argument("--commits", type=int, default=30)
     parser.add_argument("--files", type=int, default=50, help="for graphs. The authors' way takes a second per file")
     args = parser.parse_args(argv)
-    if args.what in ("scores", "adapter") and not args.run:
+    if args.what in ("scores", "adapter", "links") and not args.run:
         parser.error("give the run folder with --run")
     return 0 if globals()[f"check_{args.what}"](args) else 1
 

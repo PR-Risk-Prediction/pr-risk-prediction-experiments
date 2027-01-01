@@ -90,8 +90,8 @@ rejects an op it does not support.
 | View | Instance looks like | Edits | Offered by |
 |---|---|---|---|
 | `features` | `{name: number}` | `{"op": "set", "feature": name, "value": number}` | the template. Metric models such as Kamei-style ones |
-| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists and the feature units of each node type | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}`, `{"op": "mask_feature", "node_type": t, "node": i, "unit": u}` (one input of one node set to 0, its training mean) | [pr-hetero-gnn](../models/pr-hetero-gnn/), [kg-commit](../models/kg-commit/) |
-| `code` | for each changed file, the tokens of the code the model reads, each with its line kind (added, context or removed), its line and columns in the PR's final file, and whether a method may edit it | `{"op": "replace", "file": i, "line": L, "start": a, "end": b, "text": t}` on the final file, or `{"op": "rewrite", "file": i, "text": t}` for the whole final file (kg-commit) | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings, [kg-commit](../models/kg-commit/) |
+| `graph` | node and edge counts per type, and with `detail = "full"` the edge lists and the feature units of each node type | `{"op": "drop_edge", "relation": [src, rel, dst], "index": i}`, `{"op": "add_edge", "relation": [src, rel, dst], "endpoints": [i, j]}`, `{"op": "mask_feature", "node_type": t, "node": i, "unit": u}` (one input of one node set to 0, its training mean) | [pr-hetero-gnn](../models/pr-hetero-gnn/), [kg-commit](../models/kg-commit/), [jitgnn](../models/jitgnn/) |
+| `code` | for each changed file, the tokens of the code the model reads, each with its line kind (added, context or removed), its line and columns in the PR's final file, and whether a method may edit it | `{"op": "replace", "file": i, "line": L, "start": a, "end": b, "text": t}` on the final file, or `{"op": "rewrite", "file": i, "text": t}` for the whole final file (kg-commit, jitgnn) | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings, [kg-commit](../models/kg-commit/), [jitgnn](../models/jitgnn/) |
 | `text` | the PR's own text as the model reads it (title and description), token by token | `{"op": "replace", "field": "title" or "description", "start": a, "end": b, "text": t}` | [pr-hetero-gnn](../models/pr-hetero-gnn/), runs with text embeddings, and [kg-commit](../models/kg-commit/) for the commit message |
 
 A graph model may also declare which relations a method may edit, in `info()`: `graph_domain` and a
@@ -161,7 +161,8 @@ results pass through JSON, so it sees the same values. In-process, `model.handle
 model's README lists for gradient methods, for pr-hetero-gnn `torch_model`, `graph_data(key)`,
 `forward(data)` and `soft_forward(data, edge_weights, feature_weights)`. `soft_forward` is the soft
 mask that matches the graph view's edits: a weight of 0 scores exactly as dropping the edge, or as
-`mask_feature` on an input. An in-process method needs its own packages
+`mask_feature` on an input. CF² and CFExplainer need only `graph_data(key)` (with `edge_types`, `num_nodes` and
+`data[relation].edge_index`) and `soft_forward`, which jitgnn has too. An in-process method needs its own packages
 installed in the model's environment, and it usually needs a small adapter for each model it supports,
 because every model exposes its internals differently. The experiment file can change the coupling of a
 pair with `coupling = "in-process"`.

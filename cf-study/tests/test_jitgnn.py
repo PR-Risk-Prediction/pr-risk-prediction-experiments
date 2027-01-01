@@ -13,7 +13,7 @@ import pytest
 np = pytest.importorskip("numpy")
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "jitgnn"
-MODULES = ("fetch_upstream", "graphs", "inputs", "jitgnn", "api", "train")
+MODULES = ("fetch_upstream", "graphs", "inputs", "trees", "jitgnn", "api", "train")
 
 
 @pytest.fixture
@@ -217,66 +217,158 @@ def test_the_vocabulary_counts_nodes_and_keeps_the_most_frequent_words(model, tm
 
 
 # ------------------------------------------------------------------------------------------ the adapter
+def words_as_tree(graphs, text, changed):
+    """A stand-in for GumTree's tree: the first word of a file is the parent of the others."""
+    words = text.replace("{", " ").replace("}", " ").replace(";", " ").split() if changed else []
+    place, nodes = 0, []
+    for i, word in enumerate(words):
+        place = text.index(word, place)
+        nodes.append((word, place, place + len(word), 0 if i else -1))
+        place += len(word)
+    numbers = [np.array(x, np.int32) for x in zip(*[n[1:] for n in nodes], strict=True)] or [np.empty(0, np.int32)] * 3
+    return graphs.Side([n[0] for n in nodes], numbers[2], numbers[0], numbers[1], np.ones(len(nodes), np.uint8))
+
+
 @pytest.fixture
 def adapter(model, history, tmp_path, monkeypatch):
-    """The adapter with a stand-in for GumTree and the model: it scores the changed files and the metrics by size."""
+    """The adapter with stand-ins for GumTree and the trained model. The score is the share of linked nodes."""
     graphs, (folder, commits) = model("graphs"), history
+    trees, inputs = model("trees"), model("inputs")
 
     class Fake:
         def __init__(self, threads):
             pass
 
-        def many(self, pairs):
-            return [None if "{{" in b else (a, b) for a, b in pairs]
+        def many(self, pairs, task=graphs.GRAPHS):
+            if task == graphs.ERRORS:
+                return [tuple(text.count("{{") for text in pair) for pair in pairs]
+            return [[words_as_tree(graphs, text, a != b) for text in (a, b)] for a, b in pairs]
 
         def close(self):
             pass
 
+    class Model:
+        epoch, seen = 3, []
+
+        def open(self, files, metrics):
+            return trees.CommitGraph(files, {"class": 0, "int": 1, "b": 2}.get, metrics)
+
+        def score(self, commit, edited=None):
+            edited = edited or commit.edit([])
+            self.seen.append((commit, edited, commit.tables(edited, 3)))
+            return sum(ends.shape[1] for ends in edited.links) / 100
+
     monkeypatch.setattr(graphs, "AstDiff", Fake)
-    score = SimpleNamespace(epoch=3, seen=[])
-    score.score_files = lambda files, metrics: score.seen.append((files, metrics)) or len(files) / 10
+    score = Model()
     monkeypatch.setitem(sys.modules, "jitgnn", SimpleNamespace(Trained=lambda run, device: score))
-    data = tmp_path / "data"
+    data = tmp_path / "apachejit"
     (data / "projects").mkdir(parents=True)
     (data / "sets").mkdir()
+    (tmp_path / "apachejit-fixes").mkdir()
     keys = [f"apache/kafka@{commits[n]}" for n in ("add", "change", "delete")]
     other = "apache/hive@" + "a" * 40
     rows = [{"key": k, "project": k[7:].split("@")[0], "commit": k.split("@")[1], "label": 1} for k in [*keys, other]]
-    (data / "instances.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    for place in (data, tmp_path / "apachejit-fixes"):
+        (place / "instances.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     (data / "sets" / "balanced_train.txt").write_text(keys[0] + "\n", encoding="utf-8")
     with open(data / "projects" / "apache_kafka.csv", "w", encoding="utf-8", newline="") as f:
         out = csv.writer(f)
-        out.writerow(["commit_id", "buggy", *model("inputs").METRICS])
+        out.writerow(["commit_id", "buggy", *inputs.METRICS])
         out.writerows([k.split("@")[1], "True", 5, 2, *range(10)] for k in keys)
-    made = model("api").load("run", str(data / "instances.jsonl"), {"clones": [str(folder.parent)]})
-    yield made, keys, score
-    made.close()
+    made = []
+
+    def load(**options):
+        made.append(model("api").load("run", str(tmp_path / "apachejit-fixes" / "instances.jsonl"),
+                                      {"clones": [str(folder.parent)], **options}))
+        return made[-1]
+
+    yield load, keys, score
+    for handler in made:
+        handler.close()
 
 
 def test_the_adapter_serves_commits_the_model_has_not_seen(adapter):
-    made, keys, _ = adapter
-    assert made.keys() == keys[1:]                                          # no training commit, no lost project
-    made.options["trained_on"] = True
-    assert made.keys() == keys
+    load, keys, _ = adapter
+    assert load().keys() == keys[1:]                                        # no training commit, no lost project
+    assert load(trained_on=True).keys() == keys
+    made = load()
     shown = made.instance(keys[1], "code", detail="full")["files"]
-    assert [(f["path"], f["editable"], f["after"]) for f in shown] == [("A.java", True, "class A { int ä; }\n")]
-    assert "+class A { int ä; }" in shown[0]["diff"]
+    assert [(f["path"], f["status"], f["after"]) for f in shown] == [("A.java", "M", "class A { int ä; }\n")]
+    assert "+class A { int ä; }" in shown[0]["diff"] and "windows" not in made.instance(keys[1], "code")
     assert made.instance(keys[2], "code")["files"][0]["editable"] is False  # the commit deletes it
+    for call in (lambda: load(edit="before"), lambda: made.instance(keys[1], "text"),
+                 lambda: made.parses(keys[1], "graph", [[]])):
+        with pytest.raises(ValueError):
+            call()
 
 
-def test_edits_reach_the_graphs_and_a_rewrite_moves_the_line_counts(adapter):
-    made, keys, score = adapter
+def test_code_edits_reach_the_graphs_and_a_rewrite_moves_the_line_counts(adapter):
+    load, keys, score = adapter
+    made = load()
     rewrite = {"op": "rewrite", "file": 0, "text": "class A {\n    int b;\n    int c;\n}\n"}
     replace = {"op": "replace", "file": 0, "line": 1, "start": 14, "end": 15, "text": "b"}
-    made.predict(keys[1], "code", [[], [rewrite], [replace]])
-    (same, kept), (new, moved), (token, still) = score.seen
-    assert same == [("class A {}\n", "class A { int ä; }\n")] and kept[:3] == [5, 2, 0]
-    assert new[0][1] == rewrite["text"] and moved[:3] == [5 + 4 - 1, 2, 0]  # four added lines instead of one
-    assert token[0][1] == "class A { int b; }\n" and still == kept
-    assert made.parses(keys[1], "code", [[], [rewrite], [{**rewrite, "text": "class {{"}]]) == [None, True, False]
+    assert made.predict(keys[1], "code", [[], [rewrite], [replace]]) == [0.04, 0.06, 0.04]
+    (same, *_), (new, *_), (token, *_) = score.seen
+    assert [same.label(1, i) for i in range(4)] == ["class", "A", "int", "ä"]
+    assert [new.label(1, i) for i in range(6)] == ["class", "A", "int", "b", "int", "c"]
+    assert token.label(1, 3) == "b" and token.metrics == same.metrics
+    assert list(same.metrics.values())[:3] == [5, 2, 0]
+    assert list(new.metrics.values())[:3] == [5 + 4 - 1, 2, 0]              # four added lines instead of one
+    broken = {**rewrite, "text": "class {{"}
+    assert made.parses(keys[1], "code", [[], [rewrite], [broken]]) == [None, True, False]
     place, = made.locate(keys[1], "code", [replace])
     assert (place["file"], place["start_line"], place["side"]) == ("A.java", 1, "after")
     with pytest.raises(ValueError, match="cannot be edited"):
         made.predict(keys[2], "code", [[rewrite]])
-    with pytest.raises(ValueError, match="view"):
-        made.instance(keys[1], "graph")
+
+
+def test_links_can_be_dropped_and_added_and_inputs_left_out(adapter):
+    load, keys, score = adapter
+    before, after = ["before", "parent_of", "before"], ["after", "parent_of", "after"]
+    made = load(edit="all")
+    assert [r["relation"] for r in made.info()["relations"]] == [before, after]
+    shown = made.instance(keys[1], "graph", detail="full")
+    assert shown["nodes"] == {"before": 2, "after": 4, "commit": 1}
+    assert shown["edge_lists"] == {",".join(before): [[0, 1]], ",".join(after): [[0, 1], [0, 2], [0, 3]]}
+    assert shown["labels"]["after"] == ["class", "A", "int", "ä"]
+    drop = {"op": "drop_edge", "relation": after, "index": 1}
+    add = {"op": "add_edge", "relation": after, "endpoints": [2, 3]}
+    words = {"op": "mask_feature", "node_type": "commit", "node": 0, "unit": "words_after"}
+    size = {"op": "mask_feature", "node_type": "commit", "node": 0, "unit": "size"}
+    assert made.predict(keys[1], "graph", [[], [drop, add], [drop, drop], [words, size]]) == [0.04, 0.04, 0.03, 0.04]
+    plain, moved, _, silent = (tables for _, _, tables in score.seen)
+    linked = [(dense(tables[3]) > 0)[:4, :4].astype(int).tolist() for tables in (plain, moved)]
+    assert linked == [[[1, 1, 1, 1], [1, 1, 0, 0], [1, 0, 1, 0], [1, 0, 0, 1]],
+                      [[1, 1, 0, 1], [1, 1, 0, 0], [0, 0, 1, 1], [1, 0, 1, 1]]]
+    assert np.allclose(dense(plain[2])[:4, :4], [[0.5, 0, 0, 0.5], [0, 0, 0, 1], [0, 0.5, 0, 0.5], [0, 0, 0, 1]])
+    assert np.allclose(dense(silent[2])[:4, :4], [[0, 0, 0, 1]] * 4)        # only the change marks are left
+    assert np.allclose(dense(silent[0]), dense(plain[0]))                   # the other tree keeps its words
+    assert plain[4][0] > 0 and not silent[4][:2].any() and silent[4].sum() == pytest.approx(1)
+    dropped, *both = made.locate(keys[1], "graph", [drop]) + made.locate(keys[1], "graph", [add, size])
+    assert dropped == {"file": "A.java", "start_line": 1, "end_line": 1, "side": "after", "node": "int"}
+    assert [place["node"] for place in both] == ["int", "ä"]
+
+
+def test_a_run_offers_the_links_it_says(adapter):
+    load, keys, _ = adapter
+    made = load()                                                           # the tree after the commit only
+    assert [r["relation"][0] for r in made.info()["relations"]] == ["after"]
+    assert list(made.instance(keys[1], "graph", detail="full")["edge_lists"]) == ["after,parent_of,after"]
+    after = ["after", "parent_of", "after"]
+    for edit in ({"op": "drop_edge", "relation": ["before", "parent_of", "before"], "index": 0},
+                 {"op": "drop_edge", "relation": after, "index": 3},
+                 {"op": "drop_edge", "relation": after, "index": -1},
+                 {"op": "add_edge", "relation": after, "endpoints": [1, 1]},
+                 {"op": "add_edge", "relation": after, "endpoints": [0, 4]},
+                 {"op": "mask_feature", "node_type": "commit", "node": 0, "unit": "author"},
+                 {"op": "drop_edge", "relation": ["file", "has", "line"], "index": 0}):
+        with pytest.raises(ValueError):
+            made.predict(keys[1], "graph", [[edit]])
+    assert made.predict(keys[2], "graph", [[]]) == [0.03]                   # the deleted file: only the tree before
+
+
+def test_lines_are_found_from_the_positions_that_java_counts(model):
+    api = model("api")
+    text = "a\n\U0001f600b\nc"
+    assert [api.line_at(text, i) for i in (0, 2, 4, 6)] == [1, 2, 2, 3]     # the smiley counts as two
+    assert [api.line_at("ab\ncd\n", i) for i in (0, 2, 3, 5)] == [1, 1, 2, 2]

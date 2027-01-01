@@ -29,6 +29,7 @@ STUDY = HERE.parents[1]
 SETS = ("balanced_train", "small_test")
 PART = 200                                          # commits
 GOOD, SYNTAX_ERROR, FAILED, NO_MEMORY = range(4)    # as in AstDiff.java
+GRAPHS, ERRORS = range(2)                           # its two tasks
 
 
 class Side(NamedTuple):
@@ -55,9 +56,9 @@ class AstDiff:
         command = [java(), f"-Xmx{memory}g", "-cp", str(GUMTREE), str(HERE / "AstDiff.java"), str(threads)]
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
-    def _ask(self, number, before, after):
+    def _ask(self, number, before, after, task=GRAPHS):
         before, after = before.encode("utf-8", "replace"), after.encode("utf-8", "replace")
-        self.process.stdin.write(struct.pack(">ii", number, len(before)) + before)
+        self.process.stdin.write(struct.pack(">ibi", number, task, len(before)) + before)
         self.process.stdin.write(struct.pack(">i", len(after)) + after)
 
     def _read(self, n):
@@ -73,23 +74,27 @@ class AstDiff:
         text = self._read(struct.unpack(">i", self._read(4))[0]).decode("utf-8")
         return Side(text.split("\n") if n else [], parent, start, end, changed)
 
-    def _answer(self, head):
+    def _answer(self, head, task=GRAPHS):
         number, = struct.unpack(">i", head)
         status = self._read(1)[0]
-        return number, status, *((self._side(), self._side()) if status == GOOD else (None, None))
+        if status != GOOD:
+            return number, status, None, None
+        found = struct.unpack(">ii", self._read(8)) if task == ERRORS else (self._side(), self._side())
+        return number, status, *found
 
-    def many(self, pairs):
-        """For each pair of texts (before, after) as sides, or None when GumTree cannot read one of them."""
+    def many(self, pairs, task=GRAPHS):
+        """For each pair of texts (before, after) as sides, or None when GumTree cannot read one of them. With the task
+        ERRORS the numbers of syntax errors instead."""
         def ask_all():
             for number, pair in enumerate(pairs):
-                self._ask(number, *pair)
+                self._ask(number, *pair, task)
             self.process.stdin.flush()
 
         asking = threading.Thread(target=ask_all, daemon=True)      # answers may fill the pipe before all is asked
         asking.start()
         found = [None] * len(pairs)
         for _ in pairs:
-            number, status, *sides = self._answer(self._read(4))
+            number, status, *sides = self._answer(self._read(4), task)
             if status == NO_MEMORY:
                 raise MemoryError("GumTree needs more memory for a file of this commit")
             found[number] = sides if status == GOOD else None

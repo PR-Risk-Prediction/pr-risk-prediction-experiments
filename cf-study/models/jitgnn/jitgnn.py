@@ -8,7 +8,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from fetch_upstream import UPSTREAM
-from inputs import METRICS, NOTHING, features, links, scaled, table_of, whole_graph
+from inputs import METRICS, features, links, scaled
+from trees import RELATIONS, CommitGraph
 
 MESSAGE_SIZE = 32                                   # the authors' setting
 
@@ -61,25 +62,54 @@ class Trained:
         self.place = {word: i for i, word in enumerate(self.vocabulary)}
         self.model, self.dropout = authors_model(len(self.vocabulary))
         self.model.load_state_dict(saved["model"])
-        self.model.to(device).eval()
+        self.model.to(device).eval().requires_grad_(False)
         self.dropout.on = False
 
+    def open(self, files, metrics):
+        """files: (before, after) for each changed file, as AstDiff.many() gives them."""
+        return CommitGraph(files, self.place.get, metrics)
+
     @torch.no_grad()
-    def score(self, before, after, table, metrics):
-        inputs = commit_tensors(before, after, table, metrics, len(self.vocabulary))
+    def score(self, commit, edited=None):
+        *tables, metrics = commit.tables(edited or commit.edit([]), len(self.vocabulary))
+        inputs = [*map(tensor, tables), torch.from_numpy(metrics)]
         return float(torch.sigmoid(self.model(*(x.to(self.device) for x in inputs))[0]))
 
-    def score_files(self, files, metrics):
-        """files: (before, after) for each changed file, as AstDiff.many() gives them. A commit without any changed node
-        gets the authors' node for an empty version on both sides. They leave such a commit out."""
-        files = [f for f in files if f and (f[0].labels or f[1].labels)]
-        labels, versions = [], ([], [])
-        for sides in files:
-            for version, side in zip(versions, sides, strict=True):
-                version.append((np.arange(len(labels), len(labels) + len(side.labels)), side.parent, side.changed))
-                labels += side.labels
-        empty = np.empty(0, np.int64)
-        for version in versions:
-            version += [] if files else [(empty, empty, empty)]
-        table = table_of([*labels, NOTHING], self.place.get)
-        return self.score(*(whole_graph(v, len(labels)) for v in versions), table, metrics)
+    def soft_score(self, commit, weights):
+        """The same score, as a tensor, when every link has a weight from 0 to 1. weights: {relation: one weight per
+        link}, and 1 for links that are not named. Gradients go to the weights.
+
+        A node takes the mean of itself and its neighbours. Here it divides by the kept weight, 1 + the sum of its
+        links' weights, so that a weight of 0 is exactly a dropped link and a weight of 1 an untouched one. The authors'
+        extra node is left out: it takes from all nodes, gives to none, and their attention does not read it."""
+        model, device, vectors = self.model, self.device, []
+        stages = ((model.gnn11, model.gnn12, model.gnn13, model.gnn14),
+                  (model.gnn21, model.gnn22, model.gnn23, model.gnn24))
+        for version, layers in enumerate(stages):
+            one, other = (torch.from_numpy(e.astype(np.int64)).to(device) for e in commit.links[version])
+            weight = weights.get(RELATIONS[version])
+            weight = torch.ones(len(one), device=device) if weight is None else weight.to(device)
+            x = tensor(commit.features(version, len(self.vocabulary))).to(device)
+            total = torch.ones(x.shape[0], device=device).index_add(0, one, weight).index_add(0, other, weight)
+            for layer in layers:
+                sent = torch.mm(x, layer.weight)
+                taken = sent.index_add(0, one, weight[:, None] * sent[other])
+                taken = taken.index_add(0, other, weight[:, None] * sent[one])
+                x = F.relu(taken / total[:, None] + layer.bias)
+            vectors.append(model.attention(x[:-1]).flatten())
+        compared = model.tensor_net(*vectors).flatten()
+        metrics = torch.from_numpy(commit.metric_values()).to(device)
+        return torch.sigmoid(model.fc(torch.hstack([compared, metrics])))
+
+
+class GraphData:
+    """A commit's links in the form that CF2 and CFExplainer read: data.edge_types, data[relation].edge_index (the
+    parents and the children) and data.num_nodes."""
+
+    def __init__(self, commit, offered):
+        self.commit, self.edge_types = commit, list(offered)
+        self.num_nodes = sum(len(graph.label) for graph in commit.graphs)
+
+    def __getitem__(self, relation):
+        ends = self.commit.links[RELATIONS.index(tuple(relation))]
+        return SimpleNamespace(edge_index=torch.from_numpy(ends.astype(np.int64)))

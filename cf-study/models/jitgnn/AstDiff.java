@@ -2,6 +2,11 @@ import com.github.gumtreediff.gen.jdt.JdtTreeGenerator;
 import com.github.gumtreediff.matchers.MappingStore;
 import com.github.gumtreediff.matchers.Matchers;
 import com.github.gumtreediff.tree.Tree;
+import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.compiler.IProblem;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.CompilationUnit;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -14,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -27,16 +33,20 @@ import java.util.regex.Pattern;
  *
  * java -cp gumtree.jar AstDiff.java [threads]
  *
- * A request on standard input:  int id, then the file before and after, each as int length + UTF-8 text.
+ * A request on standard input:  int id, byte task, then the file before and after, each as int length + UTF-8 text.
  * An answer on standard output: int id, byte status (0 good, 1 syntax error, 2 GumTree failed, 3 not enough memory).
  *                               When good, both sides:
  *                               int n, int[n] parent, int[n] start, int[n] end, byte[n] changed, int length + the
- *                               labels as UTF-8, one per line.
+ *                               labels as UTF-8, one per line. For task 1 instead the number of syntax errors before
+ *                               and after, two ints.
  * Answers come in any order, so read the id.
  *
  * A node is changed when it has no partner in the other version (dotdiff paints it red). Kept are the changed nodes,
  * their children, their parents and their parents' other children. parent counts within the kept nodes and is -1 when
  * the authors keep no link to it.
+ *
+ * Status 1 is rare. Eclipse's parser, which GumTree uses, leaves a method with a syntax error out of the tree and goes
+ * on, so a broken file usually gives a smaller graph. Task 1 tells.
  */
 public class AstDiff {
     /** Where Python's splitlines, and so the authors' reader, breaks a line. */
@@ -56,11 +66,12 @@ public class AstDiff {
             } catch (EOFException end) {
                 break;
             }
+            byte task = in.readByte();
             String before = text(in), after = text(in);
             places.acquire();
             pool.execute(() -> {
                 try {
-                    byte[] answer = answer(id, before, after);
+                    byte[] answer = answer(id, task, before, after);
                     synchronized (out) {
                         out.write(answer);
                         out.flush();
@@ -82,11 +93,18 @@ public class AstDiff {
         return new String(bytes, StandardCharsets.UTF_8);
     }
 
-    static byte[] answer(int id, String before, String after) throws IOException {
+    static byte[] answer(int id, byte task, String before, String after) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         out.writeInt(id);
         try {
+            if (task == 1) {
+                int a = syntaxErrors(before), b = syntaxErrors(after);
+                out.writeByte(0);
+                out.writeInt(a);
+                out.writeInt(b);
+                return bytes.toByteArray();
+            }
             Tree src = new JdtTreeGenerator().generateFrom().string(before).getRoot();
             Tree dst = new JdtTreeGenerator().generateFrom().string(after).getRoot();
             MappingStore pairs = Matchers.getInstance().getMatcher().match(src, dst);
@@ -102,6 +120,19 @@ public class AstDiff {
             out.writeByte(status);
         }
         return bytes.toByteArray();
+    }
+
+    /** With the parser settings of GumTree's AbstractJdtTreeGenerator. */
+    static int syntaxErrors(String text) {
+        ASTParser parser = ASTParser.newParser(AST.JLS14);
+        Map<String, String> options = JavaCore.getOptions();
+        JavaCore.setComplianceOptions(JavaCore.VERSION_14, options);
+        parser.setCompilerOptions(options);
+        parser.setSource(text.toCharArray());
+        int n = 0;
+        for (IProblem problem : ((CompilationUnit) parser.createAST(null)).getProblems())
+            n += problem.isError() ? 1 : 0;
+        return n;
     }
 
     /** One version of the file. */

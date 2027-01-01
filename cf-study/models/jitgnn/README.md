@@ -7,7 +7,7 @@ syntax trees before and after the commit, and 12 change metrics.
 It is the only graph neural network among the published models of this study, so CF² and CFExplainer have a model to run
 on. And it is trained on ApacheJIT, where our real-fix edits are.
 
-**State:** the graphs can be rebuilt, and training and a first adapter are ready. The model is not trained yet.
+**State:** the graphs can be rebuilt, and training and the adapter are ready. The model is not trained yet.
 
 | | |
 |---|---|
@@ -34,7 +34,8 @@ on. And it is trained on ApacheJIT, where our real-fix edits are.
 | `AstDiff.java` | the graphs of many files in one Java process |
 | `graphs.py` | reads the commits from git clones and writes their graphs to `data/jitgnn/` |
 | `inputs.py` | the graphs as numbers, in the authors' way |
-| `jitgnn.py` | the authors' model around those numbers, and a trained run that scores commits |
+| `trees.py` | a commit's two trees as a graph that a method can edit |
+| `jitgnn.py` | the authors' model around those numbers, and a trained run that scores commits and edits |
 | `train.py` | the authors' training and test |
 | `api.py` | the adapter |
 | `check.py` | compares graphs, inputs and scores with the authors' own |
@@ -80,11 +81,13 @@ python -m cfstudy exec models/jitgnn -- python train.py --projects kafka --limit
 python -m cfstudy exec models/jitgnn -- python check.py graphs
 python -m cfstudy exec models/jitgnn -- python check.py inputs --graphs /tmp/jitgnn-smoke
 python -m cfstudy exec models/jitgnn -- python check.py adapter --run /tmp/jitgnn-run
+python -m cfstudy exec models/jitgnn -- python check.py links --run /tmp/jitgnn-run
 ```
 
 What the checks gave on Kafka: the same graphs for all 61 files compared with the authors' own way, and word and link
-tables without any difference. After training, `check.py scores` compares our scores with the authors' own, which their
-notebook shows for about 1,000 test commits.
+tables without any difference. The adapter gives an unedited commit its score from training, and dropping links by weight
+or for real gives the same score (2e-6 at most). After training, `check.py scores` compares our scores with the authors'
+own, which their notebook shows for about 1,000 test commits.
 
 ## What to know
 
@@ -93,6 +96,11 @@ notebook shows for about 1,000 test commits.
   test that way to compare with the paper, and report the scores without dropout beside it. The adapter switches it off.
 - **Counterfactuals on unseen commits.** 1,868 of our 2,631 commits with a known fix are in the training set. The other
   763 are from 2017 or later. `keys()` leaves the training commits out.
+- **A new name is not a change.** GumTree pairs a renamed variable or another operator with the old one, and only nodes
+  without a partner count as changed. Such an edit reaches the model only through the words of nodes that are kept anyway.
+- **Broken code.** GumTree's parser leaves a method with a syntax error out of the tree and goes on. So breaking the code
+  changes the score, often downwards. `parses` therefore counts the compiler's syntax errors, and the token edits refuse
+  an edit that adds one.
 - **Large commits.** Above 29,000 nodes, or 19,000 in one version, the authors skip a commit, and so do we in training
   and test. The adapter scores them.
 - **Labels are cut at 30 characters**, because GumTree prints them that way. Long names lose their end.
@@ -108,11 +116,25 @@ notebook shows for about 1,000 test commits.
 
 ## The adapter
 
-One view so far, `code`: an edit changes the commit's final files, and the graphs are built again from them. The real-fix
-test needs nothing more. Still to come:
+`api.py` describes its views, edits and options. Scores are at 0.5 or above for a flagged commit.
 
-| Method | Needs |
-|---|---|
-| Token edits | the token windows of the `code` view, as in [kg-commit](../kg-commit/) |
-| OFS/OBS | a `graph` view with the links of the syntax trees |
-| CF², CFExplainer | that view, and `soft_forward` with a weight for every link |
+| View | An edit | Methods |
+|---|---|---|
+| `graph` | drops or adds a link of the syntax trees, or leaves out a part of the input (`feature_units`) | OFS/OBS, CF², CFExplainer, KernelSHAP, LIME |
+| `code` | replaces tokens of a changed file, or the whole file. The graphs are then built again | token edits, the real-fix test |
+
+- **`edit = "all"`** offers the links of both trees, as the methods' papers have it. The default, `"after"`, leaves the
+  tree before the commit alone, because a developer cannot change it any more.
+- **CF² and CFExplainer** run in this model's process and learn a weight for every link (`soft_forward`). A node takes the
+  mean of itself and its neighbours, and the soft version divides by the kept weight, so a weight of 0 is exactly a
+  dropped link.
+- **The token windows** of the code view are the ones of [kg-commit](../kg-commit/), so both models are asked about the
+  same tokens of a commit. Every try runs GumTree again on the edited file, so set `threads`.
+- **KernelSHAP and LIME** see ten parts: the links, the words and the change marks of each tree, and four groups of
+  metrics (size, spread, history, experience).
+
+[jitgnn-smoke.toml](../../experiments/jitgnn-smoke.toml) runs them all on six commits:
+
+```bash
+python -m cfstudy run experiments/jitgnn-smoke.toml
+```
