@@ -1,0 +1,13 @@
+# The versions in Table 6 of the paper. The authors used Python 3.13; these also run on 3.11 and 3.12.
+numpy==2.2.6
+scipy==1.16.2
+scikit-learn==1.7.2
+pandas==2.3.2
+networkx==3.5
+neo4j==6.2.0
+javalang==0.13.0
+# Not in the table. The authors' code imports them.
+GitPython==3.1.45
+PyYAML==6.0.2
+matplotlib==3.10.6
+tqdm==4.67.1
