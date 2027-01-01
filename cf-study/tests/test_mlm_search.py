@@ -96,6 +96,20 @@ def test_a_flip_the_model_cannot_parse_is_refused():
     assert [c.edits[0]["text"] for c in result.flips] == ["X2"] and result.rejected == 1
 
 
+def test_a_set_whose_flip_is_refused_is_kept_but_not_grown():
+    asked = []
+
+    def score(edit_sets):
+        asked.extend(sorted(e["line"] for e in edits) for edits in edit_sets)
+        return scorer({(3, "X1"): 0.5, (2, "X1"): 0.2, (4, "X1"): 0.15})(edit_sets)
+
+    result = search.search(positions(), 0.5, propose, score, text_of, search.Params(k=4, shortlist=3),
+                           accept=lambda c: all(e["line"] != 3 for e in c.edits))
+    assert [sorted(e["line"] for e in c.edits) for c in result.flips] == [[2, 4]]
+    assert result.rejected == 1 and [e["line"] for e in result.refused.edits] == [3]
+    assert not any(3 in lines and len(lines) > 1 for lines in asked)
+
+
 def test_params_read_the_experiment_file_and_ignore_the_rest():
     params = search.Params.of({"k": "5", "first_round_share": "0.5", "only_flagged": False, "seed": 7})
     assert (params.k, params.first_round_share, params.seed, params.max_size) == (5, 0.5, 7, 5)
