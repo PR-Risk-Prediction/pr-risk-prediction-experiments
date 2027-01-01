@@ -21,6 +21,7 @@ This downloads the authors' package (95 MB), checks it and writes to `data/apach
 | File | What |
 |---|---|
 | `instances.jsonl` | one line per commit, for the harness |
+| `sets/balanced_train.txt`, `sets/small_test.txt` | the authors' two smaller sets, in their order. JITGNN uses them |
 | `projects/apache_<project>.csv` | one project's labels and metrics, oldest commit first |
 | `projects/apache_<project>_diff.csv` | the same rows and each commit's text. Only on request, see below |
 
@@ -40,8 +41,8 @@ The text is what `git show` prints. For Kafka's 2,384 commits it is 77 MB.
 ## What the fields mean
 
 - **`split`**: ApacheJIT's own split by time. Commits of 2017 to 2019 are `test` (30,111 commits, exactly the authors'
-  large test set), earlier ones are `train`. The authors also publish a balanced training set of 44,834 commits, all of
-  them inside our `train`.
+  large test set), earlier ones are `train`. The authors also publish two smaller sets: a balanced training set of
+  44,834 commits, all of them inside our `train`, and a small test set of 7,526 commits, all inside our `test`.
 - **`fixed_by`**: the fixes that ApacheJIT traced back to this commit, oldest first. All 28,239 bug-inducing commits
   have at least one, and 11,681 have exactly one. This is what the real-fix test needs. A fix may also change other
   things.

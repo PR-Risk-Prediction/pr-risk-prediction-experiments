@@ -7,6 +7,7 @@ Downloads the authors' package from Zenodo (95 MB, checked) unless --package nam
 data/apachejit/ (or --out):
 
     instances.jsonl                 one line per commit (docs/contract.md, Instances)
+    sets/<name>.txt                 the authors' smaller sets, balanced_train and small_test, as keys in their order
     projects/apache_<p>.csv         one project's labels and 12 change metrics, as ApacheJIT has them
     projects/apache_<p>_diff.csv    the same rows and diff_text, the output of `git show`. Only with --clones
 
@@ -35,6 +36,8 @@ from pathlib import Path
 STUDY = Path(__file__).resolve().parents[2]
 PACKAGE = ("https://zenodo.org/api/records/5907002/files/apachejit_dataset_replication.zip/content",
            "0f77514835a5145c0e6fe41537bbb2fc")
+# The authors' smaller sets, for models that were trained on them (JITGNN).
+SETS = {"balanced_train": "apachejit_train.csv", "small_test": "apachejit_test_small.csv"}
 # The names the fix links use, where they differ from the project's name in the labels.
 LINK_NAMES = {"activemq": "AMQ", "hadoop-hdfs": "HDFS", "hadoop-mapreduce": "MAPREDUCE"}
 
@@ -67,6 +70,15 @@ def read_labels(package):
     for row in table(package, "dataset/apachejit_total.csv"):
         rows[row["project"].split("/")[-1]].append(row)
     return {p: sorted(rs, key=lambda r: int(r["author_date"])) for p, rs in sorted(rows.items())}
+
+
+def write_sets(package, folder):
+    """The keys of the authors' smaller sets, one per line."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, source in SETS.items():
+        keys = [f"{row['project']}@{row['commit_id']}" for row in table(package, f"dataset/{source}")]
+        (folder / f"{name}.txt").write_text("".join(f"{key}\n" for key in keys), encoding="utf-8", newline="\n")
+        print(f"{name}: {len(keys):,} commits")
 
 
 def read_fixes(package, project):
@@ -157,6 +169,8 @@ def main(argv=None):
             buggy = [i for i in found if i["label"]]
             print(f"{project:<17} {len(rows):6,} commits, {len(buggy):5,} bug-inducing, "
                   f"{sum(bool(i['fixed_by']) for i in buggy):5,} of those with a known fix")
+
+    write_sets(package, args.out / "sets")
 
     for project in (args.projects or labels) if args.clones else ():
         clone, rows = find_clone(args.clones, project), labels[project]

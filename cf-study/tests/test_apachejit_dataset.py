@@ -47,6 +47,8 @@ def make_package(path, rows, links):
     with zipfile.ZipFile(path, "w") as z:
         full = [[*row, *["1"] * (len(COLUMNS) - len(row))] for row in rows]
         z.writestr("apachejit/dataset/apachejit_total.csv", text(COLUMNS, full))
+        z.writestr("apachejit/dataset/apachejit_train.csv", text(COLUMNS, [r for r in full if r[4] < 2017]))
+        z.writestr("apachejit/dataset/apachejit_test_small.csv", text(COLUMNS, full[2:3]))
         z.writestr("apachejit/data/commit_links_KAFKA.csv",
                    text(["fix_hash", "fix_date", "bug_hash", "bug_date", "project"], links))
 
@@ -74,6 +76,11 @@ def test_prepare_writes_instances_labels_and_text(prepare, tmp_path, monkeypatch
     assert found[f"apache/kafka@{commits[2]}"]["split"] == "test"
     assert "fixed_by" not in found[f"apache/kafka@{commits[0]}"]
     assert found["apache/groovy@" + "a" * 40]["fixed_by"] == []                                        # no links file
+
+    sets = {name: (out / "sets" / f"{name}.txt").read_text(encoding="utf-8").split() for name in prepare.SETS}
+    assert sets["small_test"] == [f"apache/kafka@{commits[2]}"]
+    assert sets["balanced_train"] == [f"apache/kafka@{commits[1]}", f"apache/kafka@{commits[0]}",      # their order
+                                      "apache/groovy@" + "a" * 40]
 
     with open(out / "projects" / "apache_kafka_diff.csv", encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
