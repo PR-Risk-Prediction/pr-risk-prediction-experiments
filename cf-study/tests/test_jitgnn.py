@@ -69,13 +69,22 @@ def history(tmp_path):
     return clone, commits
 
 
-def test_a_commits_java_files_are_read_as_the_authors_read_them(model, history):
+def test_a_commits_java_files_are_read_as_the_authors_read_them(model, history, tmp_path):
     graphs, (folder, commits) = model("graphs"), history
-    clone = graphs.Clone(folder)
-    found = clone.changes([*commits.values(), "f" * 40])
-    assert "f" * 40 not in found                                            # not in the clone
-    texts = {name: {path: (clone.text(a), clone.text(b)) for path, a, b in found[c]} for name, c in commits.items()}
-    clone.close()
+    old = tmp_path / "old"                                                  # a second clone, with a commit of its own
+    old.mkdir()
+    git(old, "init", "-q")
+    (old / "Old.java").write_text("class Old {}\n", encoding="utf-8", newline="")
+    git(old, "add", "-A")
+    git(old, "commit", "-q", "-m", "old")
+    commits = {**commits, "old": git(old, "rev-parse", "HEAD")}
+    project = graphs.Project([folder, old])
+    found = project.changes([*commits.values(), "f" * 40])
+    assert "f" * 40 not in found                                            # in no clone
+    texts = {name: {path: (project.text(a), project.text(b)) for path, a, b in found[c]} for name, c in commits.items()}
+    assert "+class Old {}" in project.show(commits["old"])
+    project.close()
+    assert texts["old"] == {"Old.java": ("", "class Old {}\n")}
     assert texts["add"]["A.java"] == ("", "class A {}\n") and set(texts["add"]) == {"A.java", "B.java"}
     assert texts["change"] == {"A.java": ("class A {}\n", "class A { int ä; }\n")}
     assert set(texts["rename"]) == {"C.java"}                               # one renamed file, not two
@@ -86,11 +95,12 @@ def test_a_commits_java_files_are_read_as_the_authors_read_them(model, history):
 
 def test_clones_are_found_by_their_usual_names(model, tmp_path, monkeypatch):
     graphs = model("graphs")
-    for name in ("kafka_repo", "hadoop"):
+    for name in ("kafka_repo", "hadoop", "hadoop-hdfs.git"):
         (tmp_path / name).mkdir()
-    assert graphs.find_clone([tmp_path], "kafka") == tmp_path / "kafka_repo"
-    assert graphs.find_clone([tmp_path], "hadoop-hdfs") == tmp_path / "hadoop"
-    assert graphs.find_clone([tmp_path], "hive") is None
+    assert graphs.find_clones([tmp_path], "kafka") == [tmp_path / "kafka_repo"]
+    assert graphs.find_clones([tmp_path], "hadoop-hdfs") == [tmp_path / "hadoop-hdfs.git", tmp_path / "hadoop"]
+    assert graphs.find_clones([tmp_path], "hadoop") == [tmp_path / "hadoop"]
+    assert graphs.find_clones([tmp_path], "hive") == []
     monkeypatch.setenv("JITGNN_CLONES", str(tmp_path))
     assert graphs.clone_folders() == [tmp_path]
     monkeypatch.delenv("JITGNN_CLONES")
@@ -103,15 +113,17 @@ def test_graphs_are_built_in_parts_and_a_second_run_keeps_them(model, history, t
     asked = []
 
     class Fake:
-        def __init__(self, threads):
-            pass
+        def __init__(self, threads, memory):
+            self.memory = memory
 
         def stream(self, pairs):
             """The last files first, as they may come. One node per version, or none for an empty one."""
             pairs = list(pairs)
             asked.append(len(pairs))
             for n, pair in reversed(list(enumerate(pairs))):
-                if "field0" in pair[0] + pair[1] and not pair[0]:
+                if "ä" in pair[0] and self.memory < 2:
+                    yield n, graphs.NO_MEMORY, None, None
+                elif "field0" in pair[0] + pair[1] and not pair[0]:
                     yield n, graphs.SYNTAX_ERROR, None, None
                 else:
                     yield n, graphs.GOOD, *(side(graphs, (f"File: size{len(t)}", -1, 1)) if t else side(graphs)
@@ -121,12 +133,12 @@ def test_graphs_are_built_in_parts_and_a_second_run_keeps_them(model, history, t
     monkeypatch.setattr(graphs, "PART", 2)
     names = [commits[n] for n in ("add", "merge", "change", "delete")] + ["f" * 40]
     out = tmp_path / "graphs" / "kafka"
-    counts = graphs.build(names, folder, out, 1, say=lambda *a, **k: None)
-    assert (counts["parts"], counts["commits"], counts["missing"], counts["files"]) == (3, 5, 1, 4)
-    assert counts["syntax errors"] == 1 and sorted(p.name for p in out.iterdir()) == ["0000.npz", "0001.npz",
-                                                                                     "0002.npz"]
-    (out / "0001.npz").unlink()
-    assert graphs.build(names, folder, out, 1, say=lambda *a, **k: None)["kept"] == 2 and asked == [4, 2]
+    counts = graphs.build(names, [folder], out, 1, 1, say=lambda *a, **k: None)
+    assert (counts["parts"], counts["commits"], counts["missing"], counts["files"]) == (2, 3, 1, 2)
+    assert counts["syntax errors"] == counts["needed more memory"] == counts["parts left for another run"] == 1
+    assert sorted(p.name for p in out.iterdir()) == ["0000.npz", "0002.npz"]
+    counts = graphs.build(names, [folder], out, 1, 2, say=lambda *a, **k: None)
+    assert counts["kept"] == 2 and counts["parts"] == 1 and asked == [4, 2]
 
     found = inputs.Graphs().load(out)
     assert found.missing == ["f" * 40] and found.unread == 1 and set(found.where) == set(names)

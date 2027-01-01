@@ -69,13 +69,16 @@ class Commits:
         self.graphs.use(vocabulary)
         self.words, self.used, self.left_out = len(vocabulary), {}, {}
         for name, found in (("training", training), ("validation", validation), ("test", names["small_test"])):
-            graphs = {c: self.graphs.commit(c) for c in found}
-            self.used[name] = [c for c in found if graphs[c] and not too_large(*graphs[c][:2])]
-            self.left_out[name] = {"no graph": sum(g is None for g in graphs.values()),
-                                   "too large": sum(bool(g) and too_large(*g[:2]) for g in graphs.values())}
+            state = {c: self._state(c) for c in found}
+            self.used[name] = [c for c in found if state[c] == "used"]
+            self.left_out[name] = {why: list(state.values()).count(why) for why in ("no graph", "too large")}
             say(f"{name}: {len(self.used[name]):,} commits, left out {self.left_out[name]}")
         say(f"{self.words:,} words, {len(self.graphs.missing):,} commits missing in the clones, "
             f"{self.graphs.unread:,} files that GumTree could not read")
+
+    def _state(self, name):
+        graphs = self.graphs.commit(name)
+        return "no graph" if graphs is None else "too large" if too_large(*graphs[:2]) else "used"
 
     def label(self, name):
         return self.about[name][0]

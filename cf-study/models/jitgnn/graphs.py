@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 STUDY = HERE.parents[1]
 SETS = ("balanced_train", "small_test")
 PART = 200                                          # commits
-GOOD, SYNTAX_ERROR, FAILED = 0, 1, 2                # as in AstDiff.java
+GOOD, SYNTAX_ERROR, FAILED, NO_MEMORY = range(4)    # as in AstDiff.java
 
 
 class Side(NamedTuple):
@@ -48,10 +48,11 @@ def java():
 class AstDiff:
     """AstDiff.java, running. Use many() for a few files at a time, or stream() once for a long row of them."""
 
-    def __init__(self, threads=1):
+    def __init__(self, threads=1, memory=4):
+        """memory: GB for Java. A generated file of 6 MB needs 3."""
         if not GUMTREE.is_file():
             raise SystemExit("GumTree is not there yet. Run fetch_upstream.py first.")
-        command = [java(), "-cp", str(GUMTREE), str(HERE / "AstDiff.java"), str(threads)]
+        command = [java(), f"-Xmx{memory}g", "-cp", str(GUMTREE), str(HERE / "AstDiff.java"), str(threads)]
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     def _ask(self, number, before, after):
@@ -89,6 +90,8 @@ class AstDiff:
         found = [None] * len(pairs)
         for _ in pairs:
             number, status, *sides = self._answer(self._read(4))
+            if status == NO_MEMORY:
+                raise MemoryError("GumTree needs more memory for a file of this commit")
             found[number] = sides if status == GOOD else None
         asking.join()
         return found
@@ -120,46 +123,61 @@ class AstDiff:
 
 
 # --------------------------------------------------------------------------- the commits' files
-class Clone:
+class Project:
     """What a commit does to its project's Java files, as PyDriller gives it to the authors: compared with the first
-    parent, renames found, and nothing for a merge."""
+    parent, renames found, and nothing for a merge. A project may have several clones (find_clones)."""
 
-    def __init__(self, folder):
-        self.git = ["git", "--no-optional-locks", "-c", "core.quotePath=false", "-C", str(folder)]
-        self.blobs = subprocess.Popen([*self.git, "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    def __init__(self, clones):
+        self.gits = [["git", "--no-optional-locks", "-c", "core.quotePath=false", "-C", str(c)] for c in clones]
+        self.blobs = [subprocess.Popen([*git, "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                      for git in self.gits]
 
-    def _run(self, *args, lines):
-        return subprocess.run([*self.git, *args], input="".join(f"{x}\n" for x in lines).encode(), check=True,
+    @staticmethod
+    def _run(git, *args, lines):
+        return subprocess.run([*git, *args], input="".join(f"{x}\n" for x in lines).encode(), check=True,
                               stdout=subprocess.PIPE).stdout.decode("utf-8", "replace").split("\n")
 
     def changes(self, commits):
-        """{commit: [(path, blob before, blob after)]}. A commit that the clone does not have is left out."""
-        kinds = self._run("cat-file", "--batch-check=%(objecttype)", lines=commits)
-        found = {c: [] for c, kind in zip(commits, kinds, strict=False) if kind == "commit"}
-        now = None
-        for line in self._run("diff-tree", "--stdin", "--root", "-r", "-M", "--abbrev=40", lines=found):
-            if line.startswith(":"):
-                about, *paths = line.split("\t")
-                if paths[-1].endswith(".java"):
-                    found[now].append((paths[-1], *about.split(" ")[2:4]))
-            elif line:
-                now = line
+        """{commit: [(path, blob before, blob after)]}. A commit that no clone has is left out."""
+        found = {}
+        for git in self.gits:
+            left = [c for c in commits if c not in found]
+            kinds = self._run(git, "cat-file", "--batch-check=%(objecttype)", lines=left)
+            here = {c: [] for c, kind in zip(left, kinds, strict=False) if kind == "commit"}
+            now = None
+            for line in self._run(git, "diff-tree", "--stdin", "--root", "-r", "-M", "--abbrev=40", lines=here):
+                if line.startswith(":"):
+                    about, *paths = line.split("\t")
+                    if paths[-1].endswith(".java"):
+                        here[now].append((paths[-1], *about.split(" ")[2:4]))
+                elif line:
+                    now = line
+            found.update(here)
         return found
 
     def text(self, blob):
-        if not blob.strip("0"):
-            return ""
-        self.blobs.stdin.write(blob.encode() + b"\n")
-        self.blobs.stdin.flush()
-        head = self.blobs.stdout.readline().split()
-        if head[1:2] != [b"blob"]:
-            return ""                               # a submodule
-        data = self.blobs.stdout.read(int(head[2]) + 1)[:-1]
-        return data.decode("utf-8", "ignore")       # as PyDriller reads it
+        if blob.strip("0"):
+            for process in self.blobs:
+                process.stdin.write(blob.encode() + b"\n")
+                process.stdin.flush()
+                head = process.stdout.readline().split()
+                if head[1:2] == [b"blob"]:          # not missing, and not a submodule
+                    data = process.stdout.read(int(head[2]) + 1)[:-1]
+                    return data.decode("utf-8", "ignore")               # as PyDriller reads it
+        return ""
+
+    def show(self, commit):
+        """The commit's diff, as `git show` prints it."""
+        for git in self.gits:
+            shown = subprocess.run([*git, "show", "--format=", "-M", "--no-color", commit], capture_output=True)
+            if shown.returncode == 0:
+                return shown.stdout.decode("utf-8", "replace")
+        raise ValueError(f"no clone has the commit {commit}")
 
     def close(self):
-        self.blobs.stdin.close()
-        self.blobs.wait()
+        for process in self.blobs:
+            process.stdin.close()
+            process.wait()
 
 
 def clone_folders(given=None):
@@ -170,14 +188,14 @@ def clone_folders(given=None):
     return folders
 
 
-def find_clone(folders, project):
-    """hadoop-hdfs and hadoop-mapreduce live in the repository hadoop."""
-    for name in (project, project.split("-")[0]):
-        for folder in folders:
-            for form in (name, f"{name}.git", f"{name}_repo"):
-                if (folder / form).is_dir():
-                    return folder / form
-    return None
+def find_clones(folders, project):
+    """The project's clone. hadoop-hdfs and hadoop-mapreduce had repositories of their own until 2011, and moved to the
+    repository hadoop then, so they have two."""
+    found = []
+    for name in dict.fromkeys((project, project.split("-")[0])):
+        forms = [folder / form for folder in folders for form in (name, f"{name}.git", f"{name}_repo")]
+        found += [f for f in forms if f.is_dir()][:1]
+    return found
 
 
 # --------------------------------------------------------------------------- the parts
@@ -208,44 +226,48 @@ def write_part(path, commits, missing, files):
     part.replace(path)
 
 
-def build(commits, clone, out, threads, say=print):
-    """Write one project's parts. Returns counts of what happened."""
+def build(commits, clones, out, threads, memory, say=print):
+    """Write one project's parts. Returns counts of what happened. A part with a file that needs more memory is left
+    for the next run."""
     out.mkdir(parents=True, exist_ok=True)
     parts = [(out / f"{i // PART:04d}.npz", commits[i:i + PART]) for i in range(0, len(commits), PART)]
     todo = [(path, ids) for path, ids in parts if not path.is_file()]
     counts = Counter(kept=len(parts) - len(todo))
     if not todo:
         return counts
-    clone, open_parts, asked = Clone(clone), {}, []
+    project, open_parts, asked = Project(clones), {}, []
 
     def pairs():
         for path, ids in todo:
-            found = clone.changes(ids)
+            found = project.changes(ids)
             files = [(ids.index(c), name, old, new) for c, listed in found.items() for name, old, new in listed]
             open_parts[path] = {"ids": ids, "missing": [c for c in ids if c not in found], "files": [None] * len(files),
                                 "left": len(files)}
             for i, (place, name, old, new) in enumerate(files):
                 asked.append((path, i, place, name))
-                yield clone.text(old), clone.text(new)
+                yield project.text(old), project.text(new)
 
     def finish_ready():
         for path in [p for p, part in list(open_parts.items()) if not part["left"]]:
             part = open_parts.pop(path)
+            if any(f[2] == NO_MEMORY for f in part["files"]):
+                counts["parts left for another run"] += 1
+                continue
             write_part(path, part["ids"], part["missing"], part["files"])
             counts.update(parts=1, commits=len(part["ids"]), missing=len(part["missing"]), files=len(part["files"]))
             say(f"  {out.name}: {counts['kept'] + counts['parts']} of {len(parts)} parts, {counts['files']:,} files",
                 flush=True)
 
-    for number, status, before, after in AstDiff(threads).stream(pairs()):
+    for number, status, before, after in AstDiff(threads, memory).stream(pairs()):
         path, i, place, name = asked[number]
         asked[number] = None
         open_parts[path]["files"][i] = (place, name, status, before, after)
         open_parts[path]["left"] -= 1
-        counts[("good", "syntax errors", "failed")[status]] += 1
+        counts[("good", "syntax errors", "failed", "needed more memory")[status]] += 1
         if not open_parts[path]["left"]:
             finish_ready()
     finish_ready()                                  # parts without any Java file
-    clone.close()
+    project.close()
     return counts
 
 
@@ -276,18 +298,23 @@ def main(argv=None):
     parser.add_argument("--data", type=Path, default=STUDY / "data" / "apachejit")
     parser.add_argument("--out", type=Path, default=STUDY / "data" / "jitgnn")
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--memory", type=int, default=8, help="GB for Java")
     parser.add_argument("--limit", type=int, help="commits per project and set, for a smoke run with its own --out")
     args = parser.parse_args(argv)
     wanted = read_sets(args.data / "sets", args.sets, args.limit)
     folders = clone_folders(args.clones)
-    clones = {p: find_clone(folders, p) for p in args.projects or sorted(wanted)}
-    if lost := [p for p, clone in clones.items() if clone is None or p not in wanted]:
+    clones = {p: find_clones(folders, p) for p in args.projects or sorted(wanted)}
+    if lost := [p for p, found in clones.items() if not found or p not in wanted]:
         parser.error(f"no clone, or no commits, for {', '.join(lost)}")
-    for project, clone in clones.items():
+    left = 0
+    for project, found in clones.items():
         began = time.time()
-        counts = build(wanted[project], clone, args.out / project, args.threads)
-        print(f"{project}: {dict(counts)} in {time.time() - began:.0f} s", flush=True)
-    return 0
+        counts = build(wanted[project], found, args.out / project, args.threads, args.memory)
+        left += counts["parts left for another run"]
+        print(f"{project}: {dict(counts)} in {(time.time() - began) / 60:.1f} min", flush=True)
+    print(f"{left} parts are left. Run it again with fewer --threads or more --memory." if left else
+          "All graphs are built.")
+    return 1 if left else 0
 
 
 if __name__ == "__main__":

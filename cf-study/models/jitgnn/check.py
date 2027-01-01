@@ -24,7 +24,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from fetch_upstream import GUMTREE, UPSTREAM
-from graphs import SETS, STUDY, AstDiff, Clone, clone_folders, find_clone, java, read_sets
+from graphs import SETS, STUDY, AstDiff, Project, clone_folders, find_clones, java, read_sets
 
 DATA = STUDY / "data" / "apachejit"
 
@@ -71,12 +71,12 @@ def their_graphs(theirs, before, after):
 
 
 def check_graphs(args):
-    clone = Clone(find_clone(clone_folders(args.clones), args.project))
+    project = Project(find_clones(clone_folders(args.clones), args.project))
     commits = every(read_sets(args.data / "sets", SETS)[args.project], args.commits)
-    pairs = [(path, clone.text(old), clone.text(new)) for files in clone.changes(commits).values()
+    pairs = [(path, project.text(old), project.text(new)) for files in project.changes(commits).values()
              for path, old, new in files]
     pairs = every(pairs, args.files)
-    clone.close()
+    project.close()
     theirs, mine = authors("gumtree"), AstDiff(2)
     ours = mine.many([p[1:] for p in pairs])
     mine.close()

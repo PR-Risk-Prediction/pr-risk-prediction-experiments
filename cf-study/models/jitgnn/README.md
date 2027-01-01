@@ -41,8 +41,10 @@ on. And it is trained on ApacheJIT, where our real-fix edits are.
 
 ## Setup
 
-`graphs.py` needs Java 11 or newer and git clones of the 13 repositories (bare ones are enough). `hadoop-hdfs` and
-`hadoop-mapreduce` are in the repository `hadoop`. In `local.toml` (see `local.example.toml`):
+`graphs.py` needs Java 11 or newer and git clones of the 13 projects from `https://github.com/apache/<name>.git` (bare
+ones are enough): activemq, camel, cassandra, flink, groovy, hadoop, hbase, hive, ignite, kafka, spark, zeppelin and
+zookeeper. Clone `hadoop-hdfs` and `hadoop-mapreduce` too: 624 commits of the two sets are in these old repositories
+only. In `local.toml` (see `local.example.toml`):
 
 ```toml
 [java]
@@ -67,8 +69,8 @@ python -m cfstudy exec models/jitgnn -- python graphs.py --threads 12
 python -m cfstudy exec models/jitgnn -- python train.py
 ```
 
-Both go on where they stopped when they are started again. GumTree needs about a quarter of a second per file, so more
-threads help. Training needs about 0.5 GB on the graphics card.
+Both go on where they stopped when they are started again. The two sets have about 291,000 Java files, and GumTree needs
+about a quarter of a second for each, so more threads help. A few generated files of several MB take minutes.
 
 Smoke run first, with Kafka only, and the checks:
 

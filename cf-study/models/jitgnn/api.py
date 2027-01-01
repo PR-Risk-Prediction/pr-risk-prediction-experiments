@@ -21,7 +21,6 @@ Of the 12 metrics only the added and deleted lines follow a rewrite. A replaced 
 import importlib.util
 import json
 import re
-import subprocess
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -66,7 +65,7 @@ class JITGNN:
         self.trained = Trained(run, options.get("device", "cpu"))
         self.astdiff = AstDiff(int(options.get("threads", 1)))
         self.codeview, self.lines = neighbour("pr-hetero-gnn", "codeview"), neighbour("kg-commit", "api")
-        self.clones, self.metrics = {}, {}
+        self.projects, self.metrics = {}, {}
 
     def info(self):
         return {"name": NAME, "views": ["code"], "threshold": 0.5, "run": str(self.run), "edit_ops": OPS,
@@ -74,10 +73,10 @@ class JITGNN:
 
     def keys(self):
         """The commits of the projects that have a clone, without those the model has seen in training."""
-        from graphs import find_clone
+        from graphs import find_clones
         with open(self.instances, encoding="utf-8") as f:
             found = [json.loads(line) for line in f]
-        served = {p for p in {i["project"] for i in found} if find_clone(self.folders, p)}
+        served = {p for p in {i["project"] for i in found} if find_clones(self.folders, p)}
         seen = set()
         if not self.options.get("trained_on"):
             sets = Path(self.instances).parent / "sets" / "balanced_train.txt"
@@ -129,26 +128,27 @@ class JITGNN:
 
     def close(self):
         self.astdiff.close()
-        for clone in self.clones.values():
-            clone.close()
+        for project in self.projects.values():
+            project.close()
 
     # ----------------------------------------------------------------- a commit
-    def _clone(self, project):
-        from graphs import Clone, find_clone
-        if project not in self.clones:
-            folder = find_clone(self.folders, project)
-            if folder is None:
-                raise ValueError(f"no clone of {project} in {[str(f) for f in self.folders]}")
-            self.clones[project] = Clone(folder)
-        return self.clones[project]
+    def _project(self, name):
+        from graphs import Project, find_clones
+        if name not in self.projects:
+            clones = find_clones(self.folders, name)
+            if not clones:
+                raise ValueError(f"no clone of {name} in {[str(f) for f in self.folders]}")
+            self.projects[name] = Project(clones)
+        return self.projects[name]
 
     @lru_cache(maxsize=8)                                                   # noqa: B019  (the adapter lives all along)
     def _read(self, key):
-        project, commit = key.removeprefix("apache/").split("@")
-        clone = self._clone(project)
-        if commit not in (changes := clone.changes([commit])):
-            raise ValueError(f"the clone of {project} has no commit {commit}")
-        return [File(path, clone.text(old), clone.text(new), not new.strip("0")) for path, old, new in changes[commit]]
+        name, commit = key.removeprefix("apache/").split("@")
+        project = self._project(name)
+        if commit not in (changes := project.changes([commit])):
+            raise ValueError(f"no clone of {name} has the commit {commit}")
+        return [File(path, project.text(old), project.text(new), not new.strip("0"))
+                for path, old, new in changes[commit]]
 
     def _files(self, key, view):
         if view != "code":
@@ -160,11 +160,9 @@ class JITGNN:
         return list(self.astdiff.many([(f.before, f.after) for f in self._read(key)]))
 
     def _diffs(self, key):
-        project, commit = key.removeprefix("apache/").split("@")
-        shown = subprocess.run([*self._clone(project).git, "show", "--format=", "-M", "--no-color", commit],
-                               capture_output=True, check=True).stdout.decode("utf-8", "replace")
+        name, commit = key.removeprefix("apache/").split("@")
         found = {}
-        for diff in re.split(r"(?m)^(?=diff --git )", shown):
+        for diff in re.split(r"(?m)^(?=diff --git )", self._project(name).show(commit)):
             name = re.search(r"(?m)^\+\+\+ b/(.*?)\t?$", diff) or re.search(r"(?m)^--- a/(.*?)\t?$", diff)
             if name:
                 found[name[1]] = diff

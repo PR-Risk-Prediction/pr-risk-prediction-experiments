@@ -28,7 +28,8 @@ import java.util.regex.Pattern;
  * java -cp gumtree.jar AstDiff.java [threads]
  *
  * A request on standard input:  int id, then the file before and after, each as int length + UTF-8 text.
- * An answer on standard output: int id, byte status (0 good, 1 syntax error, 2 GumTree failed). When good, both sides:
+ * An answer on standard output: int id, byte status (0 good, 1 syntax error, 2 GumTree failed, 3 not enough memory).
+ *                               When good, both sides:
  *                               int n, int[n] parent, int[n] start, int[n] end, byte[n] changed, int length + the
  *                               labels as UTF-8, one per line.
  * Answers come in any order, so read the id.
@@ -92,13 +93,13 @@ public class AstDiff {
             out.writeByte(0);
             write(src, pairs, out);
             write(dst, pairs, out);
-        } catch (Exception | StackOverflowError e) {
-            boolean syntax = e.getClass().getSimpleName().equals("SyntaxException");
-            if (!syntax)
+        } catch (Exception | StackOverflowError | OutOfMemoryError e) {
+            int status = e.getClass().getSimpleName().equals("SyntaxException") ? 1 : e instanceof OutOfMemoryError ? 3 : 2;
+            if (status > 1)
                 System.err.println("file " + id + ": " + e);
             bytes.reset();
             out.writeInt(id);
-            out.writeByte(syntax ? 1 : 2);
+            out.writeByte(status);
         }
         return bytes.toByteArray();
     }
