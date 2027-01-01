@@ -11,8 +11,8 @@ Other options (an experiment pair's options table):
     trained_on   true: also serve the commits the model was trained on. They are left out by default
     threads      files that GumTree compares at the same time (default 1). Worth it for thousands of edits
     device       "cpu" (default) or "cuda"
-    cores        PyTorch's threads (default 1). A commit is small, and more threads only wait for each other. Run several
-                 pairs side by side instead
+    cores        PyTorch's threads (default 1). A commit is small, and more threads only wait for each other. To go
+                 faster, run several pairs side by side
 
 The "graph" view, the kept nodes of the syntax trees before and after the commit (trees.py):
     instance(key, "graph", detail="summary")  how many nodes and links, and the files. detail="full" adds the links
