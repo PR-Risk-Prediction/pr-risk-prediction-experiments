@@ -6,6 +6,8 @@ from itertools import combinations
 from random import Random
 from typing import Generic, TypeVar
 
+from domain import Additions, CandidateUniverse
+
 E = TypeVar("E", bound=tuple)
 Edges = frozenset[E]
 Classifier = Callable[[Edges[E]], int]
@@ -38,6 +40,17 @@ def _flips(classify, graph, original_label):
     return label != original_label
 
 
+class Listed(list):
+    """Sampling without replacement from a list: the drawn element makes way for the last one."""
+
+    def take(self, rng):
+        index = rng.randrange(len(self))
+        element = self[index]
+        self[index] = self[-1]
+        self.pop()
+        return element
+
+
 def ofs(order: int, original: Edges[tuple[int, int]], original_label: int, classify: Classifier[tuple[int, int]], *,
         rng: Random, k: int = 5, eta: int = 2000) -> Phase[tuple[int, int]]:
     """Reference-domain entry point. Vertices are numbered 0..order-1, and edges have u < v."""
@@ -54,8 +67,11 @@ def forward_search(universe: Iterable[E], original: Edges[E], original_label: in
                    rng: Random, k: int = 5, eta: int = 2000) -> Phase[E]:
     """Algorithm 1. The universe enumerates each eligible logical edge exactly once and contains the original."""
     _validate_parameters(k, eta, original_label)
-    unused_additions = [edge for edge in universe if edge not in original]
-    unused_deletions = sorted(original)
+    if isinstance(universe, CandidateUniverse):
+        unused_additions = Additions(universe, original)
+    else:
+        unused_additions = Listed(edge for edge in universe if edge not in original)
+    unused_deletions = Listed(sorted(original))
     current = set(original)
     for iteration in range(1, eta + 1):
         for _ in range(k):
@@ -64,11 +80,7 @@ def forward_search(universe: Iterable[E], original: Edges[E], original_label: in
             if not pool:
                 # The current group is incomplete, so only earlier groups reached the classifier.
                 return Phase(None, iteration - 1, "pool_empty", empty_pool="addition" if add else "deletion")
-            # Swap the sampled edge to the end for constant-time removal without replacement.
-            index = rng.randrange(len(pool))
-            edge = pool[index]
-            pool[index] = pool[-1]
-            pool.pop()
+            edge = pool.take(rng)
             if add:
                 current.add(edge)
             else:

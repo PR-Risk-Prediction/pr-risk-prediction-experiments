@@ -220,3 +220,56 @@ def test_multimodel_runner(tmp_path):
         assert record["forward_scored"] == record["backward_scored"] == 1
         assert record["calls"] == record["scored"] == 2
         assert {e["op"] for e in record["edits"]} == {"add_edge", "drop_edge"}
+
+
+def universes(domain):
+    """Graph domains of every shape, with more than one relation in some."""
+    def family(src, name, dst, directed, loops=False):
+        return domain.Family((src, name, dst), directed, loops, "single")
+    shapes = [[family("a", "r", "a", False)], [family("a", "r", "a", False, True)], [family("a", "r", "a", True)],
+              [family("a", "r", "a", True, True)], [family("a", "r", "b", True)]]
+    shapes.append([shapes[2][0], family("a", "s", "a", False), family("b", "t", "a", False),
+                   family("b", "u", "b", True)])
+    for a, b in [(0, 0), (1, 0), (1, 2), (2, 3), (5, 4), (7, 1)]:
+        for families in shapes:
+            yield domain.CandidateUniverse({"a": range(a), "b": range(b)}, tuple(families))
+
+
+def test_the_universe_knows_the_place_of_every_edge(method):
+    domain = importlib.import_module("domain")
+    for universe in universes(domain):
+        written_out = list(universe)
+        assert len(universe) == len(written_out)
+        assert [universe[i] for i in range(len(universe))] == written_out
+        assert [universe.place(e) for e in written_out] == list(range(len(universe)))
+        for outside in (-1, len(universe)):
+            with pytest.raises(IndexError):
+                universe[outside]
+
+
+def test_sampling_without_the_list_draws_what_the_list_draws(method):
+    domain, search = importlib.import_module("domain"), importlib.import_module("search")
+    for seed, universe in enumerate(universes(domain)):
+        written_out = list(universe)
+        original = frozenset(Random(seed).sample(written_out, len(written_out) // 3))
+        lazy, listed = domain.Additions(universe, original), search.Listed(e for e in written_out if e not in original)
+        a, b = Random(seed), Random(seed)
+        while listed:
+            assert lazy.take(a) == listed.take(b) and len(lazy) == len(listed)
+        assert not lazy
+
+        def classify(graph, original=original):
+            return int(len(graph ^ original) < 6)
+
+        runs = [search.forward_search(edges, original, 1, classify, rng=Random(seed), k=2, eta=9)
+                for edges in (universe, written_out)]
+        assert runs[0] == runs[1]
+
+
+def test_a_graph_with_millions_of_possible_edges_needs_no_list_of_them(method):
+    domain, search = importlib.import_module("domain"), importlib.import_module("search")
+    universe = domain.CandidateUniverse({"n": range(20_000)}, (domain.Family(("n", "r", "n"), False, False, "single"),))
+    original = frozenset((("n", "r", "n"), i, i + 1) for i in range(19_999))
+    assert len(universe) == 199_990_000
+    phase = search.forward_search(universe, original, 1, lambda g: int(len(g ^ original) < 50), rng=Random(1))
+    assert phase.stop_reason == "flip" and all(u < v for _, u, v in phase.graph)

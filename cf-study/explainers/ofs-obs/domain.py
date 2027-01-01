@@ -1,7 +1,9 @@
 """Adapter-declared coordinates for independently toggleable logical edges."""
 
+from bisect import bisect_right
 from dataclasses import dataclass
 from itertools import combinations, combinations_with_replacement, product
+from math import isqrt
 
 Relation = tuple[str, str, str]
 LogicalEdge = tuple[Relation, int, int]
@@ -112,14 +114,71 @@ class CandidateUniverse:
                 if src != dst or u != v or family.self_loops:
                     yield family.relation, u, v
 
+    def _size(self, family):
+        src, _, dst = family.relation
+        n = len(self.node_ids[src])
+        if src != dst:
+            return n * len(self.node_ids[dst])
+        off_diagonal = n * (n - 1)
+        return (off_diagonal // 2 if family.unordered else off_diagonal) + (n if family.self_loops else 0)
+
     def __len__(self):
-        total = 0
+        return sum(self._size(family) for family in self.families)
+
+    def place(self, edge: LogicalEdge) -> int:
+        """Where __iter__ yields this edge, without going through the others."""
+        before = 0
         for family in self.families:
-            src, _, dst = family.relation
-            n = len(self.node_ids[src])
-            if src != dst:
-                total += n * len(self.node_ids[dst])
-            else:
-                off_diagonal = n * (n - 1)
-                total += (off_diagonal // 2 if family.unordered else off_diagonal) + (n if family.self_loops else 0)
-        return total
+            if family.relation == edge[0]:
+                break
+            before += self._size(family)
+        (src, _, dst), u, v = edge
+        n, loops = len(self.node_ids[src]), family.self_loops
+        if src != dst:
+            return before + u * len(self.node_ids[dst]) + v
+        if family.unordered:                        # the rows of a triangle get one shorter each time
+            return before + u * n - u * (u - 1) // 2 + v - u if loops else before + u * n - u * (u + 1) // 2 + v - u - 1
+        return before + (u * n + v if loops else u * (n - 1) + v - (v > u))
+
+    def __getitem__(self, place: int) -> LogicalEdge:
+        """The edge that __iter__ yields at this place."""
+        if not 0 <= place < len(self):
+            raise IndexError(place)
+        for family in self.families:
+            if place < self._size(family):
+                break
+            place -= self._size(family)
+        src, _, dst = family.relation
+        n, loops = len(self.node_ids[src]), family.self_loops
+        if src != dst:
+            return family.relation, *divmod(place, len(self.node_ids[dst]))
+        if family.unordered:
+            # Counted from the end, row r (from 0) of the triangle ends after (r + 1)(r + 2) / 2 places.
+            left = self._size(family) - 1 - place
+            r = (isqrt(8 * left + 1) - 1) // 2
+            u = (n if loops else n - 1) - 1 - r
+            return family.relation, u, n - 1 - (left - r * (r + 1) // 2)
+        u, v = divmod(place, n if loops else n - 1)
+        return family.relation, u, v if loops else v + (v >= u)
+
+
+class Additions:
+    """The edges of a universe that the original graph does not have, in order, without writing them out. A graph of
+    6,000 nodes has 18 million. take() is the sampling without replacement of Algorithm 1, and draws exactly what it
+    would draw from the written out list."""
+
+    def __init__(self, universe: CandidateUniverse, original):
+        self.universe = universe
+        self.skipped = [place - i for i, place in enumerate(sorted(map(universe.place, original)))]
+        self.size = len(universe) - len(self.skipped)
+        self.moved = {}                             # what the list would hold at a place after earlier draws
+
+    def __len__(self):
+        return self.size
+
+    def take(self, rng):
+        index, last = rng.randrange(self.size), self.size - 1
+        place = self.moved.get(index, index)
+        self.moved[index] = self.moved.pop(last, last)
+        self.size = last
+        return self.universe[place + bisect_right(self.skipped, place)]
