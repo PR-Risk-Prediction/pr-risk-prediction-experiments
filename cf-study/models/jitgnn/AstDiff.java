@@ -2,9 +2,11 @@ import com.github.gumtreediff.gen.jdt.JdtTreeGenerator;
 import com.github.gumtreediff.matchers.MappingStore;
 import com.github.gumtreediff.matchers.Matchers;
 import com.github.gumtreediff.tree.Tree;
+import com.github.gumtreediff.tree.TypeSet;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 
@@ -52,9 +54,14 @@ public class AstDiff {
     /** Where Python's splitlines, and so the authors' reader, breaks a line. */
     static final Pattern LINE_BREAK = Pattern.compile("[\n\r\u000b\f\u001c-\u001e\u0085\u2028\u2029]");
     static final Pattern POSITION = Pattern.compile("\\[[0-9]+");
+    /** The types of node that GumTree's JdtVisitor adds to those of the Eclipse parser. */
+    static final String[] MORE_TYPES = {"ASSIGNMENT_OPERATOR", "INFIX_EXPRESSION_OPERATOR", "METHOD_INVOCATION_ARGUMENTS",
+        "METHOD_INVOCATION_RECEIVER", "POSTFIX_EXPRESSION_OPERATOR", "PREFIX_EXPRESSION_OPERATOR",
+        "TYPE_DECLARATION_KIND", "VARARGS_TYPE"};
 
     public static void main(String[] args) throws Exception {
         int threads = args.length > 0 ? Integer.parseInt(args[0]) : 1;
+        makeTypes();
         DataInputStream in = new DataInputStream(new BufferedInputStream(System.in, 1 << 16));
         DataOutputStream out = new DataOutputStream(new BufferedOutputStream(System.out, 1 << 16));
         ExecutorService pool = Executors.newFixedThreadPool(threads);
@@ -85,6 +92,23 @@ public class AstDiff {
         }
         pool.shutdown();
         pool.awaitTermination(365, TimeUnit.DAYS);
+    }
+
+    /**
+     * GumTree makes one object for every type of node when it first meets the type, and compares the types of two nodes
+     * by these objects. Its table of them is not made for threads: two that meet a type at the same moment make two
+     * objects, and then the same code before and after looks changed. So make all of them before the threads start.
+     */
+    static void makeTypes() {
+        for (int kind = 1; kind < 256; kind++) {
+            try {
+                TypeSet.type(ASTNode.nodeClassForType(kind).getSimpleName());
+            } catch (IllegalArgumentException nothing) {
+                // no type of node has this number
+            }
+        }
+        for (String name : MORE_TYPES)
+            TypeSet.type(name);
     }
 
     static String text(DataInputStream in) throws IOException {

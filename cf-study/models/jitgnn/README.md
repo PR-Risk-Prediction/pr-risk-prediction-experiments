@@ -7,7 +7,8 @@ syntax trees before and after the commit, and 12 change metrics.
 It is the only graph neural network among the published models of this study, so CF² and CFExplainer have a model to run
 on. And it is trained on ApacheJIT, where our real-fix edits are.
 
-**State:** the graphs can be rebuilt, and training and the adapter are ready. The model is not trained yet.
+**State on 2 January 2027:** trained, and close to the paper: AUC 0.801 (paper 0.809) and F1 0.52 (paper 0.50). The
+adapter is ready. No counterfactual method has run on it yet.
 
 | | |
 |---|---|
@@ -25,6 +26,23 @@ on. And it is trained on ApacheJIT, where our real-fix edits are.
    most frequent words.
 4. Each version goes through its own four graph convolution layers. Attention makes one vector of it, a further layer
    compares the two, and the last one adds the metrics and gives the score.
+
+## Results
+
+On ApacheJIT's small test set, commits from 2017 on. A commit is flagged from a score of 0.5 on:
+
+| | Commits | AUC | F1 | Precision | Recall |
+|---|---|---|---|---|---|
+| Paper | 7,515 | 0.809 | 0.50 | 0.37 | 0.78 |
+| Ours, scored as in the paper (dropout on, mean of three times) | 7,501 | 0.801 | 0.52 | 0.42 | 0.70 |
+| Ours without dropout, as the adapter scores | 7,501 | 0.799 | 0.52 | 0.44 | 0.62 |
+
+- **What a flag means:** without dropout the model flags 1,998 of these commits. 44% of them are buggy, and they are 62%
+  of all buggy ones.
+- **Beside the authors' own scores:** their notebook shows the scores of 80 of our test commits. The two rank them alike
+  (rank correlation 0.87).
+- **Time:** the graphs of 52,360 commits took three and a half hours with 12 threads, and the 15 epochs an hour on one
+  graphics card. The best epoch was the ninth.
 
 ## Files
 
@@ -67,8 +85,12 @@ python -m cfstudy exec datasets/apachejit -- python prepare.py
 
 ```bash
 python -m cfstudy exec models/jitgnn -- python graphs.py --threads 12
+python -m cfstudy exec models/jitgnn -- python check.py stored
 python -m cfstudy exec models/jitgnn -- python train.py
 ```
+
+`check.py stored` builds a few commits of every part again and compares them. That takes about ten minutes, and a training
+on wrong graphs an hour.
 
 Both go on where they stopped when they are started again. The two sets have about 291,000 Java files, and GumTree needs
 about a quarter of a second for each, so more threads help. A few generated files of several MB take minutes.
@@ -101,6 +123,12 @@ own, which their notebook shows for about 1,000 test commits.
 - **Broken code.** GumTree's parser leaves a method with a syntax error out of the tree and goes on. So breaking the code
   changes the score, often downwards. `parses` therefore counts the compiler's syntax errors, and the token edits refuse
   an edit that adds one.
+- **GumTree and threads.** GumTree makes an object for each type of node when it first meets it. Two threads can make the
+  same one twice, and then equal code looks changed. This spoiled the first files after a start, and in the adapter a
+  score by up to 0.27. `AstDiff.java` now makes all the types before its threads start.
+- **The first training saw some wrong graphs.** In the build of 1 January this problem spoiled one or two commits at the
+  start of most projects, and most files of Zeppelin (787 of the 52,360 commits). Without Zeppelin the test AUC of that
+  model is 0.800 instead of 0.799. The results above are still from it.
 - **Large commits.** Above 29,000 nodes, or 19,000 in one version, the authors skip a commit, and so do we in training
   and test. The adapter scores them.
 - **Labels are cut at 30 characters**, because GumTree prints them that way. Long names lose their end.

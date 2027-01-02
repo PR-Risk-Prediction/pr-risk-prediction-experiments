@@ -1,8 +1,10 @@
-"""Our own part of models/jitgnn, without Java, GumTree or PyTorch: reading commits, storing graphs, the model's input
-tables and the adapter's edits. check.py in the model's folder compares the rest with the authors' code."""
+"""Our own part of models/jitgnn, without PyTorch and mostly without Java and GumTree: reading commits, storing graphs,
+the model's input tables and the adapter's edits. check.py in the model's folder compares the rest with the authors'
+code."""
 import csv
 import importlib
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +16,7 @@ np = pytest.importorskip("numpy")
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "jitgnn"
 MODULES = ("fetch_upstream", "graphs", "inputs", "trees", "jitgnn", "api", "train")
+GUMTREE = MODEL / "upstream" / "gumtree-3.0.0" / "lib" / "gumtree.jar"
 
 
 @pytest.fixture
@@ -372,3 +375,25 @@ def test_lines_are_found_from_the_positions_that_java_counts(model):
     text = "a\n\U0001f600b\nc"
     assert [api.line_at(text, i) for i in (0, 2, 4, 6)] == [1, 2, 2, 3]     # the smiley counts as two
     assert [api.line_at("ab\ncd\n", i) for i in (0, 2, 3, 5)] == [1, 1, 2, 2]
+
+
+@pytest.mark.skipif(not (shutil.which("java") and GUMTREE.is_file()), reason="needs Java and GumTree")
+def test_many_threads_give_the_graphs_of_one(model):
+    """GumTree makes its types of nodes when it first meets them, and two threads can make the same one twice. Then
+    equal code looks changed. This hits the first files after a start, so start a few times."""
+    graphs = model("graphs")
+    text = """class A { int f = %d; @Deprecated void m(int a, String... b) throws Exception {
+        if (a > f && b != null) { f++; } else { for (int i = 0; i < a; i++) { while (true) { break; } } }
+        try { synchronized (this) { b[0] = a == 1 ? "x" : (String) new Object(); } } catch (Exception e) { throw e; }
+        switch (a) { case 1: return; default: assert a > 0; } Runnable r = () -> m(2); r.run(); %s } }"""
+    pairs = [(text % (n, ""), text % (n, "f = 3;")) for n in range(16)]
+
+    def graphs_of(threads):
+        diff = graphs.AstDiff(threads, 1)
+        found = [[(s.labels, s.parent.tolist(), s.changed.tolist()) for s in sides] for sides in diff.many(pairs)]
+        diff.close()
+        return found
+
+    one = graphs_of(1)
+    assert all(sum(after[2]) and not sum(before[2]) for before, after in one)       # only the added statement
+    assert all(graphs_of(8) == one for _ in range(3))

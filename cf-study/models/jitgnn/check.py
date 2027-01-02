@@ -1,12 +1,14 @@
 """Compare what we rebuilt with the authors' own code and results.
 
     python -m cfstudy exec models/jitgnn -- python check.py graphs --project kafka
+    python -m cfstudy exec models/jitgnn -- python check.py stored
     python -m cfstudy exec models/jitgnn -- python check.py inputs --project kafka
     python -m cfstudy exec models/jitgnn -- python check.py scores --run ../../runs/models/jitgnn/seed42
     python -m cfstudy exec models/jitgnn -- python check.py adapter --run ../../runs/models/jitgnn/seed42
     python -m cfstudy exec models/jitgnn -- python check.py links --run ../../runs/models/jitgnn/seed42
 
 graphs   AstDiff.java against GumTree's own command line and the authors' reading of its output
+stored   the graphs that graphs.py wrote, against new ones: the first commits of every project and a few of every part
 inputs   the tables of inputs.py against the authors' dense ones, and their model's answer to both
 scores   a trained run against the authors' own scores, which their notebook shows for about 1,000 test commits
 adapter  api.py against the run's predictions.csv, for unedited commits
@@ -19,14 +21,14 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections import Counter
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 from fetch_upstream import GUMTREE, UPSTREAM
-from graphs import SETS, STUDY, AstDiff, Project, clone_folders, find_clones, java, read_sets
+from graphs import PART, SETS, STUDY, AstDiff, Project, clone_folders, find_clones, java, read_sets
 
 DATA = STUDY / "data" / "apachejit"
 
@@ -92,6 +94,46 @@ def check_graphs(args):
             print("DIFFERENT", path)
     print(f"{same} of {len(pairs)} files of {len(commits)} {args.project} commits give the same graphs")
     return same == len(pairs)
+
+
+# --------------------------------------------------------------------------- stored
+def stored_files(path):
+    """{place of a commit: [(labels, marks for changed) of its files, both versions in a row]} of one part."""
+    found = defaultdict(list)
+    with np.load(path) as part:
+        names, label, changed = np.array(json.loads(part["labels"].tobytes())), part["label"], part["changed"]
+        ends = [0, *part["side_ends"].tolist()]
+        for i, commit in enumerate(part["commit"].tolist()):
+            rows = slice(ends[2 * i], ends[2 * i + 2])
+            found[commit].append((names[label[rows]].tolist(), changed[rows].tolist()))
+    return found
+
+
+def check_stored(args):
+    """Very large files and the later files of large commits are left out, to save time."""
+    wrong = 0
+    for project, commits in sorted(read_sets(args.data / "sets", SETS).items()):
+        clones, pairs, stored = Project(find_clones(clone_folders(args.clones), project)), [], []
+        for path in sorted((args.graphs / project).glob("[0-9][0-9][0-9][0-9].npz")):
+            first = int(path.stem) * PART
+            places = [*range(0 if first else 10), *range(20, min(PART, len(commits) - first), 40)]
+            kept, changes = stored_files(path), clones.changes([commits[first + i] for i in places])
+            for i in places:
+                for (_, old, new), files in list(zip(changes[commits[first + i]], kept[i], strict=True))[:12]:
+                    texts = clones.text(old), clones.text(new)
+                    if max(map(len, texts)) < 150_000:
+                        pairs.append(texts)
+                        stored.append(files)
+        clones.close()
+        diff = AstDiff(8)
+        rebuilt = diff.many(pairs)
+        diff.close()
+        other = sum(sides is not None and files != ([*sides[0].labels, *sides[1].labels],
+                                                    [*sides[0].changed.tolist(), *sides[1].changed.tolist()])
+                    for sides, files in zip(rebuilt, stored, strict=True))
+        print(f"{project}: {other} of {len(pairs)} files differ from a new graph", flush=True)
+        wrong += other
+    return not wrong
 
 
 # --------------------------------------------------------------------------- inputs
@@ -216,7 +258,7 @@ def check_links(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["graphs", "inputs", "scores", "adapter", "links"])
+    parser.add_argument("what", choices=["graphs", "stored", "inputs", "scores", "adapter", "links"])
     parser.add_argument("--project", default="kafka")
     parser.add_argument("--run", type=Path)
     parser.add_argument("--clones", type=Path, nargs="+")
