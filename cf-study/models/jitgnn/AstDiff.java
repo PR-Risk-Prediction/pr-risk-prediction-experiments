@@ -1,6 +1,7 @@
 import com.github.gumtreediff.gen.jdt.JdtTreeGenerator;
 import com.github.gumtreediff.matchers.MappingStore;
 import com.github.gumtreediff.matchers.Matchers;
+import com.github.gumtreediff.tree.DefaultTree;
 import com.github.gumtreediff.tree.Tree;
 import com.github.gumtreediff.tree.TypeSet;
 import org.eclipse.jdt.core.JavaCore;
@@ -55,9 +56,9 @@ public class AstDiff {
     static final Pattern LINE_BREAK = Pattern.compile("[\n\r\u000b\f\u001c-\u001e\u0085\u2028\u2029]");
     static final Pattern POSITION = Pattern.compile("\\[[0-9]+");
     /** The types of node that GumTree's JdtVisitor adds to those of the Eclipse parser. */
-    static final String[] MORE_TYPES = {"ASSIGNMENT_OPERATOR", "INFIX_EXPRESSION_OPERATOR", "METHOD_INVOCATION_ARGUMENTS",
-        "METHOD_INVOCATION_RECEIVER", "POSTFIX_EXPRESSION_OPERATOR", "PREFIX_EXPRESSION_OPERATOR",
-        "TYPE_DECLARATION_KIND", "VARARGS_TYPE"};
+    static final String[] MORE_TYPES = {"ASSIGNMENT_OPERATOR", "INFIX_EXPRESSION_OPERATOR",
+        "METHOD_INVOCATION_ARGUMENTS", "METHOD_INVOCATION_RECEIVER", "POSTFIX_EXPRESSION_OPERATOR",
+        "PREFIX_EXPRESSION_OPERATOR", "TYPE_DECLARATION_KIND", "VARARGS_TYPE"};
 
     public static void main(String[] args) throws Exception {
         int threads = args.length > 0 ? Integer.parseInt(args[0]) : 1;
@@ -129,8 +130,8 @@ public class AstDiff {
                 out.writeInt(b);
                 return bytes.toByteArray();
             }
-            Tree src = new JdtTreeGenerator().generateFrom().string(before).getRoot();
-            Tree dst = new JdtTreeGenerator().generateFrom().string(after).getRoot();
+            Tree src = numbered(new JdtTreeGenerator().generateFrom().string(before).getRoot(), 1);
+            Tree dst = numbered(new JdtTreeGenerator().generateFrom().string(after).getRoot(), -1);
             MappingStore pairs = Matchers.getInstance().getMatcher().match(src, dst);
             out.writeByte(0);
             write(src, pairs, out);
@@ -144,6 +145,44 @@ public class AstDiff {
             out.writeByte(status);
         }
         return bytes.toByteArray();
+    }
+
+    /**
+     * The same tree with numbered nodes. GumTree keeps nodes in hash sets, and when two pairs of nodes are equally
+     * good, the one it meets first wins. With Java's own hash codes that is a matter of chance, and about one file in
+     * 6,000 gets another graph from time to time. sign: 1 for the file before and -1 for the file after, so that no
+     * number comes twice.
+     */
+    static Tree numbered(Tree root, int sign) {
+        IdentityHashMap<Tree, Tree> copies = new IdentityHashMap<>();
+        for (Tree node : root.preOrder()) {
+            Tree copy = new Node(node, sign * (copies.size() + 1));
+            if (node != root)
+                copies.get(node.getParent()).addChild(copy);
+            copies.put(node, copy);
+        }
+        return copies.get(root);
+    }
+
+    static final class Node extends DefaultTree {
+        private final int hash;
+
+        Node(Tree node, int number) {
+            super(node.getType(), node.getLabel());
+            setPos(node.getPos());
+            setLength(node.getLength());
+            // Scrambled, because GumTree adds the codes of a pair. With plain numbers many pairs would share a code,
+            // and Java orders those by chance again. These are the last steps of MurmurHash3, which keep numbers apart.
+            int h = number;
+            h = (h ^ h >>> 16) * 0x85ebca6b;
+            h = (h ^ h >>> 13) * 0xc2b2ae35;
+            hash = h ^ h >>> 16;
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
     }
 
     /** With the parser settings of GumTree's AbstractJdtTreeGenerator. */

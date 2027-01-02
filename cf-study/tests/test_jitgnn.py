@@ -397,3 +397,49 @@ def test_many_threads_give_the_graphs_of_one(model):
     one = graphs_of(1)
     assert all(sum(after[2]) and not sum(before[2]) for before, after in one)       # only the added statement
     assert all(graphs_of(8) == one for _ in range(3))
+
+
+TWO_GRAPHS = ("""class Sketch extends Base {
+  public static final long P = (1L << 31) - 1;
+  Sketch(int rows, int columns, long total, long hash[], long table[][]) {
+    this.rows = rows;
+    this.columns = columns;
+    this.eps = 2.0 / columns;
+    this.sure = 1 - 1 / Math.pow(2, rows);
+    this.hash = hash;
+    this.table = table;
+    this.total = total;
+  }
+  public static Sketch read(In in) throws Error {
+    dis.readInt();
+    }
+  }""", """import C;
+import B;
+import Serializable;
+class Sketch extends Base implements Serializable {
+  private static final long P = (1L << 31) - 1;
+  private Sketch() {
+  }
+  public static Sketch read(In in) throws Error {
+    Sketch sketch = new Sketch();
+    sketch.read0(in);
+    return sketch;
+  }
+  private void read0(In in) throws Error {
+    int version = dis.readInt();
+    if (version != Version.V1.number()) {
+      throw new Error("Unexpected version (" + version + ")");
+    }
+    this.total = dis.readLong();
+    this.rows = dis.readInt();
+    this.columns = dis.readInt();
+  }""")
+
+
+@pytest.mark.skipif(not (shutil.which("java") and GUMTREE.is_file()), reason="needs Java and GumTree")
+def test_of_two_equally_good_graphs_it_is_always_the_same(model):
+    """GumTree can pair this.rows = ... of these versions in two ways. Without numbered nodes either comes out."""
+    diff = model("graphs").AstDiff(1, 1)
+    found = {str([(s.labels, s.changed.tolist()) for s in sides]) for sides in diff.many([TWO_GRAPHS] * 30)}
+    diff.close()
+    assert len(found) == 1

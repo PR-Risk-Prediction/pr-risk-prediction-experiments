@@ -7,7 +7,7 @@ syntax trees before and after the commit, and 12 change metrics.
 It is the only graph neural network among the published models of this study, so CF² and CFExplainer have a model to run
 on. And it is trained on ApacheJIT, where our real-fix edits are.
 
-**State on 2 January 2027:** trained, and close to the paper: AUC 0.801 (paper 0.809) and F1 0.52 (paper 0.50). The
+**State on 2 January 2027:** trained, and close to the paper: AUC 0.799 (paper 0.809) and F1 0.51 (paper 0.50). The
 adapter is ready. No counterfactual method has run on it yet.
 
 | | |
@@ -34,15 +34,15 @@ On ApacheJIT's small test set, commits from 2017 on. A commit is flagged from a 
 | | Commits | AUC | F1 | Precision | Recall |
 |---|---|---|---|---|---|
 | Paper | 7,515 | 0.809 | 0.50 | 0.37 | 0.78 |
-| Ours, scored as in the paper (dropout on, mean of three times) | 7,501 | 0.801 | 0.52 | 0.42 | 0.70 |
-| Ours without dropout, as the adapter scores | 7,501 | 0.799 | 0.52 | 0.44 | 0.62 |
+| Ours, scored as in the paper (dropout on, mean of three times) | 7,501 | 0.799 | 0.51 | 0.38 | 0.76 |
+| Ours without dropout, as the adapter scores | 7,501 | 0.799 | 0.51 | 0.39 | 0.74 |
 
-- **What a flag means:** without dropout the model flags 1,998 of these commits. 44% of them are buggy, and they are 62%
+- **What a flag means:** without dropout the model flags 2,736 of these commits. 39% of them are buggy, and they are 74%
   of all buggy ones.
 - **Beside the authors' own scores:** their notebook shows the scores of 80 of our test commits. The two rank them alike
-  (rank correlation 0.87).
+  (rank correlation 0.77).
 - **Time:** the graphs of 52,360 commits took three and a half hours with 12 threads, and the 15 epochs an hour on one
-  graphics card. The best epoch was the ninth.
+  graphics card. The best epoch was the eleventh.
 
 ## Files
 
@@ -126,9 +126,13 @@ own, which their notebook shows for about 1,000 test commits.
 - **GumTree and threads.** GumTree makes an object for each type of node when it first meets it. Two threads can make the
   same one twice, and then equal code looks changed. This spoiled the first files after a start, and in the adapter a
   score by up to 0.27. `AstDiff.java` now makes all the types before its threads start.
-- **The first training saw some wrong graphs.** In the build of 1 January this problem spoiled one or two commits at the
-  start of most projects, and most files of Zeppelin (787 of the 52,360 commits). Without Zeppelin the test AUC of that
-  model is 0.800 instead of 0.799. The results above are still from it.
+- **Two equally good graphs.** About one file in 6,000 can be compared in two equally good ways, and GumTree takes one by
+  chance. `AstDiff.java` numbers the nodes, so that it always takes the same. The stored graphs are from before that, so
+  a few of them are the other one. They are not wrong, but the adapter then gives such a commit a slightly other score
+  than the training run.
+- **The results are from the second training.** In the first build the thread problem spoiled one or two commits at the
+  start of most projects, and most files of Zeppelin (787 of the 52,360 commits). These graphs were built again. The
+  model trained before that scored about the same (AUC 0.801), and the two agree on 87% of the test commits.
 - **Large commits.** Above 29,000 nodes, or 19,000 in one version, the authors skip a commit, and so do we in training
   and test. The adapter scores them.
 - **Labels are cut at 30 characters**, because GumTree prints them that way. Long names lose their end.

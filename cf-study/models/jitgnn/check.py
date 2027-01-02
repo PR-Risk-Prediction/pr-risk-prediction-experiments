@@ -8,7 +8,8 @@
     python -m cfstudy exec models/jitgnn -- python check.py links --run ../../runs/models/jitgnn/seed42
 
 graphs   AstDiff.java against GumTree's own command line and the authors' reading of its output
-stored   the graphs that graphs.py wrote, against new ones: the first commits of every project and a few of every part
+stored   the graphs that graphs.py wrote, against new ones: the first commits of every project and a few of every part.
+         A few files have two equally good graphs, so a project only fails when more than 2% of its files differ
 inputs   the tables of inputs.py against the authors' dense ones, and their model's answer to both
 scores   a trained run against the authors' own scores, which their notebook shows for about 1,000 test commits
 adapter  api.py against the run's predictions.csv, for unedited commits
@@ -111,7 +112,7 @@ def stored_files(path):
 
 def check_stored(args):
     """Very large files and the later files of large commits are left out, to save time."""
-    wrong = 0
+    failed = []
     for project, commits in sorted(read_sets(args.data / "sets", SETS).items()):
         clones, pairs, stored = Project(find_clones(clone_folders(args.clones), project)), [], []
         for path in sorted((args.graphs / project).glob("[0-9][0-9][0-9][0-9].npz")):
@@ -132,8 +133,10 @@ def check_stored(args):
                                                     [*sides[0].changed.tolist(), *sides[1].changed.tolist()])
                     for sides, files in zip(rebuilt, stored, strict=True))
         print(f"{project}: {other} of {len(pairs)} files differ from a new graph", flush=True)
-        wrong += other
-    return not wrong
+        if other > len(pairs) / 50:
+            failed.append(project)
+    print("build these again: " + ", ".join(failed) if failed else "the stored graphs are fine")
+    return not failed
 
 
 # --------------------------------------------------------------------------- inputs
