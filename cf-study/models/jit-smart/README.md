@@ -115,11 +115,16 @@ loss weights 0.3 (commit) and 0.7 (lines), and the weights with the best validat
 |---|---|---|
 | `code` | the cleaned changed lines, as the tokens in the encoder's 512-token window. `line` counts the commit's lines from 1 | `replace` on added lines |
 | `text` | the commit message's tokens in the window (at most 64) | `replace`, field `message` |
-| `features` | the 14 metrics, unscaled | `set`, except `fix` |
+| `features` | 13 metrics, unscaled. `fix` is left out, because the model reads it as a constant | `set` |
 
 Code edits apply to the cleaned line, which is what the model reads: brackets and most punctuation are gone, and
-strings and numbers are `<STR>` and `<NUM>`. An edited line may therefore not be valid Java. An edit does not
+strings and numbers are `<STR>` and `<NUM>`. These two cannot be edited, because the real text behind them is not
+shown. An edited line is cleaned again, so a bracket or a number that a method puts in reaches the model as it would
+from real code. An edited line may not be valid Java. An edit does not
 change the metrics, so replacing code leaves `la` as it was.
+
+The `code` view lists only the encoder's window. In a commit longer than that, the locator also reads lines that the
+view does not show. `[ADD]` and `[DEL]` are listed as `<unk>`, because only this model's tokenizer knows them.
 
 There is no `locate`, because the dataset has no file or line numbers for its lines.
 

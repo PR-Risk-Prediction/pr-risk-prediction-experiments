@@ -44,6 +44,36 @@ def test_cleaning_matches_the_authors():
     assert inputs.clean('log.info("x" + y, 10);') == "log info <STR> + y <NUM>"
 
 
+DECODER = {**{c: ord(c) for c in map(chr, range(33, 127))}, "Ġ": 32, "Ã": 0xC3, "©": 0xA9}
+
+
+def shown(tokens):
+    return [(t["piece"], t["text"], t["start"], t["end"], t["editable"]) for t in tokens]
+
+
+def test_a_token_leaves_out_the_space_before_it():
+    line = "int b = <NUM>"
+    tokens = inputs.code_spans(line, ["int", "Ġb", "Ġ=", "Ġ<", "NUM", ">"], DECODER)
+    assert shown(tokens)[:3] == [("int", "int", 0, 3, True), ("Ġb", "b", 4, 5, True), ("Ġ=", "=", 6, 7, True)]
+    assert [t["editable"] for t in tokens[3:]] == [False] * 3           # <NUM> hides the number
+    edit = {"start": tokens[1]["start"], "end": tokens[1]["end"], "text": "c"}
+    assert inputs.edited_line(line, [edit]) == "int c = <NUM>"
+
+
+def test_tokens_that_cannot_be_placed_are_read_only():
+    assert shown(inputs.token_spans("a é b", ["a", "ĠÃ", "©", "Ġb"], DECODER)) == [
+        ("a", "a", 0, 1, True), ("ĠÃ", "", None, None, False), ("©", "", None, None, False),
+        ("Ġb", "", None, None, False)]
+    assert shown(inputs.token_spans("x [ADD]", ["x", "[ADD]"], DECODER))[1] == ("<unk>", "", None, None, False)
+    assert shown(inputs.token_spans("a  b", ["a", "Ġ", "Ġb"], DECODER))[1:] == [
+        ("Ġ", "", 2, 2, False), ("Ġb", "b", 3, 4, True)]
+
+
+def test_an_edited_line_is_cleaned_like_any_other():
+    for text, seen in (("(", "int = y"), ("10", "int <NUM> = y"), ("c", "int c = y")):
+        assert inputs.edited_line("int b = y", [{"start": 4, "end": 5, "text": text}]) == seen
+
+
 def test_replacements_are_applied_from_the_end_and_may_not_overlap():
     edits = [{"start": 0, "end": 1, "text": "xyz"}, {"start": 2, "end": 3, "text": ""}]
     assert inputs.replace_spans("a b", edits) == "xyz "
