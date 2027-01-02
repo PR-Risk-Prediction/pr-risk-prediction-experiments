@@ -50,11 +50,18 @@ class AstDiff:
     """AstDiff.java, running. Use many() for a few files at a time, or stream() once for a long row of them."""
 
     def __init__(self, threads=1, memory=4):
-        """memory: GB for Java. A generated file of 6 MB needs 3."""
+        """memory: GB for Java. A generated file of 6 MB needs 3. A Java that waits gives its memory back (from Java 12
+        on), because several methods run side by side."""
         if not GUMTREE.is_file():
             raise SystemExit("GumTree is not there yet. Run fetch_upstream.py first.")
-        command = [java(), f"-Xmx{memory}g", "-cp", str(GUMTREE), str(HERE / "AstDiff.java"), str(threads)]
-        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        give_back = ["-XX:+IgnoreUnrecognizedVMOptions", "-XX:G1PeriodicGCInterval=10000",
+                     "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30"]
+        self.command = [java(), f"-Xmx{memory}g", *give_back, "-cp", str(GUMTREE), str(HERE / "AstDiff.java"),
+                        str(threads)]
+        self.start()
+
+    def start(self):
+        self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     def _ask(self, number, before, after, task=GRAPHS):
         before, after = before.encode("utf-8", "replace"), after.encode("utf-8", "replace")
@@ -85,6 +92,9 @@ class AstDiff:
     def many(self, pairs, task=GRAPHS):
         """For each pair of texts (before, after) as sides, or None when GumTree cannot read one of them. With the task
         ERRORS the numbers of syntax errors instead."""
+        if self.process.poll() is not None:             # it died, and the commit before failed. Go on with the others
+            self.start()
+
         def ask_all():
             for number, pair in enumerate(pairs):
                 self._ask(number, *pair, task)

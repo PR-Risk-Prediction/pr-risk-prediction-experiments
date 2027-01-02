@@ -1,0 +1,24 @@
+# KernelSHAP and LIME on JITGNN: what does a flag come from? They give no counterfactual. Both see the whole input as ten
+# parts: the links, the words and the change marks of each tree, and four groups of metrics. The settings are those of
+# kg-commit-attribution.toml, and the commits those of jitgnn-ofs-obs.toml.
+name = "jitgnn-attribution"
+dataset = "apachejit-fixes"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "kernel-shap"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "kernel-shap"
+params = { seed = 0, batch_size = 64 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "lime"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "lime"
+params = { seed = 0, batch_size = 64, samples = 2000, kernel_width = 0.25 }
+options = { edit = "all" }

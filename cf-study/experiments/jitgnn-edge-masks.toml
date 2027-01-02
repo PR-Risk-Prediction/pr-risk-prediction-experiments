@@ -1,0 +1,26 @@
+# CF2 (Tan et al. 2022) and CFExplainer (Chu et al., ISSTA 2024) on JITGNN. Both learn a weight for every link of both
+# syntax trees, and both need a graph neural network, so this is the only published model of the study they fit. The
+# commits are those of jitgnn-ofs-obs.toml.
+# CF2 runs with the lambda chosen on validation commits (jitgnn-cf2-tune.toml), CFExplainer with its paper's settings. The
+# other settings of CF2 are its authors' for whole-graph explanation.
+name = "jitgnn-edge-masks"
+dataset = "apachejit-fixes"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "cf2"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cf2"
+params = { lam = 20000, seed = 0 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "cfexplainer"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cfexplainer"
+params = { alpha = 0.5, lr = 0.05, epochs = 800, max_edits = 8, seed = 0 }
+options = { edit = "all" }

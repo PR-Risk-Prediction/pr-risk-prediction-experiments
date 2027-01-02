@@ -1,0 +1,49 @@
+# OFS followed by OBS (Abrate and Bonchi 2021, explainers/ofs-obs) on JITGNN, set up as in the paper: every link of both
+# syntax trees may change, k = 5 and eta = 2000 per phase, and five runs that differ in the seed only. The commits are the
+# 763 with a known fix that the model has not seen in training. It flags 486 of them, and only those are explained.
+# Needs a trained run, the clones (JITGNN_CLONES in local.toml) and a prepared datasets/apachejit-fixes.
+name = "jitgnn-ofs-obs"
+dataset = "apachejit-fixes"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "seed0"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "ofs-obs"
+params = { k = 5, eta = 2000, seed = 0 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "seed1"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "ofs-obs"
+params = { k = 5, eta = 2000, seed = 1 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "seed2"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "ofs-obs"
+params = { k = 5, eta = 2000, seed = 2 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "seed3"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "ofs-obs"
+params = { k = 5, eta = 2000, seed = 3 }
+options = { edit = "all" }
+
+[[pairs]]
+name = "seed4"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "ofs-obs"
+params = { k = 5, eta = 2000, seed = 4 }
+options = { edit = "all" }

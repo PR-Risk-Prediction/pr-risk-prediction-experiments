@@ -1,0 +1,139 @@
+# Choosing CF2's lambda for JITGNN, by the rule of cf2-kafka-tune.toml: the lambda with the highest FNS is kept, a tie
+# going to the smaller median explanation, and only that one runs on the test commits (jitgnn-edge-masks.toml). The paper
+# set lambda per dataset by hand, from 20 to 1000. The other settings are the authors' for whole-graph explanation.
+#
+# On 70 validation commits that the model flags (trained_on serves them), drawn with
+#     python models/jitgnn/sample.py runs/models/jitgnn/seed42 --number 70
+name = "jitgnn-cf2-tune"
+dataset = "apachejit"
+
+[select]
+keys = [
+    # 70 of 2087
+    "apache/camel@cba859770c005dea2bb217e672adf40de682e416",
+    "apache/hadoop-mapreduce@b50a6d78f5e12cfb9e0f52e0af6efbab3618e2e5",
+    "apache/kafka@a5382a333ebb51a10c1a1cab46d66f10abff128a",
+    "apache/groovy@cc3d98b9eb8ff25ef3b05dd79caa9210eb93e175",
+    "apache/camel@db2767306d3619d37cb1cfb34d81581aa3f780ea",
+    "apache/hbase@8c68535d1af5bb5d8c08ed3baf168acc1324308e",
+    "apache/hive@2ae454ccb23276c6c41f4ac25c47710c046d5369",
+    "apache/hive@662a4e5b26ea3e73aaf9e65df55d56fe9f191fa7",
+    "apache/camel@729104692dc86db15847b83bca7ef60acebdbd18",
+    "apache/cassandra@639b314d2ef2d95cfef2ffd4bc597540fa83f3cf",
+    "apache/hadoop@c54a4bb666cdeef41a71ed8eeb5ddbe7c5ccc337",
+    "apache/groovy@30898f5dae54ac95d56c0ea541955b5c5bcfdd72",
+    "apache/zeppelin@058eb456c6a3d1e3fb5999c790151fe56f5204ab",
+    "apache/zookeeper@32a5d09b3bc5088e32b065fd3c011628ca37dbed",
+    "apache/hive@bc1e60da8abfc7e9135a6c5190b4d6431995a82e",
+    "apache/hive@d62de911038a4294752442210e092ba9a148879a",
+    "apache/hive@1f6bcf6a2badcd013ff30a9ec9038655a4f2090c",
+    "apache/cassandra@93df28fcb4b61a61186852cbdaf77f24aa199808",
+    "apache/hbase@da2b5a962725d775ed6db8d0db417e5d7af8c561",
+    "apache/cassandra@4c7c5be798e2a7d1e72d086bc5011242ea0173dc",
+    "apache/hadoop-hdfs@fb95fce24056c0b0aa5b77683c684fe1b68c4f76",
+    "apache/hbase@12d4a42e712036dc0b8843cec5c56e366cc157c7",
+    "apache/hadoop-hdfs@f290fa4705e42de53d74560f7e946cdf9a694dae",
+    "apache/hive@8e672b0a3a63ba6e6f38d458a59ddc40b5b67c4c",
+    "apache/hadoop-hdfs@73bb022de08f9f9353a877593064f13da51115fd",
+    "apache/hadoop@eec0ec2d3f05818095f3ef5a5b0766a08e4d3ede",
+    "apache/camel@a2362971773861cd25bd185c1d87f2611c1e3a0b",
+    "apache/hadoop-hdfs@2b1b2faf76a7ff148650a7836935a85439f60c49",
+    "apache/camel@deaa97a4879cfe26a86bfecd8513933e56ef4a40",
+    "apache/groovy@48f3c4f213ac272e02a477df624db86b7e316f17",
+    "apache/camel@c8f243424761babe43d98f96f012816f395b7081",
+    "apache/hbase@2fd0a26de97b8e58ac3887d6555ea0276331a0e7",
+    "apache/ignite@54f90f893112a47ec75ca7365e2d06ae818bd9d4",
+    "apache/camel@7007ffc09359f88a9f3eddc017cd1d38047d0a4b",
+    "apache/zeppelin@6069a083afe0bb66b664deac2d332984498b933b",
+    "apache/camel@c9e6e90d7d4ae4cb15174b133879b1fcf4cb7983",
+    "apache/cassandra@7065b1bdf119e07f2e64735f60ab3e3d036c00de",
+    "apache/cassandra@fa212738583856895f7de79d17914eb570a2faaa",
+    "apache/camel@bce7a209c16b7502f33e0b039f94e3448d918474",
+    "apache/hive@04c878969db4d90bdac9a388f943b878304bc2a3",
+    "apache/hadoop-hdfs@c9db06f2e4d1c1f71f021d5070323f9fc194cdd7",
+    "apache/ignite@a86ae903e337140ddd18e966921e0de9d70ae79f",
+    "apache/flink@1230bcaa0f531f6260f291dd066f64fe52cc6708",
+    "apache/flink@d34bdaf7f1de4dd4f742867e6b9e879c8b631765",
+    "apache/kafka@6199c62776bf3ce9467703ca651a0119b261e60e",
+    "apache/hive@9a01a0ea16e7bce6063563ec5deb20ce2c9b4fda",
+    "apache/hive@bc1c434f1ffc70dc2d52f34839c6f54b0b0c8d10",
+    "apache/cassandra@a2b12784fe3785fe96d9c0e2d7e8c72bfc88ac7c",
+    "apache/ignite@4da5a45f6c4a19462b3e351987c68de5355f24c0",
+    "apache/activemq@3b06e128f91542255e43d80eb2f1f10e32d03c65",
+    "apache/hadoop-hdfs@f62237bc2f02afe11ce185e13aa51a60b5960037",
+    "apache/hive@f78d7ff71ca5f3102eab0c258927063bad774a6e",
+    "apache/hive@55a24f0a0da2e984cb59ab513b4d7b9cb7c3b2d8",
+    "apache/hadoop-mapreduce@45be2c085d8648fd7a2d07f91d42d4db2d4b041f",
+    "apache/hbase@2ab3b325caefbc649b0cea911728a4776294a76a",
+    "apache/hive@80e2fe20fc53ff92881e0de862f8fe05d44716d2",
+    "apache/cassandra@0ec33805acdbf23421f128b74a1cba6101647f12",
+    "apache/camel@9127ddb779e6fbbabb4b6d48343f4b8767d9471e",
+    "apache/hbase@176ddb066c2011158b5dfb5c036a4af5687a70cd",
+    "apache/hive@6d9079e95cf6c036639477ffcd79b0e0770f6709",
+    "apache/hadoop@0b11245d34764ddb1bafccb7f0050790ba75265a",
+    "apache/flink@0685ca1f6f48c728e6e3287ed9495c64f7da6a9d",
+    "apache/hadoop-hdfs@1de1641f17f890059e85e57304ce33c7070a08de",
+    "apache/cassandra@d6d4a4fe185c332e1e8f6de5e2f1385f89f74451",
+    "apache/hadoop@cbdad3d47150ef01440515128241af6bfd47a3ec",
+    "apache/hadoop-hdfs@a0730aa5ced7666a8c92f9fb830b615f5f9f477a",
+    "apache/cassandra@4856460f0e927761d8b321092c877092bce41569",
+    "apache/hbase@91b304eefe182b209a87c9afebc7a2fa916f010f",
+    "apache/camel@d90cd5db3453364d0d6ae990629854b454f927bb",
+    "apache/hbase@16084720bb87632e7bbd81bcc407710fec8083f4",
+]
+
+[[pairs]]
+name = "lam20"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cf2"
+params = { lam = 20, seed = 0 }
+options = { edit = "all", trained_on = true }
+
+[[pairs]]
+name = "lam100"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cf2"
+params = { lam = 100, seed = 0 }
+options = { edit = "all", trained_on = true }
+
+[[pairs]]
+name = "lam500"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cf2"
+params = { lam = 500, seed = 0 }
+options = { edit = "all", trained_on = true }
+
+[[pairs]]
+name = "lam1000"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cf2"
+params = { lam = 1000, seed = 0 }
+options = { edit = "all", trained_on = true }
+
+[[pairs]]
+name = "lam5000"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cf2"
+params = { lam = 5000, seed = 0 }
+options = { edit = "all", trained_on = true }
+
+[[pairs]]
+name = "lam20000"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cf2"
+params = { lam = 20000, seed = 0 }
+options = { edit = "all", trained_on = true }
+
+[[pairs]]
+name = "lam100000"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "cf2"
+params = { lam = 100000, seed = 0 }
+options = { edit = "all", trained_on = true }

@@ -4,6 +4,7 @@ code."""
 import csv
 import importlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,7 @@ import pytest
 np = pytest.importorskip("numpy")
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "jitgnn"
-MODULES = ("fetch_upstream", "graphs", "inputs", "trees", "jitgnn", "api", "train")
+MODULES = ("fetch_upstream", "graphs", "inputs", "trees", "jitgnn", "api", "train", "check", "sample")
 GUMTREE = MODEL / "upstream" / "gumtree-3.0.0" / "lib" / "gumtree.jar"
 
 
@@ -370,6 +371,16 @@ def test_a_run_offers_the_links_it_says(adapter):
     assert made.predict(keys[2], "graph", [[]]) == [0.03]                   # the deleted file: only the tree before
 
 
+def test_lambda_is_chosen_on_flagged_validation_commits_only(model, tmp_path):
+    sample = model("sample")
+    rows = [("validation", "v1", 0.5), ("validation", "v2", 0.49), ("test", "t1", 0.9), ("validation", "v3", 0.8)]
+    (tmp_path / "predictions.csv").write_text(
+        "set,commit,label,score\n" + "".join(f"{s},{c},1,{p}\n" for s, c, p in rows), encoding="utf-8")
+    (tmp_path / "instances.jsonl").write_text(
+        "".join(json.dumps({"key": f"apache/kafka@{c}", "commit": c}) + "\n" for _, c, _ in rows), encoding="utf-8")
+    assert sample.flagged(tmp_path, tmp_path / "instances.jsonl") == ["apache/kafka@v1", "apache/kafka@v3"]
+
+
 def test_lines_are_found_from_the_positions_that_java_counts(model):
     api = model("api")
     text = "a\n\U0001f600b\nc"
@@ -397,6 +408,83 @@ def test_many_threads_give_the_graphs_of_one(model):
     one = graphs_of(1)
     assert all(sum(after[2]) and not sum(before[2]) for before, after in one)       # only the added statement
     assert all(graphs_of(8) == one for _ in range(3))
+
+
+REWRITTEN = ("""import java.util.List;
+/** Counts. */
+public class Counter implements Runnable {
+  private static final String NAME = "a  counter, é", EMPTY = "";
+  private int n = 0;
+  public int add(List<Integer> values, int from) {
+    int sum = from;
+    for (Integer value : values) {
+      if (value != null && value > 0) { sum += value; } else { skipped(value, EMPTY); }
+    }
+    log.info(NAME + sum);
+    return sum;
+  }
+  void skipped(Integer value, String why) { n++; }
+  @Override public void run() { add(null, 1); }
+}
+""", """import java.util.*;
+public class Counter implements Runnable {
+  private static final String NAME = "a  counter, è: ", EMPTY = "";
+  private final Object lock = new Object() { @Override public String toString() { return "lock"; } };
+  private long n = 0;
+  public long add(Collection<Integer> values, long start) throws Error {
+    long total = start;
+    synchronized (lock) {
+      for (Integer value : values) {
+        if (value == null || value <= 0) { skipped(value, "not a number"); continue; }
+        total += value;
+      }
+    }
+    log.debug(NAME + total, n);
+    return total;
+  }
+  @Override public void run() { add(List.of(), 1); }
+  private void skipped(Integer value, String reason) { n++; if (value != null) { log.warn(reason); } }
+}
+""")
+
+
+@pytest.mark.skipif(not (shutil.which("java") and GUMTREE.is_file()), reason="needs Java and GumTree")
+def test_the_graphs_are_gumtrees_own(model):
+    """AstDiff.java compares two subtrees with code of its own, because GumTree's is slow. Nothing else may change."""
+    graphs, check = model("graphs"), model("check")
+    pairs = [REWRITTEN, REWRITTEN[::-1]]
+    diff = graphs.AstDiff(1, 1)
+    ours = [[check.shape(s.labels, s.parent, s.changed) for s in sides] for sides in diff.many(pairs)]
+    diff.close()
+    assert all(sum(nodes.values()) > 20 for sides in ours for nodes, _ in sides)
+    assert ours == [check.their_graphs(check.authors("gumtree"), *pair) for pair in pairs]
+
+
+@pytest.mark.skipif(not (shutil.which("java") and GUMTREE.is_file()), reason="needs Java and GumTree")
+def test_what_is_remembered_between_edits_of_a_file_changes_nothing(model):
+    """From the second edit of a file on, AstDiff.java remembers what it found. A blank more at the end of the file
+    before makes it a file that it was never asked about."""
+    before, after = REWRITTEN
+    texts = [after[:word.start()] + "value" + after[word.end():] for word in re.finditer(r"[a-zA-Z]\w+", after)]
+    edits = [(file, text) for text in texts for file in (before, before.replace("sum", "total"))]
+    diff = model("graphs").AstDiff(4, 1)
+    remembered = diff.many(edits * 2)
+    fresh = diff.many([(file + " " * n, text) for n, (file, text) in enumerate(edits, 1)])
+    diff.close()
+    graphs = [sides and [(s.labels, s.parent.tolist(), s.start.tolist(), s.changed.tolist()) for s in sides]
+              for sides in remembered + fresh]
+    assert len({str(graph) for graph in graphs}) > 40
+    assert graphs[:len(edits)] == graphs[len(edits):-len(edits)] == graphs[-len(edits):]
+
+
+@pytest.mark.skipif(not (shutil.which("java") and GUMTREE.is_file()), reason="needs Java and GumTree")
+def test_a_java_that_died_is_started_again(model):
+    diff = model("graphs").AstDiff(1, 1)
+    first = diff.many([REWRITTEN])[0]
+    diff.process.kill()
+    diff.process.wait()
+    assert diff.many([REWRITTEN])[0][0].labels == first[0].labels
+    diff.close()
 
 
 TWO_GRAPHS = ("""class Sketch extends Base {

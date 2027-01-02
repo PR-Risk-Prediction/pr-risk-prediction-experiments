@@ -1,0 +1,108 @@
+# The real-fix test on JITGNN: does its score fall when the known fix is put into the buggy commit? On the 763 commits with
+# a known fix that the model has not seen in training (split "test", from 2017 on). One pair per project, so that projects
+# can run side by side (--pair). explainers/given-edits/report.py applies the rule afterwards.
+# Needs a trained run, the clones (JITGNN_CLONES in local.toml) and a prepared datasets/apachejit-fixes.
+name = "jitgnn-real-fix"
+dataset = "apachejit-fixes"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "zookeeper"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "zookeeper" }
+params = { edits = "data/apachejit-fixes/edits/zookeeper.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "zeppelin"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "zeppelin" }
+params = { edits = "data/apachejit-fixes/edits/zeppelin.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "spark"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "spark" }
+params = { edits = "data/apachejit-fixes/edits/spark.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "kafka"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "kafka" }
+params = { edits = "data/apachejit-fixes/edits/kafka.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "activemq"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "activemq" }
+params = { edits = "data/apachejit-fixes/edits/activemq.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "hive"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "hive" }
+params = { edits = "data/apachejit-fixes/edits/hive.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "groovy"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "groovy" }
+params = { edits = "data/apachejit-fixes/edits/groovy.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "cassandra"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "cassandra" }
+params = { edits = "data/apachejit-fixes/edits/cassandra.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "hbase"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "hbase" }
+params = { edits = "data/apachejit-fixes/edits/hbase.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "flink"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "flink" }
+params = { edits = "data/apachejit-fixes/edits/flink.jsonl.xz", only_flagged = false }
+options = { threads = 3 }
+
+[[pairs]]
+name = "camel"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "given-edits"
+where = { project = "camel" }
+params = { edits = "data/apachejit-fixes/edits/camel.jsonl.xz", only_flagged = false }
+options = { threads = 3 }

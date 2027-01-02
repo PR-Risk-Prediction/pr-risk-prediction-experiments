@@ -7,8 +7,9 @@ syntax trees before and after the commit, and 12 change metrics.
 It is the only graph neural network among the published models of this study, so CF² and CFExplainer have a model to run
 on. And it is trained on ApacheJIT, where our real-fix edits are.
 
-**State on 2 January 2027:** trained, and close to the paper: AUC 0.799 (paper 0.809) and F1 0.51 (paper 0.50). The
-adapter is ready. No counterfactual method has run on it yet.
+**State on 2 January 2027:** trained, and close to the paper: AUC 0.799 (paper 0.809) and F1 0.51 (paper 0.50). Its score
+does not fall when a bug is really fixed. The experiments of the counterfactual methods are ready to run, see
+[Counterfactual runs](#counterfactual-runs).
 
 | | |
 |---|---|
@@ -57,6 +58,8 @@ On ApacheJIT's small test set, commits from 2017 on. A commit is flagged from a 
 | `train.py` | the authors' training and test |
 | `api.py` | the adapter |
 | `check.py` | compares graphs, inputs and scores with the authors' own |
+| `sample.py` | draws flagged validation commits, to choose CF²'s lambda on |
+| `results/` | what the experiments gave |
 
 ## Setup
 
@@ -141,6 +144,11 @@ own, which their notebook shows for about 1,000 test commits.
 
 - The graphs come from `AstDiff.java` instead of one GumTree start per file. They also keep each node's place in the
   file, which the authors drop, so that a change can be traced to a line.
+- The slow step of GumTree, which compares two subtrees node by node, is written anew in `AstDiff.java`. It takes a
+  quarter of the time, and it remembers what it found for a file, because a method that edits tokens asks for thousands
+  of versions of it. In the slowest files one edit took 20 to 30 s, and now takes less than one. The pairs of nodes stay
+  the same: in all 560 files and 497 edits that we compared with GumTree's own matcher, and in all but one of 6,015
+  stored files (that one has two equally good graphs).
 - The word tables stay sparse. The numbers are the same, and a commit needs megabytes instead of gigabytes.
 - The authors do not say how they split off the validation commits. An older notebook of theirs draws 5,000 at random, so
   we do too (seed 42).
@@ -170,3 +178,55 @@ own, which their notebook shows for about 1,000 test commits.
 ```bash
 python -m cfstudy run experiments/jitgnn-smoke.toml
 ```
+
+## Counterfactual runs
+
+They use the 763 commits with a known fix that the model has not seen in training (`split = "test"`). It flags 486 of
+them, and the methods explain those. Every method keeps the settings of its paper, or those it had on
+[kg-commit](../kg-commit/).
+
+| Experiment | What it runs | State |
+|---|---|---|
+| [jitgnn-real-fix](../../experiments/jitgnn-real-fix.toml) | the real-fix test, 15 minutes | done, below |
+| [jitgnn-cf2-tune](../../experiments/jitgnn-cf2-tune.toml) | CF² with seven lambdas on 70 validation commits, 20 minutes | done, below |
+| [jitgnn-ofs-obs](../../experiments/jitgnn-ofs-obs.toml) | OFS and OBS, five runs | to run |
+| [jitgnn-edge-masks](../../experiments/jitgnn-edge-masks.toml) | CF² and CFExplainer | to run |
+| [jitgnn-attribution](../../experiments/jitgnn-attribution.toml) | KernelSHAP and LIME | to run |
+| [jitgnn-mlm](../../experiments/jitgnn-mlm.toml) | the token edits. The slow one: about a minute per commit with four threads | to run |
+
+A process needs about 1 GB of memory, and one of the token edits 2.5 GB and 2 GB on the graphics card.
+
+### Does it react to real fixes?
+
+No. Its score rises a little when the known fix is put into a flagged commit ([results](results/real-fix/summary.md)):
+
+| Edit | Commits | Mean change of the score | Flags that go |
+|---|---|---|---|
+| The real fix | 486 | +0.012 | 2% |
+| Random edits of the same size | 486 | +0.016 | 1% |
+| Ordinary later commits of about that size | 251 | +0.009 | 0% |
+| The commit's own change undone there | 290 | -0.040 | 10% |
+
+So a counterfactual that removes the flag says what the model looks at, not how to repair the code. KG-Commit gave the
+same answer.
+
+### Choosing lambda for CF²
+
+Chosen as for our PR model ([cf2](../../explainers/cf2/README.md)): the lambda with the highest FNS on
+validation commits, here 70 that the model flags. **20000 is kept.**
+
+| λ | PN | PS | FNS | median links | median share of the links | empty |
+|---|---|---|---|---|---|---|
+| 20 | 0 | 0.97 | 0 | 0 | 0 | 64 of 70 |
+| 100 | 0 | 0.97 | 0 | 0 | 0 | 40 |
+| 500 | 0.01 | 0.99 | 0.03 | 8 | 0.004 | 12 |
+| 1000 | 0.03 | 0.99 | 0.06 | 15 | 0.007 | 3 |
+| 5000 | 0.03 | 1.0 | 0.06 | 40 | 0.02 | 0 |
+| **20000** | **0.04** | **1.0** | **0.08** | **85** | **0.05** | 0 |
+| 100000 | 0.03 | 1.0 | 0.06 | 166 | 0.09 | 0 |
+
+**CF² hardly ever removes a flag of this model,** whatever the lambda: 3 of 70 at most. While it learns, a link may have
+any weight from 0 to 1, and with such weights it brings the score below 0.5 for 37 of the 70 commits (λ 20000). But when
+the chosen links are really dropped, the score goes up instead. We followed one link in each of 12 commits from weight 1
+to 0. In 10 of them the score is lowest in between and rises again when the link is gone. At weight 0 it equals the
+score of the commit without that link, so this is the model and not our soft version.

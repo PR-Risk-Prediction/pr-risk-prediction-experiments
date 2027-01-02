@@ -1,0 +1,110 @@
+# The masked language model token edits of Cito et al. (2022, explainers/mlm-edits) in the code of JITGNN's commits, with the
+# settings of kg-commit-mlm.toml: 3,000 scored edits per commit, at most five tokens. On every commit of
+# jitgnn-ofs-obs.toml that the model flags, 486 in all.
+#
+# The slow one, about a minute per commit, because every edit needs new graphs. One pair per project, so that several
+# processes can share the work (--pair). A stopped run goes on where it was.
+name = "jitgnn-mlm"
+dataset = "apachejit-fixes"
+
+[select]
+split = "test"
+
+[[pairs]]
+name = "flink"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "flink" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "hive"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "hive" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "hbase"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "hbase" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "camel"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "camel" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "kafka"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "kafka" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "zeppelin"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "zeppelin" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "cassandra"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "cassandra" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "spark"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "spark" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "zookeeper"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "zookeeper" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "groovy"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "groovy" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }
+
+[[pairs]]
+name = "activemq"
+model = "jitgnn"
+run = "runs/models/jitgnn/seed42"
+explainer = "mlm-edits"
+where = { project = "activemq" }
+params = { k = 10, max_size = 5, budget = 3000, shortlist = 25, seed = 42 }
+options = { tokenizer = "microsoft/codebert-base", threads = 4 }

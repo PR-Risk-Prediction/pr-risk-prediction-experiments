@@ -154,6 +154,8 @@ was extended once, with 20000 and 100000, as the plan says.
 - **The paper is similar.** Its whole-graph explanations were large too, about half of a molecule's
   edges (its Table 5).
 
+For [jitgnn](../../models/jitgnn/) the same rule also gave 20000, on 70 flagged validation commits.
+
 ## On the Kafka development model
 
 Test run, 14 December 2026 (`experiments/cf2-kafka-dev.toml`): every Kafka test PR, 313 of them flagged,
