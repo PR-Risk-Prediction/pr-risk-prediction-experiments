@@ -244,8 +244,8 @@ def adapter(model, history, tmp_path, monkeypatch):
             pass
 
         def many(self, pairs, task=graphs.GRAPHS):
-            if task == graphs.ERRORS:
-                return [tuple(text.count("{{") for text in pair) for pair in pairs]
+            if task == graphs.ERRORS:                       # }} stands for code that the parser itself fails on
+                return [None if "}}" in pair[1] else tuple(text.count("{{") for text in pair) for pair in pairs]
             return [[words_as_tree(graphs, text, a != b) for text in (a, b)] for a, b in pairs]
 
         def close(self):
@@ -318,8 +318,8 @@ def test_code_edits_reach_the_graphs_and_a_rewrite_moves_the_line_counts(adapter
     assert token.label(1, 3) == "b" and token.metrics == same.metrics
     assert list(same.metrics.values())[:3] == [5, 2, 0]
     assert list(new.metrics.values())[:3] == [5 + 4 - 1, 2, 0]              # four added lines instead of one
-    broken = {**rewrite, "text": "class {{"}
-    assert made.parses(keys[1], "code", [[], [rewrite], [broken]]) == [None, True, False]
+    broken, unreadable = {**rewrite, "text": "class {{"}, {**rewrite, "text": "class }}"}
+    assert made.parses(keys[1], "code", [[], [rewrite], [broken], [unreadable]]) == [None, True, False, False]
     place, = made.locate(keys[1], "code", [replace])
     assert (place["file"], place["start_line"], place["side"]) == ("A.java", 1, "after")
     with pytest.raises(ValueError, match="cannot be edited"):

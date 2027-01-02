@@ -148,7 +148,8 @@ class JITGNN:
         return [place for n, place in enumerate(found) if place not in found[:n]]
 
     def parses(self, key, view, edit_sets):
-        """For each edit set, whether no edited file has more syntax errors than the commit's own version."""
+        """For each edit set, whether no edited file has more syntax errors than the commit's own version. An edit can
+        break a file so badly that the parser itself fails. That file does not parse either."""
         if view != "code":
             raise ValueError("only the code view edits files that can be parsed")
         from graphs import ERRORS
@@ -156,7 +157,7 @@ class JITGNN:
         for edits in edit_sets:
             texts = self._edited(files, edits)
             errors = self.astdiff.many([(files[n].after, text) for n, text in texts.items()], ERRORS)
-            verdicts.append(all(new <= old for old, new in errors) if errors else None)
+            verdicts.append(all(found is not None and found[1] <= found[0] for found in errors) if errors else None)
         return verdicts
 
     def close(self):
