@@ -5,7 +5,7 @@ its lines are defective, and learns both together. CodeBERT reads the message an
 network (the locator) reads the same lines one by one, and the 14 change metrics join at the end.
 
 **State:** trained in both input modes on the department server (1 January 2027, seed 42). The `paper` run
-reproduces the published numbers, but the order of the label file alone gives most of its line-level result, see
+reproduces the published numbers, but its line-level result comes from the order of the label file alone, see
 [Results](#results).
 
 | | |
@@ -64,11 +64,18 @@ Test split, 5,480 commits, one seed per run, from the authors' own test:
 from AUC 0.894 to 0.889. Trained without the leak, F1 is 0.431 and AUC 0.888. With one seed per run, part of
 these gaps may be chance.
 
-**Lines: the order alone gives most of the published result.** Taking the label file's lines from the top, with no model,
-gives Top-5 0.492 and Top-10 0.355. On average 19% of a bug-inducing commit's lines are defective, so a random
-order gives about 0.19, and `label-blind` is close to that. Two limits: these no-model figures cover all 475 commits,
-while the authors' test covers only those predicted bug-inducing, and sorting the lines also removes any real
-context between neighbouring lines. Do not use the locator of either run to point at defective lines.
+**Lines: the locator ranks by position, not by content.** It gives the first line, the second line and so on the
+same scores in every commit (0.273, 0.221, 0.193 in `paper`, equal to three decimals in the commits we looked at, 24 per
+run). Its ranking is the order of the input. The authors' test ranks the added lines of the commits predicted
+bug-inducing. On those, taking the lines in input order, with no model, gives the locator's own numbers:
+
+| Top-5 / Top-10 | The locator | Input order, no model | Random order, expected |
+|---|---|---|---|
+| `paper` (196 commits) | 0.530 / 0.388 | 0.530 / 0.388 | 0.204 |
+| `label-blind` (159 commits) | 0.214 / 0.211 | 0.214 / 0.211 | 0.209 |
+
+So `paper` does well only because the label file lists defective lines first. Do not use the locator of either run to
+point at defective lines. We have not seen the authors' own trained model, only our reproduction of it.
 
 **Random states do not matter.** Against fixed zero states, no commit's score moved by more than 0.0002. One
 decision of 5,480 changed in `label-blind` (F1 0.429 with fixed scores) and none in `paper`.
