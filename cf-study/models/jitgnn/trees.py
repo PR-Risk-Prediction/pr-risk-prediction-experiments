@@ -67,22 +67,24 @@ class CommitGraph:
             relation = relation_of(edit)
             if relation not in offered:
                 raise ValueError(f"this run offers the links {[list(r) for r in offered]}, not {relation}")
-            version = RELATIONS.index(relation)
             if edit["op"] == "drop_edge":
-                if not 0 <= int(edit["index"]) < self.links[version].shape[1]:
-                    raise ValueError(f"{relation} has {self.links[version].shape[1]} links, no number {edit['index']}")
-                gone[relation].append(int(edit["index"]))
+                gone[relation].append(edit["index"])
             elif edit["op"] == "add_edge":
-                a, b = (int(x) for x in edit["endpoints"])
-                if a == b or not all(0 <= x < len(self.graphs[version].label) for x in (a, b)):
-                    raise ValueError(f"{relation} cannot link the nodes {a} and {b}")
-                new[relation].append((a, b))
+                new[relation].append(edit["endpoints"])
             else:
                 raise ValueError(f"the graph view has no edit {edit!r}")
         links = []
-        for relation, there in zip(RELATIONS, self.links, strict=True):
-            there = np.delete(there, gone[relation], axis=1) if gone[relation] else there
-            links.append(np.concatenate([there, np.array(new[relation]).T], axis=1) if new[relation] else there)
+        for relation, there, graph in zip(RELATIONS, self.links, self.graphs, strict=True):
+            numbers, ends = np.array(gone[relation], np.int64), np.array(new[relation], np.int64).reshape(-1, 2).T
+            # A search may send thousands of edits at a time, so they are checked together.
+            wrong = (numbers < 0) | (numbers >= there.shape[1])
+            if wrong.any():
+                raise ValueError(f"{relation} has {there.shape[1]} links, no number {numbers[wrong][0]}")
+            wrong = (ends[0] == ends[1]) | ((ends < 0) | (ends >= len(graph.label))).any(axis=0)
+            if wrong.any():
+                raise ValueError(f"{relation} cannot link the nodes {' and '.join(map(str, ends[:, wrong][:, 0]))}")
+            there = np.delete(there, numbers, axis=1) if len(numbers) else there
+            links.append(np.concatenate([there, ends], axis=1) if ends.size else there)
         return Edited(tuple(links), frozenset(without))
 
     # ----------------------------------------------------------------- what the model reads

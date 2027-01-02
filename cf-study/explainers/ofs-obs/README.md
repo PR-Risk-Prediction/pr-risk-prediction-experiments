@@ -159,7 +159,8 @@ original. Optional `locate` may map both kinds of edits to files if such a mappi
 - `domain.py` constructs the universe from declared families and instance node IDs. Each search
   coordinate contains a primary relation and two type-local positions. It orders families by
   triplet and vertices by their adapter-supplied position. The iterator visits each coordinate
-  once. OFS materializes the unused additions, so its initial time and storage scale with |U|.
+  once. OFS draws the unused additions without listing them, because a graph of 6,000 nodes has 18
+  million. It draws what it would draw from the list.
 - `perturbations.py` validates physical rows, canonicalizes logical edges and serializes additions
   and deletions. `search.py` consumes only an edge universe, an immutable original edge set, an RNG
   and a binary classification callback. Its original `ofs(order, ...)` reference entry delegates to
@@ -175,6 +176,10 @@ Parameters are `k = 5` and `eta = 2000` by default, both positive integers. An o
 `seed` initializes one RNG per instance, continuous across phases. Reproduce a trajectory with the
 same ordered node identities, primary relation definitions, model, parameters and Python version.
 Five distinct pair names/seeds allow five repeated draws in the existing runner.
+
+On graphs with thousands of links, run it inside the model's process (`coupling = "in-process"` in the
+pair, as [jitgnn-ofs-obs.toml](../../experiments/jitgnn-ofs-obs.toml) does). Late trials carry thousands
+of edits, and sending them to another process takes longer than scoring them. The results are the same.
 
 ## Independent verification
 

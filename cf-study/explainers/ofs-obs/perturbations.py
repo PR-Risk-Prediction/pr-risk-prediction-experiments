@@ -1,6 +1,6 @@
 """Decode full protocol graph instances and encode edits relative to the original stores."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from domain import CandidateUniverse, LogicalEdge
 
@@ -28,6 +28,7 @@ class GraphView:
     universe: CandidateUniverse
     original: frozenset[LogicalEdge]
     indices: dict[LogicalEdge, int]
+    written: dict[LogicalEdge, dict] = field(default_factory=dict)      # the edit of each link that was tried so far
 
     @classmethod
     def from_instance(cls, graph, domain="simple_undirected", specs=None):
@@ -60,10 +61,14 @@ class GraphView:
         return cls(universe, frozenset(indices), indices)
 
     def edits(self, candidate: frozenset[LogicalEdge]):
-        edits = []
-        for edge in sorted(self.original - candidate):
-            edits.append({"op": "drop_edge", "relation": list(edge[0]), "index": self.indices[edge]})
-        ids = self.universe.node_ids
-        for rel, u, v in sorted(candidate - self.original):
-            edits.append({"op": "add_edge", "relation": list(rel), "endpoints": [ids[rel[0]][u], ids[rel[2]][v]]})
-        return edits
+        return [self._edit(edge) for part in (self.original - candidate, candidate - self.original)
+                for edge in sorted(part)]
+
+    def _edit(self, edge: LogicalEdge):
+        """Written once per link. A step of the search changes a few links more than the last one, out of thousands."""
+        if edge not in self.written:
+            (rel, u, v), ids = edge, self.universe.node_ids
+            self.written[edge] = (
+                {"op": "drop_edge", "relation": list(rel), "index": self.indices[edge]} if edge in self.original else
+                {"op": "add_edge", "relation": list(rel), "endpoints": [ids[rel[0]][u], ids[rel[2]][v]]})
+        return self.written[edge]
